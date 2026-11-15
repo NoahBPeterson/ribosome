@@ -12,6 +12,8 @@ Spore. It is built with the help of AI tools.
 Milestone 1: Ribosome loads into the game, recognises which executable it is in, and runs the scripts in
 `ribosome/scripts/`. Hooks into the game's own functions come next.
 
+Tested: Galactic Adventures (GOG) on Windows 11, and Spore (GOG) under Wine 11.16 on macOS.
+
 Supported executables (the 2024 PC release, Steam or GOG): `SporeBin/SporeApp.exe` (Spore) and
 `SporebinEP1/SporeApp.exe` (Galactic Adventures).
 
