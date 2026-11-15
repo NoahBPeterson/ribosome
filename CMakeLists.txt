@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.21)
+project(Ribosome VERSION 0.1.0 LANGUAGES C CXX)
+
+# Ribosome runs inside the shipped game, a 32-bit Windows program.
+if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+  message(FATAL_ERROR "Build for 32-bit Windows: MSVC with -A Win32, or -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Luau: git submodule at third_party/luau, pinned to tag 0.743 (git submodule update --init)
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/luau/CMakeLists.txt)
+  message(FATAL_ERROR "third_party/luau is empty: run `git submodule update --init`")
+endif()
+set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LUAU_STATIC_CRT ON CACHE BOOL "" FORCE)
+add_subdirectory(third_party/luau EXCLUDE_FROM_ALL)
+
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  # MinGW: no runtime DLLs to ship alongside ours
+  add_link_options(-static -static-libgcc -static-libstdc++)
+endif()
+
+# version.dll: the proxy the game loads from its own folder
+add_library(ribosome_proxy SHARED src/proxy/version_proxy.cpp src/proxy/version.def)
+set_target_properties(ribosome_proxy PROPERTIES OUTPUT_NAME version PREFIX "")
+if(NOT MSVC)
+  target_link_options(ribosome_proxy PRIVATE -Wl,--enable-stdcall-fixup)
+endif()
+
+# ribosome.dll: the extender itself
+add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp)
+set_target_properties(ribosome_core PROPERTIES OUTPUT_NAME ribosome PREFIX "")
+target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler bcrypt)
+
+# install layout, relative to the game's SporeBin or SporebinEP1 folder
+install(TARGETS ribosome_proxy RUNTIME DESTINATION .)
+install(TARGETS ribosome_core RUNTIME DESTINATION ribosome)
+install(DIRECTORY scripts/ DESTINATION ribosome/scripts)

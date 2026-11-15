@@ -1,0 +1,56 @@
+# Ribosome
+
+**A script extender for Spore.** Mods are [Luau](https://luau.org) scripts that run in a sandbox inside
+the game. Ribosome loads from the game's folder and changes no game files: delete it and the game is
+back to normal.
+
+Ribosome is an independent project. It is not affiliated with or endorsed by Electronic Arts, which owns
+Spore. It is built with the help of AI tools.
+
+## Status
+
+Milestone 1: Ribosome loads into the game, recognises which executable it is in, and runs the scripts in
+`ribosome/scripts/`. Hooks into the game's own functions come next.
+
+Supported executables (the 2024 PC release, Steam or GOG): `SporeBin/SporeApp.exe` (Spore) and
+`SporebinEP1/SporeApp.exe` (Galactic Adventures).
+
+## Design
+
+Three tiers:
+
+1. **Scripts (Luau).** The normal way to mod. Sandboxed: no file, process or network access unless a mod's
+   manifest asks for it and the player allows it. Portable to the native ports of the game that the
+   [Spore decompilation](https://github.com/NoahBPeterson/spore-decomp) is working towards.
+2. **Native plugins.** For mods scripts can't express. A C interface: shared hooks on game functions by name,
+   address lookup per game build, and adding new functions for scripts to call. Not sandboxed.
+3. **Source changes.** Once the game is rebuilt from source, the largest changes belong in the source.
+
+Game facts (function addresses, class layouts) come from the Spore decompilation, which verifies them
+against the shipped game.
+
+## Building
+
+Ribosome is a 32-bit Windows DLL, like the game.
+
+```sh
+git clone --recursive <this repository>    # or: git submodule update --init
+# macOS or Linux, with MinGW-w64 (brew install mingw-w64):
+cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release
+# Windows, with Visual Studio 2022:
+cmake -S . -B build -A Win32
+cmake --build build --config Release
+cmake --install build --config Release --prefix "<Spore>/SporeBin"
+```
+
+This installs `version.dll` next to `SporeApp.exe`, and `ribosome/` (the extender and its scripts) beside it.
+
+## Running under Wine, CrossOver or Proton
+
+Wine prefers its own built-in `version.dll`. Tell it to load the one in the game folder:
+`WINEDLLOVERRIDES="version=n,b"` (in CrossOver: Wine configuration → Libraries → add `version`, set it to
+"native, then builtin").
+
+## License
+
+MIT; see [`LICENSE`](LICENSE). Luau (`third_party/luau`) is MIT as well.
