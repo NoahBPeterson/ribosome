@@ -28,4 +28,7 @@ void RunScripts(const GameBuild& build);
 
 std::string Utf8(const std::wstring& w);
 
+// Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
+void StartLayerWatch(const GameBuild& build);
+
 }  // namespace ribosome
