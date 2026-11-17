@@ -25,7 +25,6 @@ namespace ribosome {
 
 namespace {
 
-constexpr uintptr_t kD3D9Device = 0x016f89d0;
 constexpr uint32_t kSetLayerOffset = 0x4c;
 // Spore's UI is render layer 30 (registered by cSPUILayerManager::Init; the developers' enum calls 30
 // "Swatches" and 29 "UI", but 29 is never registered). 29 runs after the 3D scene (0-26) and before the UI.

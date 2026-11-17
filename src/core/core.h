@@ -33,12 +33,17 @@ std::string Utf8(const std::wstring& w);
 // ---- the running game (link-time addresses use image base 0x400000; the game loads elsewhere) ----
 constexpr uintptr_t kImageBase = 0x400000;
 constexpr uintptr_t kRendererGlobal = 0x015fd8c0;  // SP::Renderer()'s global, both 2024 executables
+constexpr uintptr_t kD3D9Device = 0x016f89d0;      // rw::graphics::ActiveState::m_d3d9Device (IDirect3DDevice9*)
+constexpr uintptr_t kPresentParams = 0x016f8b9c;   // rw::graphics::ActiveState::m_presentParams
 uintptr_t Live(uintptr_t linkTimeAddress);          // where that address is in this process
 bool ReadMem(uintptr_t addr, void* out, size_t n);  // false instead of a crash on unreadable memory
 uint32_t Renderer();                                // the SP::cRenderer, or 0 before it exists
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
 void StartLayerWatch(const GameBuild& build);
+
+// Direct3D 9 device hooks; <home>\trace.request writes one frame's render-target traffic to trace.txt.
+void StartDeviceHooks(const GameBuild& build);
 
 // FXAA on the 3D scene, as render layer 29 (before the UI, layer 30); Ctrl+Shift+A cycles it.
 void StartAntiAliasing(const GameBuild& build);
