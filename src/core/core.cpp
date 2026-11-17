@@ -36,6 +36,11 @@ std::wstring HomeDir()
     return slash == std::wstring::npos ? std::wstring() : p.substr(0, slash + 1);
 }
 
+int Setting(const wchar_t* key, int fallback)
+{
+    return (int)GetPrivateProfileIntW(L"graphics", key, fallback, (HomeDir() + L"ribosome.ini").c_str());
+}
+
 void LogOpen()
 {
     InitializeCriticalSection(&g_logLock);

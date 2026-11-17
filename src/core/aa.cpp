@@ -33,7 +33,7 @@ constexpr int kResetSlot = 16;
 
 CRITICAL_SECTION g_lock;
 enum Mode { kOn, kSplit, kOff };
-volatile int g_mode = kOn;
+volatile int g_mode = kOff;  // set from ribosome.ini (fxaa=1) at start
 volatile bool g_measure = false;  // Ctrl+Shift+D: log how many pixels the next pass changes
 bool g_broken = false;  // a resource could not be created: stay out of the way from then on
 
@@ -124,8 +124,10 @@ bool EnsureResources(IDirect3DDevice9* dev, const D3DSURFACE_DESC& rt)
         return Fail("CreateStateBlock", hr);
     if (!g_copy || rt.Width != g_width || rt.Height != g_height || rt.Format != g_format) {
         SafeRelease(g_copy);
-        if (FAILED(hr = dev->CreateTexture(rt.Width, rt.Height, 1, D3DUSAGE_RENDERTARGET, rt.Format, D3DPOOL_DEFAULT,
-                                           &g_copy, nullptr)))
+        ExemptFromSupersampling(true);
+        hr = dev->CreateTexture(rt.Width, rt.Height, 1, D3DUSAGE_RENDERTARGET, rt.Format, D3DPOOL_DEFAULT, &g_copy, nullptr);
+        ExemptFromSupersampling(false);
+        if (FAILED(hr))
             return Fail("CreateTexture", hr);
         g_width = rt.Width;
         g_height = rt.Height;
@@ -434,6 +436,7 @@ void StartAntiAliasing(const GameBuild& build)
         return;
     }
     InitializeCriticalSection(&g_lock);
+    g_mode = Setting(L"fxaa", 0) ? kOn : kOff;
     HANDLE t = CreateThread(nullptr, 0, Register, nullptr, 0, nullptr);
     if (t)
         CloseHandle(t);

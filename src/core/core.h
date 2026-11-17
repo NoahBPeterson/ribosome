@@ -30,6 +30,9 @@ void RunScripts(const GameBuild& build);
 
 std::string Utf8(const std::wstring& w);
 
+// An integer from <home>\ribosome.ini, section [graphics]; `fallback` when absent.
+int Setting(const wchar_t* key, int fallback);
+
 // ---- the running game (link-time addresses use image base 0x400000; the game loads elsewhere) ----
 constexpr uintptr_t kImageBase = 0x400000;
 constexpr uintptr_t kRendererGlobal = 0x015fd8c0;  // SP::Renderer()'s global, both 2024 executables
@@ -44,6 +47,8 @@ void StartLayerWatch(const GameBuild& build);
 
 // Direct3D 9 device hooks; <home>\trace.request writes one frame's render-target traffic to trace.txt.
 void StartDeviceHooks(const GameBuild& build);
+// While set on this thread, textures Ribosome creates keep the size it asks for (no supersampling enlargement).
+void ExemptFromSupersampling(bool exempt);
 
 // FXAA on the 3D scene, as render layer 29 (before the UI, layer 30); Ctrl+Shift+A cycles it.
 void StartAntiAliasing(const GameBuild& build);

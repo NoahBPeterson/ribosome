@@ -8,6 +8,14 @@
 // Tracing: create <home>\trace.request; the frame after the next Present is written to <home>\trace.txt.
 // Render-target and depth-buffer creations are logged to ribosome.log whenever they happen.
 //
+// Supersampling (ribosome.ini, [graphics] supersample=N, default 2; 1 turns it off). A frame trace showed that
+// Spore never draws its 3D scene into the backbuffer: layer 3 renders it into screen-sized render-target
+// textures (with the device's automatic depth buffer), and layer 22 composites them to the backbuffer with one
+// full-screen draw. So screen-sized render-target textures are created N times larger; while one is bound, the
+// automatic depth buffer is swapped for an N-times one and viewports and scissor rectangles are scaled. Layer
+// 22's composite then samples the large texture, which averages each NxN block for N = 2. The UI, the shadow
+// maps and the bloom chain keep their sizes.
+//
 // Facts from the decompilation: rw::graphics::Device::ShowRaster (0x011f8120) is Present (the device's,
 // or a swap chain's when the raster has one), and cRenderer::Render calls it before the layers, so one
 // Present-to-Present span is one frame. cRenderer + 0x654 holds the number of the layer being drawn.
@@ -35,7 +43,7 @@ constexpr size_t kMaxEvents = 20000;
 
 // ---- vtable slots (IDirect3DDevice9) ----
 enum Slot {
-    kPresent = 17, kGetBackBuffer = 18, kCreateTexture = 23, kCreateRenderTarget = 28, kCreateDepthStencil = 29,
+    kReset = 16, kGetViewport = 48, kPresent = 17, kGetBackBuffer = 18, kCreateTexture = 23, kCreateRenderTarget = 28, kCreateDepthStencil = 29,
     kUpdateSurface = 30, kGetRenderTargetData = 32, kStretchRect = 34, kColorFill = 35, kSetRenderTarget = 37,
     kGetRenderTarget = 38, kSetDepthStencil = 39, kGetDepthStencil = 40, kClear = 43, kSetViewport = 47,
     kSetTexture = 65, kSetScissorRect = 75, kDrawPrimitive = 81, kDrawIndexedPrimitive = 82,
@@ -71,6 +79,15 @@ IDirect3DSurface9 *g_curRT = nullptr, *g_curDS = nullptr;
 std::map<std::tuple<int, void*, void*>, int> g_draws;  // (layer, RT, DS) -> draw calls
 std::set<std::tuple<int, DWORD, void*>> g_sampled;     // (layer, stage, texture) already reported
 unsigned g_presents = 0;
+
+// ---- supersampling state ----
+int g_scale = 1;                             // from ribosome.ini; 1 = off
+IDirect3DSurface9* g_autoDS = nullptr;       // the device's automatic depth buffer (identity only)
+IDirect3DSurface9* g_bigDS = nullptr;        // ours: g_scale times its size (default pool, owned)
+IDirect3DSurface9* g_gameDS = nullptr;       // the depth buffer the game believes is bound
+bool g_bigRT = false;                        // render target 0 is one of the enlarged textures
+UINT g_bbW = 0, g_bbH = 0;                   // backbuffer size
+thread_local bool t_exempt = false;          // Ribosome's own textures
 
 int Layer()
 {
@@ -210,6 +227,82 @@ struct Lock {
 #define H(ret, name, ...) ret STDMETHODCALLTYPE name(IDirect3DDevice9* dev, __VA_ARGS__)
 #define REAL(slot, ret, ...) Real<ret(STDMETHODCALLTYPE*)(IDirect3DDevice9*, __VA_ARGS__)>(slot)
 
+void ReadBackbufferSize(IDirect3DDevice9* dev)
+{
+    IDirect3DSurface9* bb = nullptr;
+    D3DSURFACE_DESC d;
+    if (SUCCEEDED(Real<HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9**)>(
+            kGetBackBuffer)(dev, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb) {
+        if (SUCCEEDED(bb->GetDesc(&d))) {
+            g_bbW = d.Width;
+            g_bbH = d.Height;
+        }
+        bb->Release();
+    }
+}
+
+void ReadAutoDepth(IDirect3DDevice9* dev)
+{
+    IDirect3DSurface9* ds = nullptr;
+    g_autoDS = nullptr;
+    if (SUCCEEDED(REAL(kGetDepthStencil, HRESULT, IDirect3DSurface9**)(dev, &ds)) && ds) {
+        g_autoDS = ds;
+        ds->Release();
+    }
+    g_gameDS = g_autoDS;
+    g_ds0 = g_autoDS;
+}
+
+bool IsBig(IDirect3DSurface9* s)
+{
+    D3DSURFACE_DESC d;
+    return g_scale > 1 && s && g_bbW && SUCCEEDED(s->GetDesc(&d)) && d.Width == g_bbW * g_scale && d.Height == g_bbH * g_scale;
+}
+
+// The depth buffer actually bound for what the game asked for: our enlarged one in place of the automatic one
+// while an enlarged render target is bound.
+IDirect3DSurface9* EffectiveDepth(IDirect3DDevice9* dev, IDirect3DSurface9* wanted)
+{
+    if (!g_bigRT || !wanted || wanted != g_autoDS)
+        return wanted;
+    if (!g_bigDS) {
+        D3DSURFACE_DESC d;
+        if (FAILED(wanted->GetDesc(&d)))
+            return wanted;
+        HRESULT hr = REAL(kCreateDepthStencil, HRESULT, UINT, UINT, D3DFORMAT, D3DMULTISAMPLE_TYPE, DWORD, BOOL,
+                          IDirect3DSurface9**, HANDLE*)(dev, g_bbW * g_scale, g_bbH * g_scale, d.Format,
+                                                        D3DMULTISAMPLE_NONE, 0, FALSE, &g_bigDS, nullptr);
+        Log("supersample: depth buffer %ux%u %s (%#lx)", g_bbW * g_scale, g_bbH * g_scale, Fmt(d.Format), hr);
+        if (FAILED(hr)) {
+            g_bigDS = nullptr;
+            return wanted;
+        }
+    }
+    return g_bigDS;
+}
+
+void BindDepth(IDirect3DDevice9* dev)
+{
+    REAL(kSetDepthStencil, HRESULT, IDirect3DSurface9*)(dev, EffectiveDepth(dev, g_gameDS));
+}
+
+H(HRESULT, HReset, D3DPRESENT_PARAMETERS* pp)
+{
+    {
+        Lock l;
+        if (g_bigDS) {
+            g_bigDS->Release();
+            g_bigDS = nullptr;
+        }
+        g_bigRT = false;
+    }
+    HRESULT hr = REAL(kReset, HRESULT, D3DPRESENT_PARAMETERS*)(dev, pp);
+    Lock l;
+    ReadBackbufferSize(dev);
+    ReadAutoDepth(dev);
+    return hr;
+}
+
 void BeforePresent(const char* via)
 {
     Lock l;
@@ -262,11 +355,27 @@ HRESULT STDMETHODCALLTYPE HSwapPresent(IDirect3DSwapChain9* sc, const RECT* a, c
 H(HRESULT, HCreateTexture, UINT w, UINT h, UINT levels, DWORD usage, D3DFORMAT fmt, D3DPOOL pool,
   IDirect3DTexture9** out, HANDLE* sh)
 {
+    UINT cw = w, ch = h;
+    if ((usage & D3DUSAGE_RENDERTARGET) && pool == D3DPOOL_DEFAULT && g_scale > 1 && !t_exempt) {
+        Lock l;
+        ReadBackbufferSize(dev);
+        if (w == g_bbW && h == g_bbH) {
+            cw = w * g_scale;
+            ch = h * g_scale;
+        }
+    }
     HRESULT hr = REAL(kCreateTexture, HRESULT, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DTexture9**, HANDLE*)(
-        dev, w, h, levels, usage, fmt, pool, out, sh);
+        dev, cw, ch, levels, usage, fmt, pool, out, sh);
+    if (FAILED(hr) && cw != w) {  // no room: fall back to the size the game asked for
+        Log("supersample: %ux%u texture failed (%#lx); creating it at %ux%u", cw, ch, hr, w, h);
+        cw = w;
+        ch = h;
+        hr = REAL(kCreateTexture, HRESULT, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DTexture9**, HANDLE*)(
+            dev, w, h, levels, usage, fmt, pool, out, sh);
+    }
     if (usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))
-        Log("create: %s texture %ux%u %s, %u levels -> %p (%#lx)", usage & D3DUSAGE_RENDERTARGET ? "render-target" : "depth",
-            w, h, Fmt(fmt), levels, out ? (void*)*out : nullptr, hr);
+        Log("create: %s texture %ux%u %s, %u levels -> %p (%#lx)%s", usage & D3DUSAGE_RENDERTARGET ? "render-target" : "depth",
+            cw, ch, Fmt(fmt), levels, out ? (void*)*out : nullptr, hr, cw != w ? " (enlarged for supersampling)" : "");
     return hr;
 }
 
@@ -341,8 +450,14 @@ H(HRESULT, HSetRenderTarget, DWORD i, IDirect3DSurface9* s)
 {
     HRESULT hr = REAL(kSetRenderTarget, HRESULT, DWORD, IDirect3DSurface9*)(dev, i, s);
     Lock l;
-    if (i == 0 && SUCCEEDED(hr))
+    if (i == 0 && SUCCEEDED(hr)) {
         g_curRT = s;
+        bool big = IsBig(s);
+        if (big != g_bigRT) {
+            g_bigRT = big;
+            BindDepth(dev);  // the automatic depth buffer or ours, to match
+        }
+    }
     Event("SetRenderTarget %lu %s", i, Label(s).c_str());
     return hr;
 }
@@ -357,10 +472,12 @@ H(HRESULT, HGetRenderTarget, DWORD i, IDirect3DSurface9** out)
 
 H(HRESULT, HSetDepthStencil, IDirect3DSurface9* s)
 {
-    HRESULT hr = REAL(kSetDepthStencil, HRESULT, IDirect3DSurface9*)(dev, s);
     Lock l;
-    if (SUCCEEDED(hr))
+    HRESULT hr = REAL(kSetDepthStencil, HRESULT, IDirect3DSurface9*)(dev, EffectiveDepth(dev, s));
+    if (SUCCEEDED(hr)) {
         g_curDS = s;
+        g_gameDS = s;
+    }
     Event("SetDepthStencilSurface %s", Label(s).c_str());
     return hr;
 }
@@ -369,6 +486,11 @@ H(HRESULT, HGetDepthStencil, IDirect3DSurface9** out)
 {
     HRESULT hr = REAL(kGetDepthStencil, HRESULT, IDirect3DSurface9**)(dev, out);
     Lock l;
+    if (SUCCEEDED(hr) && out && *out && *out == g_bigDS && g_gameDS) {  // report what the game bound
+        (*out)->Release();
+        *out = g_gameDS;
+        g_gameDS->AddRef();
+    }
     Event("GetDepthStencilSurface -> %s", out && SUCCEEDED(hr) ? Label(*out).c_str() : "failed");
     return hr;
 }
@@ -385,19 +507,46 @@ H(HRESULT, HClear, DWORD n, const D3DRECT* rects, DWORD flags, D3DCOLOR c, float
 
 H(HRESULT, HSetViewport, const D3DVIEWPORT9* v)
 {
+    D3DVIEWPORT9 scaled;
     {
         Lock l;
         if (v)
-            Event("SetViewport (%lu,%lu) %lux%lu z %.2f-%.2f", v->X, v->Y, v->Width, v->Height, v->MinZ, v->MaxZ);
+            Event("SetViewport (%lu,%lu) %lux%lu z %.2f-%.2f%s", v->X, v->Y, v->Width, v->Height, v->MinZ, v->MaxZ,
+                  g_bigRT ? " (scaled)" : "");
+        if (v && g_bigRT) {
+            scaled = *v;
+            scaled.X *= g_scale;
+            scaled.Y *= g_scale;
+            scaled.Width *= g_scale;
+            scaled.Height *= g_scale;
+            v = &scaled;
+        }
     }
     return REAL(kSetViewport, HRESULT, const D3DVIEWPORT9*)(dev, v);
 }
 
+H(HRESULT, HGetViewport, D3DVIEWPORT9* v)
+{
+    HRESULT hr = REAL(kGetViewport, HRESULT, D3DVIEWPORT9*)(dev, v);
+    if (SUCCEEDED(hr) && v && g_bigRT) {  // report the viewport in the game's units
+        v->X /= g_scale;
+        v->Y /= g_scale;
+        v->Width /= g_scale;
+        v->Height /= g_scale;
+    }
+    return hr;
+}
+
 H(HRESULT, HSetScissorRect, const RECT* r)
 {
+    RECT scaled;
     {
         Lock l;
         Event("SetScissorRect %s", RectStr(r).c_str());
+        if (r && g_bigRT) {
+            scaled = {r->left * g_scale, r->top * g_scale, r->right * g_scale, r->bottom * g_scale};
+            r = &scaled;
+        }
     }
     return REAL(kSetScissorRect, HRESULT, const RECT*)(dev, r);
 }
@@ -459,7 +608,7 @@ void Install(IDirect3DDevice9* dev)
         int slot;
         void* hook;
     } hooks[] = {
-        {kPresent, (void*)&HPresent}, {kGetBackBuffer, (void*)&HGetBackBuffer}, {kCreateTexture, (void*)&HCreateTexture},
+        {kReset, (void*)&HReset}, {kGetViewport, (void*)&HGetViewport}, {kPresent, (void*)&HPresent}, {kGetBackBuffer, (void*)&HGetBackBuffer}, {kCreateTexture, (void*)&HCreateTexture},
         {kCreateRenderTarget, (void*)&HCreateRenderTarget}, {kCreateDepthStencil, (void*)&HCreateDepthStencil},
         {kUpdateSurface, (void*)&HUpdateSurface}, {kGetRenderTargetData, (void*)&HGetRenderTargetData},
         {kStretchRect, (void*)&HStretchRect}, {kColorFill, (void*)&HColorFill}, {kSetRenderTarget, (void*)&HSetRenderTarget},
@@ -469,6 +618,15 @@ void Install(IDirect3DDevice9* dev)
         {kDrawPrimitive, (void*)&HDrawPrimitive}, {kDrawIndexedPrimitive, (void*)&HDrawIndexedPrimitive},
         {kDrawPrimitiveUP, (void*)&HDrawPrimitiveUP}, {kDrawIndexedPrimitiveUP, (void*)&HDrawIndexedPrimitiveUP},
     };
+    g_scale = Setting(L"supersample", 2);
+    if (g_scale < 1 || g_scale > 4)
+        g_scale = 1;
+    // the state the hooks rely on is read before any hook can run
+    g_real[kGetBackBuffer] = vtbl[kGetBackBuffer];
+    g_real[kGetDepthStencil] = vtbl[kGetDepthStencil];
+    ReadBackbufferSize(dev);
+    ReadAutoDepth(dev);
+    Log("supersample: %dx (backbuffer %ux%u)%s", g_scale, g_bbW, g_bbH, g_scale > 1 ? "" : ", off");
     int ok = 0;
     for (const auto& h : hooks)
         ok += Patch(vtbl, h.slot, h.hook, &g_real[h.slot]);
@@ -505,6 +663,8 @@ DWORD WINAPI WaitForDevice(void*)
 }
 
 }  // namespace
+
+void ExemptFromSupersampling(bool exempt) { t_exempt = exempt; }
 
 void StartDeviceHooks(const GameBuild& build)
 {
