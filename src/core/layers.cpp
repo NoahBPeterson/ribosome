@@ -6,6 +6,7 @@
 //   cLayerInfo (0x14 bytes): cILayer* layer, uint layerNumber, uint layerFlags, uint infoFlags, float timeMS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <d3d9.h>
 
 #include <cstdint>
 #include <cstring>
@@ -116,9 +117,61 @@ struct ProbeLayer {
 int __fastcall ProbeAddRef(ProbeLayer* self, void*) { return InterlockedIncrement(&self->refs); }
 int __fastcall ProbeRelease(ProbeLayer* self, void*) { return InterlockedDecrement(&self->refs); }  // static object: never freed
 int __fastcall ProbeDestroy(ProbeLayer*, void*) { return 0; }
+// rw::graphics::ActiveState globals (same addresses in both 2024 executables)
+constexpr uintptr_t kD3D9Device = 0x016f89d0;     // IDirect3DDevice9*
+constexpr uintptr_t kPresentParams = 0x016f8b9c;  // D3DPRESENT_PARAMETERS
+
+std::string SurfaceInfo(IDirect3DSurface9* s)
+{
+    if (!s)
+        return "none";
+    D3DSURFACE_DESC d;
+    char buf[160];
+    if (FAILED(s->GetDesc(&d)))
+        return "no desc";
+    snprintf(buf, sizeof buf, "%ux%u format %u usage %#lx pool %u multisample %u/%lu", d.Width, d.Height, (unsigned)d.Format,
+             d.Usage, (unsigned)d.Pool, (unsigned)d.MultiSampleType, d.MultiSampleQuality);
+    return buf;
+}
+
+// Read-only: what the frame looks like where Ribosome's layer runs. Logs when it changes.
+void DescribeFrame()
+{
+    static std::string last;
+    IDirect3DDevice9* dev = *reinterpret_cast<IDirect3DDevice9**>(Live(kD3D9Device));
+    if (!dev)
+        return;
+    IDirect3DSurface9 *rt = nullptr, *bb = nullptr, *ds = nullptr;
+    dev->GetRenderTarget(0, &rt);
+    dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+    dev->GetDepthStencilSurface(&ds);
+    D3DVIEWPORT9 vp = {};
+    dev->GetViewport(&vp);
+    const D3DPRESENT_PARAMETERS* pp = reinterpret_cast<const D3DPRESENT_PARAMETERS*>(Live(kPresentParams));
+    char head[320];
+    snprintf(head, sizeof head,
+             "\n    present params: backbuffer %ux%u format %u count %u multisample %u/%lu swap %u windowed %d depth %d/%u interval %#x"
+             "\n    viewport %lu,%lu %lux%lu z %.2f-%.2f; render target %s the backbuffer",
+             pp->BackBufferWidth, pp->BackBufferHeight, (unsigned)pp->BackBufferFormat, pp->BackBufferCount,
+             (unsigned)pp->MultiSampleType, pp->MultiSampleQuality, (unsigned)pp->SwapEffect, pp->Windowed,
+             pp->EnableAutoDepthStencil, (unsigned)pp->AutoDepthStencilFormat, pp->PresentationInterval, vp.X, vp.Y,
+             vp.Width, vp.Height, vp.MinZ, vp.MaxZ, rt == bb ? "IS" : "is NOT");
+    std::string now = std::string(head) + "\n    render target: " + SurfaceInfo(rt) + "\n    backbuffer:    " +
+                      SurfaceInfo(bb) + "\n    depth/stencil: " + SurfaceInfo(ds);
+    if (rt) rt->Release();
+    if (bb) bb->Release();
+    if (ds) ds->Release();
+    if (now != last) {
+        Log("frame at layer 40 (device %p):%s", (void*)dev, now.c_str());
+        last = now;
+    }
+}
+
 void __fastcall ProbeDraw(ProbeLayer* self, void*, uint32_t flags, uint32_t layerNumber, void* viewers, void* stats)
 {
     LONG n = InterlockedIncrement(&self->draws);
+    if (n % 30 == 1)
+        DescribeFrame();
     if (n <= 3 || n % 1800 == 0)
         Log("probe layer: DrawLayer call %ld on thread %lu (flags %#x, layer %u, viewers %p, stats %p)", n,
             GetCurrentThreadId(), flags, layerNumber, viewers, stats);
