@@ -78,5 +78,6 @@ extern "C" __declspec(dllexport) void ribosome_start()
     Log("startup scripts finished");
     StartLayerWatch(b);
     StartDeviceHooks(b);
+    StartOptionsMenu(b);
     StartAntiAliasing(b);
 }
