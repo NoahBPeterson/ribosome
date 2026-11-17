@@ -1,6 +1,8 @@
 // Ribosome core: shared declarations.
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace ribosome {
@@ -28,7 +30,17 @@ void RunScripts(const GameBuild& build);
 
 std::string Utf8(const std::wstring& w);
 
+// ---- the running game (link-time addresses use image base 0x400000; the game loads elsewhere) ----
+constexpr uintptr_t kImageBase = 0x400000;
+constexpr uintptr_t kRendererGlobal = 0x015fd8c0;  // SP::Renderer()'s global, both 2024 executables
+uintptr_t Live(uintptr_t linkTimeAddress);          // where that address is in this process
+bool ReadMem(uintptr_t addr, void* out, size_t n);  // false instead of a crash on unreadable memory
+uint32_t Renderer();                                // the SP::cRenderer, or 0 before it exists
+
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
 void StartLayerWatch(const GameBuild& build);
+
+// FXAA on the 3D scene, as render layer 40; Ctrl+Shift+A toggles it.
+void StartAntiAliasing(const GameBuild& build);
 
 }  // namespace ribosome
