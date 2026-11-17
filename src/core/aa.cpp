@@ -13,6 +13,7 @@
 #include <d3d9.h>
 
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 #include "core.h"
@@ -29,7 +30,9 @@ constexpr uint32_t kLayerNumber = 40;
 constexpr int kResetSlot = 16;
 
 CRITICAL_SECTION g_lock;
-volatile bool g_enabled = true;
+enum Mode { kOn, kSplit, kOff };
+volatile int g_mode = kOn;
+volatile bool g_measure = false;  // Ctrl+Shift+D: log how many pixels the next pass changes
 bool g_broken = false;  // a resource could not be created: stay out of the way from then on
 
 IDirect3DDevice9* g_device = nullptr;  // the device the resources below belong to
@@ -130,6 +133,48 @@ bool EnsureResources(IDirect3DDevice9* dev, const D3DSURFACE_DESC& rt)
     return true;
 }
 
+// Compare two same-size A8R8G8B8/X8R8G8B8 render targets on the CPU (diagnostic, one frame).
+void Measure(IDirect3DDevice9* dev, IDirect3DSurface9* before, IDirect3DSurface9* after)
+{
+    IDirect3DSurface9 *a = nullptr, *b = nullptr;
+    if (FAILED(dev->CreateOffscreenPlainSurface(g_width, g_height, g_format, D3DPOOL_SYSTEMMEM, &a, nullptr)) ||
+        FAILED(dev->CreateOffscreenPlainSurface(g_width, g_height, g_format, D3DPOOL_SYSTEMMEM, &b, nullptr)) ||
+        FAILED(dev->GetRenderTargetData(before, a)) || FAILED(dev->GetRenderTargetData(after, b))) {
+        Log("FXAA measure: could not read the frame back");
+        SafeRelease(a);
+        SafeRelease(b);
+        return;
+    }
+    D3DLOCKED_RECT la, lb;
+    if (SUCCEEDED(a->LockRect(&la, nullptr, D3DLOCK_READONLY))) {
+        if (SUCCEEDED(b->LockRect(&lb, nullptr, D3DLOCK_READONLY))) {
+            unsigned long long changed = 0, sum = 0, maxd = 0;
+            for (UINT y = 0; y < g_height; ++y) {
+                const uint8_t* ra = static_cast<const uint8_t*>(la.pBits) + y * la.Pitch;
+                const uint8_t* rb = static_cast<const uint8_t*>(lb.pBits) + y * lb.Pitch;
+                for (UINT x = 0; x < g_width; ++x) {
+                    unsigned d = 0;
+                    for (int c = 0; c < 3; ++c)
+                        d += (unsigned)abs((int)ra[4 * x + c] - (int)rb[4 * x + c]);
+                    if (d) {
+                        ++changed;
+                        sum += d;
+                        if (d > maxd)
+                            maxd = d;
+                    }
+                }
+            }
+            unsigned long long total = (unsigned long long)g_width * g_height;
+            Log("FXAA measure: %llu of %llu pixels changed (%.2f%%); mean change %.1f, max %llu (sum over RGB, 0-765)",
+                changed, total, 100.0 * changed / total, changed ? (double)sum / changed : 0.0, maxd);
+            b->UnlockRect();
+        }
+        a->UnlockRect();
+    }
+    SafeRelease(a);
+    SafeRelease(b);
+}
+
 void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer)
 {
     IDirect3DSurface9* copy = nullptr;
@@ -163,7 +208,13 @@ void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer)
     dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
     dev->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-    dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    if (g_mode == kSplit) {  // FXAA on the left half only, for side-by-side comparison
+        RECT left = {0, 0, (LONG)(g_width / 2), (LONG)g_height};
+        dev->SetScissorRect(&left);
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+    } else {
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    }
     dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
     dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
     dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
@@ -177,28 +228,48 @@ void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer)
     const Vertex tri[3] = {{-1, -1, 0, 1, 0, 1}, {-1, 3, 0, 1, 0, -1}, {3, -1, 0, 1, 2, 1}};
     dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, tri, sizeof(Vertex));
     g_state->Apply();
-}
-
-void PollHotkey()
-{
-    static bool wasDown = false;
-    bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) &&
-                (GetAsyncKeyState('A') & 0x8000);
-    if (down && !wasDown) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-        if (pid == GetCurrentProcessId()) {
-            g_enabled = !g_enabled;
-            Log("FXAA %s (Ctrl+Shift+A)", g_enabled ? "on" : "off");
+    if (g_measure) {
+        g_measure = false;
+        IDirect3DSurface9* before = nullptr;
+        if (SUCCEEDED(g_copy->GetSurfaceLevel(0, &before))) {
+            Measure(dev, before, backbuffer);
+            before->Release();
         }
     }
+}
+
+// Ctrl+Shift+<key>, edge-triggered, only while the game's window has focus
+bool Pressed(int key, bool& wasDown)
+{
+    bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) &&
+                (GetAsyncKeyState(key) & 0x8000);
+    bool edge = down && !wasDown;
     wasDown = down;
+    if (!edge)
+        return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId();
+}
+
+void PollHotkeys()
+{
+    static bool aDown = false, dDown = false;
+    if (Pressed('A', aDown)) {
+        g_mode = (g_mode + 1) % 3;
+        static const char* const names[] = {"on", "split (left half only)", "off"};
+        Log("FXAA %s (Ctrl+Shift+A)", names[g_mode]);
+    }
+    if (Pressed('D', dDown)) {
+        g_measure = true;
+        Log("FXAA measure requested (Ctrl+Shift+D)%s", g_mode == kOff ? ": turn FXAA on first" : "");
+    }
 }
 
 void Frame()
 {
-    PollHotkey();
-    if (!g_enabled || g_broken)
+    PollHotkeys();
+    if (g_mode == kOff || g_broken)
         return;
     IDirect3DDevice9* dev = *reinterpret_cast<IDirect3DDevice9**>(Live(kD3D9Device));
     if (!dev)
@@ -255,7 +326,7 @@ DWORD WINAPI Register(void*)
             }
             using SetLayerFn = void(__fastcall*)(void* self, void*, void* layer, uint32_t number, uint32_t flags);
             reinterpret_cast<SetLayerFn>(fn)(reinterpret_cast<void*>(renderer), nullptr, &g_layer, kLayerNumber, 0);
-            Log("FXAA: layer %u registered; Ctrl+Shift+A toggles it", kLayerNumber);
+            Log("FXAA: layer %u registered; Ctrl+Shift+A cycles on / split / off, Ctrl+Shift+D measures", kLayerNumber);
             return 0;
         }
         Sleep(500);
