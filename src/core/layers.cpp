@@ -3,7 +3,7 @@
 //   cRenderer + 0x8c: eastl::vector<cLayerInfo> {begin, end, capacity}, sorted by layer number
 //   cLayerInfo (0x14 bytes): cILayer* layer, uint layerNumber, uint layerFlags, uint infoFlags, float timeMS
 //   cRenderer::Render (0x00760450) draws pre-render jobs, then the layers in number order, then post-render
-//   jobs. The UI is not a layer: a layer numbered above Spore's (0-35) runs after the 3D scene, before the UI.
+//   jobs. The UI is layer 30 (cSPUILayerManager::Init), despite the enum's names; 29 is never registered.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 

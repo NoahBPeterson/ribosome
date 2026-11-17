@@ -40,7 +40,7 @@ uint32_t Renderer();                                // the SP::cRenderer, or 0 b
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
 void StartLayerWatch(const GameBuild& build);
 
-// FXAA on the 3D scene, as render layer 40; Ctrl+Shift+A toggles it.
+// FXAA on the 3D scene, as render layer 29 (before the UI, layer 30); Ctrl+Shift+A cycles it.
 void StartAntiAliasing(const GameBuild& build);
 
 }  // namespace ribosome

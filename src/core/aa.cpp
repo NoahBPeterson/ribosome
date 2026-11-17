@@ -1,5 +1,4 @@
-// FXAA on Spore's 3D scene: a render layer numbered after all of Spore's (so it runs after the scene and
-// before the UI) that copies the backbuffer and draws it back through the FXAA shader.
+// FXAA on Spore's 3D scene: render layer 29, after the 3D scene and before the UI (layer 30), that copies the backbuffer and draws it back through the FXAA shader.
 //
 // Facts from the decompilation (both 2024 executables):
 //   cRenderer vtable +0x4c: SetLayer(cILayer*, layerNumber, flags); thiscall, takes the renderer's lock
@@ -28,7 +27,9 @@ namespace {
 
 constexpr uintptr_t kD3D9Device = 0x016f89d0;
 constexpr uint32_t kSetLayerOffset = 0x4c;
-constexpr uint32_t kLayerNumber = 40;
+// Spore's UI is render layer 30 (registered by cSPUILayerManager::Init; the developers' enum calls 30
+// "Swatches" and 29 "UI", but 29 is never registered). 29 runs after the 3D scene (0-26) and before the UI.
+constexpr uint32_t kLayerNumber = 29;
 constexpr int kResetSlot = 16;
 
 CRITICAL_SECTION g_lock;
