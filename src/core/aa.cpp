@@ -15,6 +15,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "core.h"
 #include "shaders/fullscreen_vs.h"
@@ -133,49 +135,90 @@ bool EnsureResources(IDirect3DDevice9* dev, const D3DSURFACE_DESC& rt)
     return true;
 }
 
-// Compare two same-size A8R8G8B8/X8R8G8B8 render targets on the CPU (diagnostic, one frame).
-void Measure(IDirect3DDevice9* dev, IDirect3DSurface9* before, IDirect3DSurface9* after)
+// Read a render target back into system memory (diagnostics; stalls the GPU for one frame).
+IDirect3DSurface9* ReadBack(IDirect3DDevice9* dev, IDirect3DSurface9* rt)
 {
-    IDirect3DSurface9 *a = nullptr, *b = nullptr;
-    if (FAILED(dev->CreateOffscreenPlainSurface(g_width, g_height, g_format, D3DPOOL_SYSTEMMEM, &a, nullptr)) ||
-        FAILED(dev->CreateOffscreenPlainSurface(g_width, g_height, g_format, D3DPOOL_SYSTEMMEM, &b, nullptr)) ||
-        FAILED(dev->GetRenderTargetData(before, a)) || FAILED(dev->GetRenderTargetData(after, b))) {
-        Log("FXAA measure: could not read the frame back");
+    IDirect3DSurface9* s = nullptr;
+    if (FAILED(dev->CreateOffscreenPlainSurface(g_width, g_height, g_format, D3DPOOL_SYSTEMMEM, &s, nullptr)))
+        return nullptr;
+    if (FAILED(dev->GetRenderTargetData(rt, s)))
+        SafeRelease(s);
+    return s;
+}
+
+// 24-bit BMP from a locked 32-bit (A/X8R8G8B8) surface.
+void SaveBmp(const std::wstring& path, const D3DLOCKED_RECT& lr)
+{
+    FILE* f = _wfopen(path.c_str(), L"wb");
+    if (!f)
+        return;
+    const uint32_t rowBytes = (g_width * 3 + 3) & ~3u, imageBytes = rowBytes * g_height;
+    uint8_t header[54] = {'B', 'M'};
+    auto put32 = [&](int at, uint32_t v) { memcpy(header + at, &v, 4); };
+    put32(2, 54 + imageBytes);
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, g_width);
+    put32(22, g_height);
+    header[26] = 1;
+    header[28] = 24;
+    put32(34, imageBytes);
+    fwrite(header, 1, 54, f);
+    std::vector<uint8_t> row(rowBytes, 0);
+    for (UINT y = g_height; y-- > 0;) {  // BMP rows go bottom-up
+        const uint8_t* src = static_cast<const uint8_t*>(lr.pBits) + y * lr.Pitch;
+        for (UINT x = 0; x < g_width; ++x)
+            memcpy(&row[3 * x], src + 4 * x, 3);  // B, G, R
+        fwrite(row.data(), 1, rowBytes, f);
+    }
+    fclose(f);
+}
+
+// Compare the frame before and after the pass; optionally save both as BMPs next to ribosome.dll.
+void Inspect(IDirect3DDevice9* dev, IDirect3DSurface9* before, IDirect3DSurface9* after, bool save)
+{
+    IDirect3DSurface9* a = ReadBack(dev, before);
+    IDirect3DSurface9* b = ReadBack(dev, after);
+    D3DLOCKED_RECT la, lb;
+    if (!a || !b || FAILED(a->LockRect(&la, nullptr, D3DLOCK_READONLY))) {
+        Log("FXAA inspect: could not read the frame back");
         SafeRelease(a);
         SafeRelease(b);
         return;
     }
-    D3DLOCKED_RECT la, lb;
-    if (SUCCEEDED(a->LockRect(&la, nullptr, D3DLOCK_READONLY))) {
-        if (SUCCEEDED(b->LockRect(&lb, nullptr, D3DLOCK_READONLY))) {
-            unsigned long long changed = 0, sum = 0, maxd = 0;
-            for (UINT y = 0; y < g_height; ++y) {
-                const uint8_t* ra = static_cast<const uint8_t*>(la.pBits) + y * la.Pitch;
-                const uint8_t* rb = static_cast<const uint8_t*>(lb.pBits) + y * lb.Pitch;
-                for (UINT x = 0; x < g_width; ++x) {
-                    unsigned d = 0;
-                    for (int c = 0; c < 3; ++c)
-                        d += (unsigned)abs((int)ra[4 * x + c] - (int)rb[4 * x + c]);
-                    if (d) {
-                        ++changed;
-                        sum += d;
-                        if (d > maxd)
-                            maxd = d;
-                    }
+    if (SUCCEEDED(b->LockRect(&lb, nullptr, D3DLOCK_READONLY))) {
+        unsigned long long changed = 0, sum = 0, maxd = 0;
+        for (UINT y = 0; y < g_height; ++y) {
+            const uint8_t* ra = static_cast<const uint8_t*>(la.pBits) + y * la.Pitch;
+            const uint8_t* rb = static_cast<const uint8_t*>(lb.pBits) + y * lb.Pitch;
+            for (UINT x = 0; x < g_width; ++x) {
+                unsigned d = 0;
+                for (int c = 0; c < 3; ++c)
+                    d += (unsigned)abs((int)ra[4 * x + c] - (int)rb[4 * x + c]);
+                if (d) {
+                    ++changed;
+                    sum += d;
+                    if (d > maxd)
+                        maxd = d;
                 }
             }
-            unsigned long long total = (unsigned long long)g_width * g_height;
-            Log("FXAA measure: %llu of %llu pixels changed (%.2f%%); mean change %.1f, max %llu (sum over RGB, 0-765)",
-                changed, total, 100.0 * changed / total, changed ? (double)sum / changed : 0.0, maxd);
-            b->UnlockRect();
         }
-        a->UnlockRect();
+        unsigned long long total = (unsigned long long)g_width * g_height;
+        Log("FXAA inspect: %llu of %llu pixels changed (%.2f%%); mean change %.1f, max %llu (sum over RGB, 0-765)",
+            changed, total, 100.0 * changed / total, changed ? (double)sum / changed : 0.0, maxd);
+        if (save) {
+            SaveBmp(HomeDir() + L"capture_before.bmp", la);
+            SaveBmp(HomeDir() + L"capture_after.bmp", lb);
+            Log("FXAA inspect: saved capture_before.bmp and capture_after.bmp (%ux%u)", g_width, g_height);
+        }
+        b->UnlockRect();
     }
+    a->UnlockRect();
     SafeRelease(a);
     SafeRelease(b);
 }
 
-void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer)
+void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer, bool split)
 {
     IDirect3DSurface9* copy = nullptr;
     if (FAILED(g_copy->GetSurfaceLevel(0, &copy)))
@@ -208,7 +251,7 @@ void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer)
     dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
     dev->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-    if (g_mode == kSplit) {  // FXAA on the left half only, for side-by-side comparison
+    if (split) {  // FXAA on the left half only, for side-by-side comparison
         RECT left = {0, 0, (LONG)(g_width / 2), (LONG)g_height};
         dev->SetScissorRect(&left);
         dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
@@ -228,14 +271,31 @@ void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer)
     const Vertex tri[3] = {{-1, -1, 0, 1, 0, 1}, {-1, 3, 0, 1, 0, -1}, {3, -1, 0, 1, 2, 1}};
     dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, tri, sizeof(Vertex));
     g_state->Apply();
-    if (g_measure) {
-        g_measure = false;
-        IDirect3DSurface9* before = nullptr;
-        if (SUCCEEDED(g_copy->GetSurfaceLevel(0, &before))) {
-            Measure(dev, before, backbuffer);
-            before->Release();
-        }
+}
+
+// A small square at the top centre for two seconds after a mode change: green on, yellow split, red off.
+DWORD g_indicatorUntil = 0;
+void DrawIndicator(IDirect3DDevice9* dev, UINT width)
+{
+    if ((LONG)(g_indicatorUntil - GetTickCount()) <= 0)
+        return;
+    static const D3DCOLOR colors[] = {D3DCOLOR_XRGB(0, 220, 0), D3DCOLOR_XRGB(240, 200, 0), D3DCOLOR_XRGB(230, 0, 0)};
+    D3DVIEWPORT9 saved;
+    DWORD scissor = FALSE;
+    dev->GetViewport(&saved);
+    dev->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissor);
+    IDirect3DSurface9* rt = nullptr;
+    D3DSURFACE_DESC d;
+    if (SUCCEEDED(dev->GetRenderTarget(0, &rt)) && SUCCEEDED(rt->GetDesc(&d))) {
+        D3DVIEWPORT9 full = {0, 0, d.Width, d.Height, 0.0f, 1.0f};
+        dev->SetViewport(&full);
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+        D3DRECT r = {(LONG)width / 2 - 10, 8, (LONG)width / 2 + 10, 28};
+        dev->Clear(1, &r, D3DCLEAR_TARGET, colors[g_mode], 1.0f, 0);
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, scissor);
+        dev->SetViewport(&saved);
     }
+    SafeRelease(rt);
 }
 
 // Ctrl+Shift+<key>, edge-triggered, only while the game's window has focus
@@ -252,24 +312,36 @@ bool Pressed(int key, bool& wasDown)
     return pid == GetCurrentProcessId();
 }
 
-void PollHotkeys()
+volatile bool g_capture = false;  // ribosome\capture.request: save the next frame before and after FXAA
+
+void PollInputs()
 {
     static bool aDown = false, dDown = false;
+    static unsigned frames = 0;
     if (Pressed('A', aDown)) {
         g_mode = (g_mode + 1) % 3;
+        g_indicatorUntil = GetTickCount() + 2000;
         static const char* const names[] = {"on", "split (left half only)", "off"};
         Log("FXAA %s (Ctrl+Shift+A)", names[g_mode]);
     }
     if (Pressed('D', dDown)) {
         g_measure = true;
-        Log("FXAA measure requested (Ctrl+Shift+D)%s", g_mode == kOff ? ": turn FXAA on first" : "");
+        Log("FXAA measure requested (Ctrl+Shift+D)");
+    }
+    if (++frames % 30 == 0) {  // about once a second
+        std::wstring req = HomeDir() + L"capture.request";
+        if (GetFileAttributesW(req.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            DeleteFileW(req.c_str());
+            g_capture = true;
+            Log("FXAA capture requested (capture.request)");
+        }
     }
 }
 
 void Frame()
 {
-    PollHotkeys();
-    if (g_mode == kOff || g_broken)
+    PollInputs();
+    if (g_broken)
         return;
     IDirect3DDevice9* dev = *reinterpret_cast<IDirect3DDevice9**>(Live(kD3D9Device));
     if (!dev)
@@ -280,15 +352,33 @@ void Frame()
         g_device = dev;
         WrapReset(dev);
     }
+    bool inspect = g_measure || g_capture;
     if (!g_broken && dev->TestCooperativeLevel() == D3D_OK) {
         IDirect3DSurface9 *rt = nullptr, *bb = nullptr;
         dev->GetRenderTarget(0, &rt);
         dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
         D3DSURFACE_DESC desc;
         // only when the 3D scene is in the (non-multisampled) backbuffer, as it is in normal play
-        if (rt && rt == bb && SUCCEEDED(rt->GetDesc(&desc)) && desc.MultiSampleType == D3DMULTISAMPLE_NONE &&
-            EnsureResources(dev, desc))
-            Draw(dev, rt);
+        if (rt && rt == bb && SUCCEEDED(rt->GetDesc(&desc)) && desc.MultiSampleType == D3DMULTISAMPLE_NONE) {
+            if ((g_mode != kOff || inspect) && EnsureResources(dev, desc)) {
+                // an inspection always processes the whole frame, whatever the mode
+                Draw(dev, rt, g_mode == kSplit && !inspect);
+                if (inspect) {
+                    IDirect3DSurface9* before = nullptr;
+                    if (SUCCEEDED(g_copy->GetSurfaceLevel(0, &before))) {
+                        Inspect(dev, before, rt, g_capture);
+                        before->Release();
+                    }
+                    g_measure = g_capture = false;
+                    if (g_mode == kOff)  // put the unprocessed frame back
+                        if (SUCCEEDED(g_copy->GetSurfaceLevel(0, &before))) {
+                            dev->StretchRect(before, nullptr, rt, nullptr, D3DTEXF_NONE);
+                            before->Release();
+                        }
+                }
+            }
+            DrawIndicator(dev, desc.Width);
+        }
         SafeRelease(rt);
         SafeRelease(bb);
     } else if (!g_broken) {
