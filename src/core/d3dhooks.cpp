@@ -58,6 +58,23 @@ constexpr int kSwapChainPresent = 3;
 
 void* g_real[128];  // original device functions, by slot
 void* g_realSwapPresent = nullptr;
+struct Hooked {
+    int slot;
+    void* hook;
+};
+std::vector<Hooked> g_hooked;  // what Install patched, for the trace's ownership check
+
+std::string ModuleOf(const void* p)
+{
+    HMODULE m = nullptr;
+    wchar_t name[MAX_PATH] = L"?";
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<LPCWSTR>(p), &m))
+        GetModuleFileNameW(m, name, MAX_PATH);
+    std::wstring n(name);
+    size_t slash = n.find_last_of(L"\\/");
+    return Utf8(slash == std::wstring::npos ? n : n.substr(slash + 1));
+}
 
 template <class F> F Real(int slot) { return reinterpret_cast<F>(g_real[slot]); }
 
@@ -215,6 +232,13 @@ void StartTrace(IDirect3DDevice9* dev)
     if (!g_ds0)
         g_ds0 = g_curDS;
     g_tracing = true;
+    void** vtbl = *reinterpret_cast<void***>(dev);
+    for (const Hooked& h : g_hooked)
+        if (vtbl[h.slot] != h.hook)
+            Event("vtable slot %d no longer points to Ribosome: %p in %s (Ribosome's real: %p in %s)", h.slot, vtbl[h.slot],
+                  ModuleOf(vtbl[h.slot]).c_str(), g_real[h.slot], ModuleOf(g_real[h.slot]).c_str());
+    Event("SetTexture: vtable %p in %s; Ribosome's real %p in %s", vtbl[kSetTexture], ModuleOf(vtbl[kSetTexture]).c_str(),
+          g_real[kSetTexture], ModuleOf(g_real[kSetTexture]).c_str());
     D3DVIEWPORT9 vp = {};
     dev->GetViewport(&vp);
     Event("frame start: RT %s, depth %s, viewport (%lu,%lu) %lux%lu", Label(g_curRT).c_str(), Label(g_curDS).c_str(),
@@ -771,6 +795,35 @@ H(HRESULT, HDrawIndexedPrimitiveUP, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT p
                 UINT)(dev, t, mi, nv, pc, idx, f, v, stride);
 }
 
+// Hook a function in place through its hot-patch area (the 5 spare bytes before it and a 2-byte `mov edi,edi`
+// at its start), so every caller is caught, whichever pointer it called through. Returns the address to call
+// for the original behaviour (just past the `mov edi,edi`), or nullptr if the function has no such area.
+void* HotPatch(void* fn, void* hook)
+{
+    uint8_t* p = static_cast<uint8_t*>(fn);
+    uint8_t head[7];
+    if (!ReadMem(reinterpret_cast<uintptr_t>(p - 5), head, 7))
+        return nullptr;
+    Log("hooks: %s starts %02x %02x, preceded by %02x %02x %02x %02x %02x", ModuleOf(fn).c_str(), head[5], head[6], head[0],
+        head[1], head[2], head[3], head[4]);
+    if (head[5] != 0x8b || head[6] != 0xff)
+        return nullptr;
+    for (int i = 0; i < 5; ++i)
+        if (head[i] != 0x90 && head[i] != 0xcc)
+            return nullptr;
+    DWORD old;
+    if (!VirtualProtect(p - 5, 7, PAGE_EXECUTE_READWRITE, &old))
+        return nullptr;
+    p[-5] = 0xe9;  // jmp hook
+    int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(hook) - reinterpret_cast<uintptr_t>(p));
+    memcpy(p - 4, &rel, 4);
+    const uint16_t shortJump = 0xf9eb;  // jmp -7 (to p - 5), written in one store
+    *reinterpret_cast<volatile uint16_t*>(p) = shortJump;
+    VirtualProtect(p - 5, 7, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p - 5, 7);
+    return p + 2;
+}
+
 void Install(IDirect3DDevice9* dev)
 {
     void** vtbl = *reinterpret_cast<void***>(dev);
@@ -798,8 +851,21 @@ void Install(IDirect3DDevice9* dev)
     ReadAutoDepth(dev);
     Log("supersample: %dx (backbuffer %ux%u)%s", g_scale, g_bbW, g_bbH, g_scale > 1 ? "" : ", off");
     int ok = 0;
-    for (const auto& h : hooks)
+    // SetTexture: in place if possible (the game's binds were not seen through the vtable), else the vtable
+    if (void* after = HotPatch(vtbl[kSetTexture], (void*)&HSetTexture)) {
+        g_real[kSetTexture] = after;
+        Log("hooks: SetTexture hooked in place");
+    }
+    for (const auto& h : hooks) {
+        if (h.slot == kSetTexture && g_real[kSetTexture]) {
+            ++ok;
+            continue;
+        }
         ok += Patch(vtbl, h.slot, h.hook, &g_real[h.slot]);
+        g_hooked.push_back({h.slot, h.hook});
+    }
+    Log("hooks: device %p, vtable %p; SetTexture calls %p in %s", (void*)dev, (void*)vtbl, g_real[kSetTexture],
+        ModuleOf(g_real[kSetTexture]).c_str());
     IDirect3DSwapChain9* sc = nullptr;
     bool swap = false;
     if (SUCCEEDED(dev->GetSwapChain(0, &sc)) && sc) {
