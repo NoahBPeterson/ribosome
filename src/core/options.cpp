@@ -33,6 +33,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
@@ -128,6 +129,77 @@ void* g_menu = nullptr;         // our drop-down (one reference held)
 void* g_menuHome = nullptr;     // its parent in the second layout
 bool g_building = false;        // while setting up: ignore our own button messages
 
+// ---- the row's words, in the game's language ----
+struct Words {
+    const char* locale;      // as Spore records it (language-region, lower case)
+    const wchar_t* label;    // "Render scale"
+    const wchar_t* off;      // for "1x (off)"
+};
+const Words kWords[] = {
+    {"en-us", L"Render scale", L"off"},
+    {"es-es", L"Escala de renderizado", L"desactivada"},
+    {"fr-fr", L"\u00c9chelle de rendu", L"d\u00e9sactiv\u00e9e"},
+    {"de-de", L"Renderskalierung", L"aus"},
+    {"it-it", L"Scala di rendering", L"disattivata"},
+    {"nl-nl", L"Renderschaal", L"uit"},
+    {"pt-pt", L"Escala de renderiza\u00e7\u00e3o", L"desativada"},
+    {"pl-pl", L"Skala renderowania", L"wy\u0142."},
+    {"ru-ru", L"\u041c\u0430\u0441\u0448\u0442\u0430\u0431 \u0440\u0435\u043d\u0434\u0435\u0440\u0438\u043d\u0433\u0430",
+     L"\u0432\u044b\u043a\u043b."},
+    {"cs-cz", L"M\u011b\u0159\u00edtko vykreslov\u00e1n\u00ed", L"vypnuto"},
+    {"hu-hu", L"Renderel\u00e9si m\u00e9retar\u00e1ny", L"ki"},
+    {"da-dk", L"Renderingsskala", L"fra"},
+    {"fi-fi", L"Render\u00f6intiskaala", L"pois"},
+    {"no-no", L"Gjengivelsesskala", L"av"},
+    {"nb-no", L"Gjengivelsesskala", L"av"},
+    {"sv-se", L"Renderingsskala", L"av"},
+    {"el-gr", L"\u039a\u03bb\u03af\u03bc\u03b1\u03ba\u03b1 \u03b1\u03c0\u03cc\u03b4\u03bf\u03c3\u03b7\u03c2",
+     L"\u03b1\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03ae"},
+    {"ja-jp", L"\u30ec\u30f3\u30c0\u30ea\u30f3\u30b0\u30b9\u30b1\u30fc\u30eb", L"\u30aa\u30d5"},
+    {"ko-kr", L"\ub80c\ub354\ub9c1 \ubc30\uc728", L"\ub054"},
+    {"zh-tw", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u95dc\u9589"},
+    {"zh-cn", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u5173\u95ed"},
+    {"th-th", L"\u0e2a\u0e40\u0e01\u0e25\u0e01\u0e32\u0e23\u0e40\u0e23\u0e19\u0e40\u0e14\u0e2d\u0e23\u0e4c",
+     L"\u0e1b\u0e34\u0e14"},
+};
+
+// The game's language: Spore's own record (HKLM\SOFTWARE\Electronic Arts\spore, value locale, seen through
+// the 32-bit registry view), else the Windows display language; lower case, e.g. "es-es".
+std::string GameLocale()
+{
+    wchar_t buf[32] = {};
+    DWORD size = sizeof buf;
+    std::wstring w;
+    for (const wchar_t* key : {L"SOFTWARE\\Electronic Arts\\spore", L"SOFTWARE\\Electronic Arts\\SPORE(TM)"}) {
+        size = sizeof buf;
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"locale", RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS && buf[0]) {
+            w = buf;
+            break;
+        }
+    }
+    if (w.empty() && GetUserDefaultLocaleName(buf, 32))
+        w = buf;
+    std::string s = Utf8(w);
+    for (char& c : s)
+        c = (c == '_') ? '-' : (char)tolower((unsigned char)c);
+    return s;
+}
+
+const Words& WordsFor(const std::string& locale)
+{
+    for (const Words& w : kWords)  // the exact language and region
+        if (locale == w.locale)
+            return w;
+    for (const Words& w : kWords)  // the language (zh is told apart above: zh-tw / zh-cn)
+        if (locale.size() >= 2 && strncmp(locale.c_str(), w.locale, 2) == 0 && strncmp(w.locale, "zh", 2) != 0)
+            return w;
+    if (locale.rfind("zh-hk", 0) == 0 || locale.rfind("zh-mo", 0) == 0 || locale.rfind("zh-hant", 0) == 0)
+        return kWords[sizeof kWords / sizeof *kWords - 3];  // zh-tw
+    if (locale.rfind("zh", 0) == 0)
+        return kWords[sizeof kWords / sizeof *kWords - 2];  // zh-cn
+    return kWords[0];
+}
+
 int CurrentScale()
 {
     int s = Setting(L"supersample", 2);
@@ -208,6 +280,8 @@ void AddRow(void* self, const void* key)
     g_row = row;
     g_rowHome = home;
     g_panel = panel;
+    std::string locale = GameLocale();
+    const Words& words = WordsFor(locale);
     g_building = true;
     float buttonsLeft = 1e9f;
     ForChildren(row, nodeOffset, [&](void* w) {
@@ -216,7 +290,7 @@ void AddRow(void* self, const void* key)
             Virtual<void>(w, 31, 1u, false);
             buttonsLeft = Area(w).left < buttonsLeft ? Area(w).left : buttonsLeft;
         } else if (const wchar_t* t = Text(w); t && *t) {
-            Virtual<void>(w, 32, L"Render scale");
+            Virtual<void>(w, 32, words.label);
         }
     });
 
@@ -249,7 +323,7 @@ void AddRow(void* self, const void* key)
     for (int i = 1; i <= kMaxScale; ++i) {
         wchar_t text[64];
         if (i == 1)
-            swprintf(text, 64, L"1x (off)");
+            swprintf(text, 64, L"1x (%ls)", words.off);
         else if (w)
             swprintf(text, 64, L"%dx  (%u x %u)", i, w * i, h * i);
         else
@@ -260,7 +334,7 @@ void AddRow(void* self, const void* key)
     }
     g_building = false;
     Virtual<void>(root, 36);  // Invalidate
-    Log("options: Render scale row added (current %dx)", scale);
+    Log("options: Render scale row added (current %dx; language %s, using %s)", scale, locale.c_str(), words.locale);
 }
 
 void RemoveRow()
