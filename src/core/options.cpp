@@ -26,8 +26,8 @@
 //   Message: source window +0x0, type +0x8 (0x18 = button state changed, 0x4cab02d = drop-down selection),
 //     selection +0x10, new button state +0x14
 //   The drop-down (screen resolution, window 0x46170a1; popup-menu interface 0x4c058d5): Reset 0x0081cce0,
-//     AddMenuItem3(const Key& itemLayout, int, const wchar_t*, bool) 0x0081b6a0, OnMenuItemSelected(item, 0)
-//     0x0081bef0; items use the layout key {0xa10d844a, 0x510a95b, 0x40464100}
+//     AddMenuItem3(const Key& itemLayout, int, const wchar_t*, bool) 0x0081b6a0, OnMenuItemSelected(parent menu
+//     or null, item) 0x0081bef0 (copies the item's value, +0x888, and caption); items use the layout key {0xa10d844a, 0x510a95b, 0x40464100}
 //   The quality rows: group windows with the option ID as their ID, 22 units tall; the last is 0x4c0dd839.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -254,7 +254,7 @@ void AddRow(void* self, const void* key)
             swprintf(text, 64, L"%dx", i);
         void* item = Method<void*>(g_at.menuAddItem, menu, itemLayout, 0, (const wchar_t*)text, true);
         if (item && i == scale)
-            Method<void>(g_at.menuSelect, menu, item, (void*)nullptr);
+            Method<void>(g_at.menuSelect, menu, (void*)nullptr, item);  // (parent menu, item)
     }
     g_building = false;
     Virtual<void>(root, 36);  // Invalidate
