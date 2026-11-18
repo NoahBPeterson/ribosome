@@ -2,8 +2,8 @@
 // Step 1 (this file, for now): when the tab is built, log its window tree (IDs, classes, areas, text) to
 // ribosome.log, to find the row to clone and where the next one goes. See docs/options-menu.md.
 //
-// Facts from the decompilation (base Spore addresses; Galactic Adventures' code is 0xa0 higher here, its
-// data at the same addresses):
+// Facts from the decompilation (base Spore addresses; Galactic Adventures' are in kGA below: its code and its
+// data both moved, by different amounts, found in GA's executable by matching code and vtable contents):
 //   SP::cGraphicsTab vtable 0x013fa3ec, slot 0 Init(const Key&, IWinProc*, uint32 tabWindowId)
 //   cSettingsTab: cSPUILayout mLayout +0x8, uint32 mTabID +0x20
 //   cSPUILayout::FindWindowByID(uint32 id, bool recursive) const: 0x008105b0
@@ -23,14 +23,11 @@ namespace ribosome {
 
 namespace {
 
-constexpr uintptr_t kGraphicsTabVtbl = 0x013fa3ec;
-constexpr uintptr_t kWindowNodeOffset = 0x01440aec;
-
 struct Addresses {
-    uintptr_t graphicsTabInit, findWindowById;
+    uintptr_t graphicsTabVtbl, graphicsTabInit, findWindowById, windowNodeOffset;
 };
-const Addresses kSpore = {0x00604260, 0x008105b0};
-const Addresses kGA = {0x00604300, 0x00810650};
+const Addresses kSpore = {0x013fa3ec, 0x00604260, 0x008105b0, 0x01440aec};
+const Addresses kGA = {0x013fa40c, 0x00604300, 0x00810650, 0x01440cb4};
 Addresses g_at;
 
 using InitFn = void(__fastcall*)(void* self, void*, const void* key, void* winProc, uint32_t id);
@@ -77,7 +74,7 @@ void __fastcall HookedInit(void* self, void*, const void* key, void* winProc, ui
     using FindFn = void*(__fastcall*)(const void* layout, void*, uint32_t id, bool recursive);
     void* root = reinterpret_cast<FindFn>(Live(g_at.findWindowById))(static_cast<char*>(self) + 0x8, nullptr, tabId, true);
     int32_t nodeOffset = 0;
-    ReadMem(Live(kWindowNodeOffset), &nodeOffset, 4);
+    ReadMem(Live(g_at.windowNodeOffset), &nodeOffset, 4);
     Log("options: Graphics tab built (tab window %#x -> %p, node offset %d); its windows:", tabId, root, nodeOffset);
     if (!root || nodeOffset < -64 || nodeOffset > 64)
         return;
@@ -95,7 +92,7 @@ void StartOptionsMenu(const GameBuild& build)
         g_at = kGA;
     else
         return;
-    void** slot = reinterpret_cast<void**>(Live(kGraphicsTabVtbl));
+    void** slot = reinterpret_cast<void**>(Live(g_at.graphicsTabVtbl));
     void* expected = reinterpret_cast<void*>(Live(g_at.graphicsTabInit));
     void* now = nullptr;
     if (!ReadMem(reinterpret_cast<uintptr_t>(slot), &now, 4) || now != expected) {
