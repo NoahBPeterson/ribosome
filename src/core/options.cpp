@@ -19,7 +19,8 @@
 //     0x008120d0, SetVisibility(bool) 0x00810590, FindWindowByID(uint32, bool) 0x008105b0, Shutdown(bool) 0x00811ad0
 //   EA::UTFWin::IWindow vtable: AsInterface 3, GetParent 4, GetId 7, GetCommandId 8, GetFlags 10, GetArea 13,
 //     GetText 15, SetId 20, SetArea 24, SetText 32, Invalidate 36, ChildBegin 51 / ChildEnd 52 (node list; the
-//     window is at node + the offset stored at 0x01440aec), ChildAdd 54, ChildRemove 55, GetChild 60,
+//     window is at node + the offset stored at 0x01440aec), ChildAdd 54, ChildRemove 55, ChildToFront 58 (children draw in list order),
+//     GetChild 60,
 //     DebugGetClassName 70
 //   EA::UTFWinControls::IWinButton (interface 0x8ed27e7a): GetButtonType 6 (3 = radio), SetButtonStateFlag 10
 //     (4 = selected), GetButtonGroupID 16, SetButtonGroupID 17
@@ -62,7 +63,7 @@ constexpr uint32_t kMenuInterface = 0x4c058d5;
 constexpr uint32_t kMenuSelection = 0x4cab02d;
 constexpr int kMaxScale = 4;
 constexpr float kPanelGap = 8.0f;    // taken from the gap between the quality panel and the panels below it
-constexpr float kFooterLift = 6.0f;  // the resolution panel's footer moves up by this much
+constexpr float kFooterLift = 14.0f;  // the resolution panel's footer moves up by this much: back where it was
 constexpr uint32_t kButtonInterface = 0x8ed27e7a;
 constexpr uint32_t kLayoutParam = 0x5b598fa;  // what the game passes to cSPUILayout::Init for settings tabs
 constexpr float kRowHeight = 22.0f;
@@ -180,6 +181,7 @@ void AddRow(void* self, const void* key)
     });
     p.bottom += kRowHeight;
     SetArea(panel, p);
+    Virtual<void>(root, 58, panel);  // ChildToFront: the drop-down's list opens over the panels below
     // the resolution panel's footer (a text window below its drop-down) moves up to keep clear of the edge
     if (void* res = Virtual<void*>(root, 60, kResolutionMenu, true))
         if (void* resPanel = Parent(res))
