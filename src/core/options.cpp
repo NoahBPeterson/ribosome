@@ -2,12 +2,13 @@
 // See docs/options-menu.md.
 //
 // When the game builds the Graphics tab, Ribosome loads a second copy of the tab's layout with the game's own
-// loader, moves that copy's last quality row into the real tab below the others (making room by growing the
-// panel and moving the panels under it down), relabels it and gives its buttons Ribosome's own radio group.
-// The tab's message handler looks clicked radio buttons up by group ID among its options, so it ignores this
-// row; Ribosome's wrapper of the handler takes those clicks and stores the choice in ribosome.ini
-// ([graphics] supersample). The three columns (Low, Medium, High) mean 1x (off), 2x and 3x. It takes effect at
-// the next start.
+// loader and moves two windows from it into the real tab: the last quality row, below the others, relabelled
+// "Render scale" with its buttons hidden; and the screen-resolution drop-down, into that row, refilled with
+// 1x to 4x. Room comes from growing the quality panel by one row and moving the panels under it down (the gap
+// above them shrinks, and the resolution panel's footer moves up, so nothing reaches the window's edge). The
+// tab's handler stores any drop-down selection (message 0x4cab02d) as the screen resolution, whatever its
+// source, so Ribosome's wrapper takes every message from its own drop-down first, and stores the choice in
+// ribosome.ini ([graphics] supersample). It takes effect at the next start.
 //
 // Facts from the decompilation (base Spore addresses; Galactic Adventures' are in kGA: its code and data both
 // moved, by different amounts, found in GA's executable by matching code and vtable contents):
@@ -22,13 +23,18 @@
 //     DebugGetClassName 70
 //   EA::UTFWinControls::IWinButton (interface 0x8ed27e7a): GetButtonType 6 (3 = radio), SetButtonStateFlag 10
 //     (4 = selected), GetButtonGroupID 16, SetButtonGroupID 17
-//   Message: source window +0x0, type +0x8 (0x18 = button state changed), new state +0x14
+//   Message: source window +0x0, type +0x8 (0x18 = button state changed, 0x4cab02d = drop-down selection),
+//     selection +0x10, new button state +0x14
+//   The drop-down (screen resolution, window 0x46170a1; popup-menu interface 0x4c058d5): Reset 0x0081cce0,
+//     AddMenuItem3(const Key& itemLayout, int, const wchar_t*, bool) 0x0081b6a0, OnMenuItemSelected(item, 0)
+//     0x0081bef0; items use the layout key {0xa10d844a, 0x510a95b, 0x40464100}
 //   The quality rows: group windows with the option ID as their ID, 22 units tall; the last is 0x4c0dd839.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <string>
 
 #include "core.h"
@@ -40,15 +46,23 @@ namespace {
 struct Addresses {
     uintptr_t graphicsTabVtbl, graphicsTabInit, graphicsTabShutdown, graphicsTabDoMessage;
     uintptr_t layoutInit, layoutSetVisibility, layoutFind, layoutShutdown, windowNodeOffset;
+    uintptr_t menuReset, menuAddItem, menuSelect;
 };
-const Addresses kSpore = {0x013fa3ec, 0x00604260, 0x005ff630, 0x006045c0,
-                          0x008120d0, 0x00810590, 0x008105b0, 0x00811ad0, 0x01440aec};
-const Addresses kGA = {0x013fa40c, 0x00604300, 0x005ff410, 0x00604660,
-                       0x008121c0, 0x00810630, 0x00810650, 0x00811bc0, 0x01440cb4};
+const Addresses kSpore = {0x013fa3ec, 0x00604260, 0x005ff630, 0x006045c0, 0x008120d0, 0x00810590,
+                          0x008105b0, 0x00811ad0, 0x01440aec, 0x0081cce0, 0x0081b6a0, 0x0081bef0};
+const Addresses kGA = {0x013fa40c, 0x00604300, 0x005ff410, 0x00604660, 0x008121c0, 0x00810630,
+                       0x00810650, 0x00811bc0, 0x01440cb4, 0x0081cda0, 0x0081b760, 0x0081bfb0};
 Addresses g_at;
 
 constexpr uint32_t kLastRow = 0x4c0dd839;     // the game's "Depth of field" row: the one copied
 constexpr uint32_t kRenderScaleId = 0x52b05e01;  // Ribosome's: the row's window ID and its buttons' radio group
+constexpr uint32_t kResolutionMenu = 0x46170a1;  // the game's screen-resolution drop-down: the one copied
+constexpr uint32_t kRenderScaleMenu = 0x52b05e02;  // Ribosome's: the copied drop-down's window ID
+constexpr uint32_t kMenuInterface = 0x4c058d5;
+constexpr uint32_t kMenuSelection = 0x4cab02d;
+constexpr int kMaxScale = 4;
+constexpr float kPanelGap = 8.0f;    // taken from the gap between the quality panel and the panels below it
+constexpr float kFooterLift = 6.0f;  // the resolution panel's footer moves up by this much
 constexpr uint32_t kButtonInterface = 0x8ed27e7a;
 constexpr uint32_t kLayoutParam = 0x5b598fa;  // what the game passes to cSPUILayout::Init for settings tabs
 constexpr float kRowHeight = 22.0f;
@@ -109,12 +123,14 @@ bool g_layoutLive = false;
 void* g_row = nullptr;          // our row (one reference held)
 void* g_rowHome = nullptr;      // its parent in the second layout
 void* g_panel = nullptr;        // the quality panel it now lives in
+void* g_menu = nullptr;         // our drop-down (one reference held)
+void* g_menuHome = nullptr;     // its parent in the second layout
 bool g_building = false;        // while setting up: ignore our own button messages
 
 int CurrentScale()
 {
     int s = Setting(L"supersample", 2);
-    return s < 1 ? 1 : s > 3 ? 3 : s;
+    return s < 1 ? 1 : s > kMaxScale ? kMaxScale : s;
 }
 
 void AddRow(void* self, const void* key)
@@ -151,18 +167,31 @@ void AddRow(void* self, const void* key)
     // make room: grow the panel by one row, move what is below it down
     Rect p = Area(panel);
     float below = p.bottom - 1.0f;
+    const float shift = kRowHeight - kPanelGap;
     ForChildren(root, nodeOffset, [&](void* w) {
         if (w == panel)
             return;
         Rect a = Area(w);
         if (a.top >= below) {
-            a.top += kRowHeight;
-            a.bottom += kRowHeight;
+            a.top += shift;
+            a.bottom += shift;
             SetArea(w, a);
         }
     });
     p.bottom += kRowHeight;
     SetArea(panel, p);
+    // the resolution panel's footer (a text window below its drop-down) moves up to keep clear of the edge
+    if (void* res = Virtual<void*>(root, 60, kResolutionMenu, true))
+        if (void* resPanel = Parent(res))
+            ForChildren(resPanel, nodeOffset, [&](void* w) {
+                Rect a = Area(w);
+                Rect m = Area(res);
+                if (a.top > m.bottom) {
+                    a.top -= kFooterLift;
+                    a.bottom -= kFooterLift;
+                    SetArea(w, a);
+                }
+            });
 
     // move the row over, under the last one
     Rect r = Area(last);
@@ -174,26 +203,72 @@ void AddRow(void* self, const void* key)
     Virtual<void>(row, 20, kRenderScaleId);
     SetArea(row, r);
 
+    g_row = row;
+    g_rowHome = home;
+    g_panel = panel;
     g_building = true;
-    int scale = CurrentScale();
+    float buttonsLeft = 1e9f;
     ForChildren(row, nodeOffset, [&](void* w) {
         if (void* b = Button(w)) {
-            Virtual<void>(b, 17, kRenderScaleId);  // our own radio group
-            Virtual<void>(b, 10, 4u, CommandId(w) == (uint32_t)scale);
+            Virtual<void>(b, 17, kRenderScaleId);  // our own radio group, and hidden
+            Virtual<void>(w, 31, 1u, false);
+            buttonsLeft = Area(w).left < buttonsLeft ? Area(w).left : buttonsLeft;
         } else if (const wchar_t* t = Text(w); t && *t) {
             Virtual<void>(w, 32, L"Render scale");
         }
     });
+
+    // the drop-down, in the buttons' place
+    void* menuWin = Method<void*>(g_at.layoutFind, g_layout, kResolutionMenu, true);
+    void* menuHome = menuWin ? Parent(menuWin) : nullptr;
+    void* menu = menuWin ? Virtual<void*>(menuWin, 3, kMenuInterface) : nullptr;
+    if (!menu || !menuHome) {
+        Log("options: the layout copy has no drop-down %#x; Render scale row without one", kResolutionMenu);
+        g_building = false;
+        return;
+    }
+    Virtual<int>(menuWin, 0);  // AddRef: ours until Shutdown
+    Virtual<void>(menuHome, 55, menuWin);
+    Virtual<bool>(row, 54, menuWin);
+    Virtual<void>(menuWin, 20, kRenderScaleMenu);
+    Rect m = Area(menuWin);
+    Rect rowArea = Area(row);
+    float height = m.bottom - m.top, left = buttonsLeft < 1e8f ? buttonsLeft - 10.0f : 230.0f;
+    float top = ((rowArea.bottom - rowArea.top) - height) / 2.0f;
+    SetArea(menuWin, Rect{left, top, rowArea.right - rowArea.left - 6.0f, top + height});
+    g_menu = menuWin;
+    g_menuHome = menuHome;
+
+    int scale = CurrentScale();
+    unsigned w = 0, h = 0;
+    BackbufferSize(w, h);
+    Method<void>(g_at.menuReset, menu);
+    const uint32_t itemLayout[3] = {0xa10d844a, 0x510a95b, 0x40464100};
+    for (int i = 1; i <= kMaxScale; ++i) {
+        wchar_t text[64];
+        if (i == 1)
+            swprintf(text, 64, L"1x (off)");
+        else if (w)
+            swprintf(text, 64, L"%dx  (%u x %u)", i, w * i, h * i);
+        else
+            swprintf(text, 64, L"%dx", i);
+        void* item = Method<void*>(g_at.menuAddItem, menu, itemLayout, 0, (const wchar_t*)text, true);
+        if (item && i == scale)
+            Method<void>(g_at.menuSelect, menu, item, (void*)nullptr);
+    }
     g_building = false;
     Virtual<void>(root, 36);  // Invalidate
-    g_row = row;
-    g_rowHome = home;
-    g_panel = panel;
     Log("options: Render scale row added (current %dx)", scale);
 }
 
 void RemoveRow()
 {
+    if (g_menu) {
+        Virtual<void>(g_row, 55, g_menu);
+        Virtual<bool>(g_menuHome, 54, g_menu);
+        Virtual<int>(g_menu, 1);
+        g_menu = g_menuHome = nullptr;
+    }
     if (g_row) {  // give the row back to the copy it came from, so the copy's shutdown releases it
         Virtual<void>(g_panel, 55, g_row);
         Virtual<bool>(g_rowHome, 54, g_row);
@@ -222,6 +297,21 @@ void __fastcall HookedShutdown(void* self, void*)
 bool __fastcall HookedDoMessage(void* self, void*, void* window, const void* msg)
 {
     const Message* m = static_cast<const Message*>(msg);
+    if (g_menu && m && m->type == kMenuSelection) {
+        bool ours = false;  // from our drop-down or one of its items
+        for (void* w = m->source; w && !ours; w = Parent(w))
+            ours = w == g_menu;
+        if (ours) {
+            uint32_t pick = static_cast<const uint32_t*>(msg)[4];  // +0x10
+            Log("options: Render scale drop-down selection %u%s", pick, g_building ? " (while filling it)" : "");
+            if (!g_building && pick < (uint32_t)kMaxScale) {
+                wchar_t v[4] = {wchar_t(L'1' + pick), 0};
+                WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
+                Log("options: Render scale set to %ux (takes effect at the next start)", pick + 1);
+            }
+            return true;  // never the game's: it would store it as the screen resolution
+        }
+    }
     if (g_row && m && m->type == 0x18 && m->source) {
         void* b = Button(m->source);
         if (b && Virtual<uint32_t>(b, 16) == kRenderScaleId) {

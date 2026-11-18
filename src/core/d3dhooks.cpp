@@ -902,6 +902,13 @@ DWORD WINAPI WaitForDevice(void*)
 
 void ExemptFromSupersampling(bool exempt) { t_exempt = exempt; }
 
+bool BackbufferSize(unsigned& width, unsigned& height)
+{
+    width = g_bbW;
+    height = g_bbH;
+    return g_bbW != 0;
+}
+
 void StartDeviceHooks(const GameBuild& build)
 {
     if (strcmp(build.id, "spore-2024") != 0 && strcmp(build.id, "ga-2024") != 0)
