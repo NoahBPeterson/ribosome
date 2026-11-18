@@ -50,7 +50,7 @@ void StartDeviceHooks(const GameBuild& build);
 // While set on this thread, textures Ribosome creates keep the size it asks for (no supersampling enlargement).
 void ExemptFromSupersampling(bool exempt);
 
-// The game's options screen (Graphics tab); for now logs the tab's window tree when it is built.
+// The game's options screen: a Render scale row in the Graphics tab (stored in ribosome.ini).
 void StartOptionsMenu(const GameBuild& build);
 
 // FXAA on the 3D scene, as render layer 29 (before the UI, layer 30); Ctrl+Shift+A cycles it.
