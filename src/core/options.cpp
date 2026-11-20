@@ -8,7 +8,8 @@
 // above them shrinks, and the resolution panel's footer moves up, so nothing reaches the window's edge). The
 // tab's handler stores any drop-down selection (message 0x4cab02d) as the screen resolution, whatever its
 // source, so Ribosome's wrapper takes every message from its own drop-down first, and stores the choice in
-// ribosome.ini ([graphics] supersample). It takes effect at the next start.
+// ribosome.ini ([graphics] supersample), and the scene is rebuilt at the new scale right away (through
+// RenderWare's device reset; see d3dhooks.cpp).
 //
 // Facts from the decompilation (base Spore addresses; Galactic Adventures' are in kGA: its code and data both
 // moved, by different amounts, found in GA's executable by matching code and vtable contents):
@@ -383,7 +384,8 @@ bool __fastcall HookedDoMessage(void* self, void*, void* window, const void* msg
             if (!g_building && pick < (uint32_t)kMaxScale) {
                 wchar_t v[4] = {wchar_t(L'1' + pick), 0};
                 WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
-                Log("options: Render scale set to %ux (takes effect at the next start)", pick + 1);
+                Log("options: Render scale set to %ux; applying now", pick + 1);
+                RequestSceneRebuild();
             }
             return true;  // never the game's: it would store it as the screen resolution
         }
@@ -396,7 +398,8 @@ bool __fastcall HookedDoMessage(void* self, void*, void* window, const void* msg
                 if (scale >= 1 && scale <= 3) {
                     wchar_t v[4] = {wchar_t(L'0' + scale), 0};
                     WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
-                    Log("options: Render scale set to %ux (takes effect at the next start)", scale);
+                    Log("options: Render scale set to %ux; applying now", scale);
+                    RequestSceneRebuild();
                 }
             }
             return true;

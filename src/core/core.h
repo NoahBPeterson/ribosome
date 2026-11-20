@@ -49,6 +49,8 @@ void StartLayerWatch(const GameBuild& build);
 void StartDeviceHooks(const GameBuild& build);
 // While set on this thread, textures Ribosome creates keep the size it asks for (no supersampling enlargement).
 void ExemptFromSupersampling(bool exempt);
+// Re-read the render scale from ribosome.ini and rebuild the scene at it, right after the next Present.
+void RequestSceneRebuild();
 // The backbuffer's size, once the device exists (false before).
 bool BackbufferSize(unsigned& width, unsigned& height);
 

@@ -371,8 +371,36 @@ void BeforePresent(const char* via)
         EndTrace();
 }
 
+int ScaleSetting()
+{
+    int s = Setting(L"supersample", 2);
+    return s < 1 || s > 4 ? 1 : s;
+}
+
+// Rebuilding the scene at a new scale: RenderWare's reset-and-restore (rwg_D3D9ResetAndRestoreDevice, the
+// function ShowRaster calls right after Present when the device is lost) runs the game's device-lost and
+// release callbacks, resets the device and restores, and the game recreates its screen-sized render
+// targets; the CreateTexture hook makes them at the new scale. Called here, right after Present, it runs
+// where the game itself runs it.
+uintptr_t g_resetAndRestore = 0;
+volatile LONG g_rebuild = 0;
+
+void Rebuild()
+{
+    int scale = ScaleSetting();
+    Log("supersample: rebuilding the scene at %dx (device reset through RenderWare)", scale);
+    {
+        Lock l;
+        g_scale = scale;
+    }
+    reinterpret_cast<void(__cdecl*)()>(Live(g_resetAndRestore))();
+    Log("supersample: rebuild done");
+}
+
 void AfterPresent(IDirect3DDevice9* dev)
 {
+    if (g_resetAndRestore && InterlockedExchange(&g_rebuild, 0))
+        Rebuild();  // without the lock: the game's callbacks run inside
     Lock l;
     if (g_presents % 60 == 0) {
         std::wstring req = HomeDir() + L"trace.request";
@@ -841,9 +869,7 @@ void Install(IDirect3DDevice9* dev)
         {kDrawPrimitive, (void*)&HDrawPrimitive}, {kDrawIndexedPrimitive, (void*)&HDrawIndexedPrimitive},
         {kDrawPrimitiveUP, (void*)&HDrawPrimitiveUP}, {kDrawIndexedPrimitiveUP, (void*)&HDrawIndexedPrimitiveUP},
     };
-    g_scale = Setting(L"supersample", 2);
-    if (g_scale < 1 || g_scale > 4)
-        g_scale = 1;
+    g_scale = ScaleSetting();
     // the state the hooks rely on is read before any hook can run
     g_real[kGetBackBuffer] = vtbl[kGetBackBuffer];
     g_real[kGetDepthStencil] = vtbl[kGetDepthStencil];
@@ -909,9 +935,15 @@ bool BackbufferSize(unsigned& width, unsigned& height)
     return g_bbW != 0;
 }
 
+void RequestSceneRebuild() { InterlockedExchange(&g_rebuild, 1); }
+
 void StartDeviceHooks(const GameBuild& build)
 {
-    if (strcmp(build.id, "spore-2024") != 0 && strcmp(build.id, "ga-2024") != 0)
+    if (strcmp(build.id, "spore-2024") == 0)
+        g_resetAndRestore = 0x011f7de0;  // rwg_D3D9ResetAndRestoreDevice
+    else if (strcmp(build.id, "ga-2024") == 0)
+        g_resetAndRestore = 0x011f7e10;
+    else
         return;
     InitializeCriticalSection(&g_lock);
     HANDLE t = CreateThread(nullptr, 0, WaitForDevice, nullptr, 0, nullptr);
