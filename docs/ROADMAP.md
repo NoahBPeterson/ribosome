@@ -78,7 +78,16 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 ## Milestone 3: the mod system
 
-- [ ] A mod is a folder: manifest (name, version, author, permissions, dependencies) plus scripts
+- [~] A mod is a folder in `mods\`: `mod.luau` (the manifest, written in Luau as a typed table) and `init.luau`.
+      The manifest's fields are described once, in `types/ribosome.d.luau`; `tools/gen_manifest.py` makes the
+      loader's field table and `docs/manifest.md` from it. Unknown fields, missing ones, wrong types and bad
+      formats are errors with the file, line and fix ("did you mean `dependencies`?"); a mod with any error
+      doesn't load. Dependencies load first (missing, too old or cyclic ones stop the mod). Loader built; not
+      yet seen in the game
+- [x] `ribosome-check` (tools/check): Luau's type checker with Ribosome's definitions, plus the game's manifest
+      checks, for authors and CI
+- [x] Editor support through luau-lsp and `types/ribosome.d.luau` (checked with ribosome-check, which uses the
+      same checker; not yet tried in an editor)
 - [ ] Permissions: a mod asks, the player allows (files, network, ...)
 - [x] Object handles, first kind: `Combatant` (health, which scripts can set; damage state; `isPlayer`;
       `destroyed`), from `game.player()` and the combat events' `hit.target` / `hit.attacker`. A handle holds a

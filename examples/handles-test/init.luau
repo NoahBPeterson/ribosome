@@ -1,11 +1,11 @@
 -- Example: handles and the scheduler. Keeps hold of every creature you fight, checks every two seconds
 -- whether the game has removed any of them, and never lets your health fall below 5.
-local held = {}  -- name -> Combatant
-local downs = {}  -- names already reported as down
+local held: { [string]: Combatant } = {}  -- name -> Combatant
+local downs: { [string]: boolean } = {}  -- names already reported as down
 
 ribosome.on("combat.afterHit", function(hit)
     local me = game.player()
-    if me and hit.target == me and me.health < 5 then
+    if me and hit.target == me and (me.health or 0) < 5 then
         me.health = 5
         print(`you were saved: health set back to 5`)
     end

@@ -1,0 +1,124 @@
+-- Ribosome's script API and mod manifest, as Luau type definitions.
+--
+-- This file is the single description of both: editors read it (luau-lsp: add it to
+-- "luau-lsp.types.definitionFiles"), `ribosome-check` checks mods against it, Ribosome's loader takes the
+-- manifest's fields from it, and docs/manifest.md is generated from it. Each `---` comment documents the item
+-- under it.
+
+--- The manifest of a Ribosome mod: the table that `mod.luau`, in the mod's folder, returns.
+---
+--- A mod is a folder in `ribosome\mods\` holding `mod.luau` (this manifest) and `init.luau` (the mod's code,
+--- which runs when the game starts). Write the manifest exactly this way, as a typed local that is then
+--- returned (the typed local is what lets an editor spot a misspelled field):
+---
+---     local mod: RibosomeManifest = {
+---         id = "yourname.mod-name",
+---         name = "Mod Name",
+---         version = "1.0.0",
+---     }
+---     return mod
+---
+--- Only `id`, `name` and `version` are required. Ribosome loads a mod only when its manifest has no errors,
+--- and a field it doesn't know is an error, so a misspelling can't go unnoticed. The manifest is data: it runs
+--- with no access to the game or to Ribosome, and may only return the table.
+export type RibosomeManifest = {
+    --- Required. The mod's unique name: yours, a dot, then the mod's, in lowercase letters, digits and
+    --- hyphens. Other mods name it this way in `dependencies`. Example: "noah.better-combat".
+    id: string,
+
+    --- Required. The name players see. Example: "Better Combat".
+    name: string,
+
+    --- Required. The mod's version: three whole numbers, major.minor.patch. Example: "1.2.0".
+    version: string,
+
+    --- Optional. Who made the mod. Example: { "Noah" }.
+    authors: { string }?,
+
+    --- Optional. One or two sentences on what the mod does.
+    description: string?,
+
+    --- Optional. The oldest Ribosome version the mod works with, major.minor or major.minor.patch;
+    --- Ribosome refuses to load the mod when it is older. Example: "0.2".
+    ribosome: string?,
+
+    --- Optional. What the mod may do beyond the sandbox (files, network, ...); the player is asked to allow
+    --- each. Ribosome 0.1 has no permissions yet, so this list must be empty.
+    permissions: { string }?,
+
+    --- Optional. Mods this one needs, by id, each with the oldest version that works (major.minor or
+    --- major.minor.patch). They load first; if one is missing or too old, this mod doesn't load.
+    --- Example: { ["someone.ui-kit"] = "1.0" }.
+    dependencies: { [string]: string }?,
+
+    --- Any other field is a mistake (often a misspelling of one above): there are no other fields.
+    [string]: never,
+}
+
+--- A combatant: the part of a creature (vehicle, building, ...) that fights. A handle keeps the object in
+--- memory while a script holds it; when the game removes the object, `destroyed` becomes true and the other
+--- fields read as nil.
+declare extern type Combatant with
+    --- Current health. Can be set.
+    health: number?
+    --- 0 undamaged, 1 major damage, 2 incapacitated.
+    state: number?
+    --- True when this is the player's creature.
+    isPlayer: boolean
+    --- True once the game has removed the object.
+    destroyed: boolean
+end
+
+--- One hit, in the combat events.
+export type CombatHit = {
+    --- The damage. In combat.beforeHit it can be changed.
+    amount: number,
+    --- The kind of damage: "explosive", "heat", "melee", "culture", "bribery", "starvation", "crushing",
+    --- "damageOverTime", "collision", "drowning", "healing", "blackCloud", "advertising", or "typeN".
+    type: string,
+    --- The damage type as a number.
+    typeId: number,
+    --- The combatant hit.
+    target: Combatant,
+    --- Who hit it, if anyone.
+    attacker: Combatant?,
+    hasAttacker: boolean,
+    --- The target's health: before the hit in combat.beforeHit, after it in combat.afterHit.
+    health: number,
+    --- The target's damage state (see Combatant.state).
+    state: number,
+    targetIsPlayer: boolean,
+    attackerIsPlayer: boolean,
+    --- In combat.beforeHit: set to true and the hit doesn't happen.
+    cancel: boolean,
+}
+
+--- The game events scripts can handle with ribosome.on.
+export type RibosomeEvent = "combat.beforeHit" | "combat.afterHit"
+
+declare ribosome: {
+    --- Ribosome's version, e.g. "0.1.0".
+    version: string,
+    --- "Spore" or "Galactic Adventures".
+    game: string,
+    --- "Steam" or "GOG".
+    store: string,
+    --- The executable's build id, e.g. "ga-2024".
+    build: string,
+    --- Call `handler` on each game event of this name. Handlers can't wait; use task.spawn for that.
+    on: (event: RibosomeEvent, handler: (hit: CombatHit) -> ()) -> (),
+}
+
+declare game: {
+    --- The player's creature's combatant, or nil when there is none.
+    player: () -> Combatant?,
+}
+
+declare task: {
+    --- Pause the running task for `seconds` (0 or none: until the next frame). Not in event handlers.
+    wait: (seconds: number?) -> (),
+    --- Run `fn` as a new task, from the next frame.
+    spawn: <A...>(fn: (A...) -> (), A...) -> (),
+    --- Run `fn` as a new task after `seconds`.
+    delay: <A...>(seconds: number, fn: (A...) -> (), A...) -> (),
+}

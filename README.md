@@ -9,8 +9,7 @@ Spore. It is built with the help of AI tools.
 
 ## Status
 
-Ribosome loads into the game, recognises which executable it is in, and runs the scripts in
-`ribosome/scripts/`. Its first feature is graphics: supersampled anti-aliasing (2x to 4x) with a Render scale
+Ribosome loads into the game, recognises which executable it is in, and runs the mods in `ribosome/mods/`. Its first feature is graphics: supersampled anti-aliasing (2x to 4x) with a Render scale
 setting in the game's own options screen, and high-resolution screenshots. Hooks into game functions for
 scripts come next. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
@@ -32,6 +31,20 @@ Three tiers:
 
 Game facts (function addresses, class layouts) come from the Spore decompilation, which verifies them
 against the shipped game.
+
+## Writing a mod
+
+A mod is a folder in `ribosome/mods/` with two files: `mod.luau`, the manifest, and `init.luau`, the mod's code.
+The manifest is Luau too; [`docs/manifest.md`](docs/manifest.md) describes it, and `mods/hello/` is a minimal
+mod. Everything scripts can use, and the manifest itself, is described as Luau types in
+[`types/ribosome.d.luau`](types/ribosome.d.luau):
+
+- **In an editor:** install [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and add
+  `types/ribosome.d.luau` to its `luau-lsp.types.definitionFiles` setting, for completion, descriptions and errors
+  as you type.
+- **From the command line:** `ribosome-check types/ribosome.d.luau mods/<mod>/mod.luau mods/<mod>/init.luau`
+  runs Luau's type checker on the code and the game's own checks on the manifest. Build it with
+  `cmake -S tools/check -B build/check && cmake --build build/check` (on macOS, Linux or Windows).
 
 ## Building
 

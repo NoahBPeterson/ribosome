@@ -25,6 +25,7 @@
 #include "lualib.h"
 
 #include "core.h"
+#include "manifest.h"
 
 namespace ribosome {
 
@@ -169,24 +170,118 @@ bool ReadFile(const std::wstring& path, std::string& out)
     return true;
 }
 
+struct Mod {
+    std::wstring folder;  // the mod's folder, with a trailing backslash
+    std::string name;     // the folder's name, for messages
+    Manifest manifest;
+};
+
+bool Exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+// Every mod folder whose manifest is clean, in load order (each after the mods it depends on).
+std::vector<Mod> FindMods()
+{
+    std::wstring root = HomeDir() + L"mods\\";
+    std::vector<Mod> found;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((root + L"*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::wstring n = fd.cFileName;
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && n != L"." && n != L"..")
+                found.push_back({root + n + L"\\", Utf8(n), {}});
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    std::sort(found.begin(), found.end(), [](const Mod& a, const Mod& b) { return a.name < b.name; });
+
+    std::vector<Mod> ok;
+    std::map<std::string, size_t> byId;
+    for (Mod& m : found) {
+        std::string src;
+        if (!ReadFile(m.folder + L"mod.luau", src)) {
+            Log("mods: %s has no mod.luau, so it isn't a mod; skipped (docs/manifest.md says how to write one)", m.name.c_str());
+            continue;
+        }
+        std::vector<std::string> errors;
+        if (!ReadManifest(m.name + "/mod.luau", src, kVersion, m.manifest, errors)) {
+            for (const std::string& e : errors)
+                Log("mods: %s", e.c_str());
+            Log("mods: %s not loaded: its manifest has %u error(s)", m.name.c_str(), (unsigned)errors.size());
+            continue;
+        }
+        if (!Exists(m.folder + L"init.luau")) {
+            Log("mods: %s not loaded: it has no init.luau (the mod's code)", m.name.c_str());
+            continue;
+        }
+        auto dup = byId.find(m.manifest.id);
+        if (dup != byId.end()) {
+            Log("mods: %s not loaded: %s has the same id, \"%s\"", m.name.c_str(), ok[dup->second].name.c_str(),
+                m.manifest.id.c_str());
+            continue;
+        }
+        byId[m.manifest.id] = ok.size();
+        ok.push_back(m);
+    }
+
+    // Load order: dependencies first. A mod whose dependency is missing, too old, cyclic or failed doesn't load.
+    std::vector<int> state(ok.size(), 0);  // 0 new, 1 visiting, 2 placed, 3 failed
+    std::vector<Mod> order;
+    std::function<bool(size_t)> visit = [&](size_t i) -> bool {
+        if (state[i] == 2)
+            return true;
+        if (state[i] == 3)
+            return false;
+        if (state[i] == 1) {
+            Log("mods: %s is part of a dependency cycle; mods in a cycle don't load", ok[i].name.c_str());
+            state[i] = 3;
+            return false;
+        }
+        state[i] = 1;
+        for (const auto& [dep, need] : ok[i].manifest.dependencies) {
+            auto it = byId.find(dep);
+            std::string why;
+            if (it == byId.end())
+                why = "it needs " + dep + ", which isn't installed (or didn't load)";
+            else if (!VersionAtLeast(ok[it->second].manifest.version, need))
+                why = "it needs " + dep + " " + need + " or newer, and " + ok[it->second].manifest.version + " is installed";
+            else if (!visit(it->second))
+                why = "it needs " + dep + ", which didn't load";
+            if (!why.empty()) {
+                if (state[i] != 3)
+                    Log("mods: %s not loaded: %s", ok[i].name.c_str(), why.c_str());
+                state[i] = 3;
+                return false;
+            }
+        }
+        state[i] = 2;
+        order.push_back(ok[i]);
+        return true;
+    };
+    for (size_t i = 0; i < ok.size(); ++i)
+        visit(i);
+    return order;
+}
+
 }  // namespace
 
 void RunScripts(const GameBuild& build)
 {
-    std::wstring dir = HomeDir() + L"scripts\\";
-    std::vector<std::wstring> names;
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((dir + L"*.luau").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) {
-        do
-            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-                names.push_back(fd.cFileName);
-        while (FindNextFileW(h, &fd));
-        FindClose(h);
+    if (Exists(HomeDir() + L"scripts")) {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((HomeDir() + L"scripts\\*.luau").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            FindClose(h);
+            Log("scripts\\ is no longer read: each script is now a mod, a folder in mods\\ with mod.luau and init.luau "
+                "(docs/manifest.md)");
+        }
     }
-    std::sort(names.begin(), names.end());
-    Log("%u script(s) in %s", (unsigned)names.size(), Utf8(dir).c_str());
-    if (names.empty())
+    std::vector<Mod> mods = FindMods();
+    std::string list;
+    for (const Mod& m : mods)
+        list += (list.empty() ? "" : ", ") + m.manifest.id + " " + m.manifest.version;
+    Log("mods: %u to load%s%s", (unsigned)mods.size(), mods.empty() ? "" : ": ", list.c_str());
+    if (mods.empty())
         return;
 
     InitializeCriticalSection(&g_vm);
@@ -220,10 +315,10 @@ void RunScripts(const GameBuild& build)
     lua_setglobal(L, "task");
     luaL_sandbox(L);  // globals and libraries become read-only
 
-    for (const std::wstring& name : names) {
+    for (const Mod& mod : mods) {
         std::string src;
-        std::string chunk = "=" + Utf8(name);
-        if (!ReadFile(dir + name, src)) {
+        std::string chunk = "=" + mod.name + "/init.luau";
+        if (!ReadFile(mod.folder + L"init.luau", src)) {
             Log("[%s] cannot read the file", chunk.c_str() + 1);
             continue;
         }
