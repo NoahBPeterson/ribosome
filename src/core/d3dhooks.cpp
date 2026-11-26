@@ -18,6 +18,13 @@
 // (the resolve, shaders/resolve_ps.hlsl) and binds that instead. The UI, the shadow maps and the bloom chain
 // keep their sizes.
 //
+// High-resolution screenshots: Ctrl+Shift+S (or <home>\shot.request) saves the 3D scene at the render scale,
+// as the scene texture holds it just before its resolve (so without the UI, and without the bloom layer 22
+// adds while compositing), to <Pictures>\Spore. At 1x, or where no scene is resolved, it saves the screen.
+//
+// Frame timing: every ten seconds ribosome.log gets a "perf:" line (frame rate, frame times, and the time spent
+// inside Present, which grows when the GPU is the bottleneck).
+//
 // Facts from the decompilation: rw::graphics::Device::ShowRaster (0x011f8120) is Present (the device's,
 // or a swap chain's when the raster has one), and cRenderer::Render calls it before the layers, so one
 // Present-to-Present span is one frame. cRenderer + 0x654 holds the number of the layer being drawn.
@@ -371,6 +378,61 @@ void BeforePresent(const char* via)
         EndTrace();
 }
 
+// ---- frame timing ----
+LARGE_INTEGER g_qpf = {};
+LONGLONG g_lastPresent = 0, g_windowStart = 0;
+unsigned g_frames = 0;
+double g_sumFrame = 0, g_maxFrame = 0, g_sumPresent = 0;
+
+void TimeFrame(LONGLONG before, LONGLONG after)
+{
+    if (!g_qpf.QuadPart)
+        QueryPerformanceFrequency(&g_qpf);
+    const double ms = 1000.0 / double(g_qpf.QuadPart);
+    if (!g_lastPresent) {
+        g_lastPresent = g_windowStart = after;
+        return;
+    }
+    double frame = double(after - g_lastPresent) * ms;
+    g_lastPresent = after;
+    g_sumFrame += frame;
+    if (frame > g_maxFrame)
+        g_maxFrame = frame;
+    g_sumPresent += double(after - before) * ms;
+    ++g_frames;
+    double window = double(after - g_windowStart) * ms;
+    if (window < 10000)
+        return;
+    Log("perf: %.1f fps over %.0f s at %dx; frames %.1f ms on average, %.1f ms the longest; %.1f ms of each spent in Present",
+        g_frames * 1000.0 / window, window / 1000.0, g_scale, g_sumFrame / g_frames, g_maxFrame, g_sumPresent / g_frames);
+    g_windowStart = after;
+    g_frames = 0;
+    g_sumFrame = g_maxFrame = g_sumPresent = 0;
+}
+
+LONGLONG Now()
+{
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart;
+}
+
+// ---- high-resolution screenshots ----
+volatile LONG g_shotRequest = 0;
+int g_shotWait = 0;  // frames left to catch the scene's resolve
+bool g_shotKey = false;
+
+void ShootScreen(IDirect3DDevice9* dev, const char* why)
+{
+    // The swap effect is COPY, so the backbuffer still holds the frame just presented.
+    IDirect3DSurface9* bb = nullptr;
+    if (SUCCEEDED(REAL(kGetBackBuffer, HRESULT, UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9**)(dev, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb) {
+        Log("screenshot: %s; saving the screen", why);
+        SaveRenderTarget(dev, bb, "the screen");
+        bb->Release();
+    }
+}
+
 int ScaleSetting()
 {
     int s = Setting(L"supersample", 2);
@@ -401,7 +463,27 @@ void AfterPresent(IDirect3DDevice9* dev)
 {
     if (g_resetAndRestore && InterlockedExchange(&g_rebuild, 0))
         Rebuild();  // without the lock: the game's callbacks run inside
+    if (HotkeyPressed('S', g_shotKey)) {
+        Log("screenshot: requested (Ctrl+Shift+S)");
+        InterlockedExchange(&g_shotRequest, 1);
+    }
     Lock l;
+    if (g_presents % 60 == 0) {
+        std::wstring req = HomeDir() + L"shot.request";
+        if (GetFileAttributesW(req.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            DeleteFileW(req.c_str());
+            Log("screenshot: requested (shot.request)");
+            InterlockedExchange(&g_shotRequest, 1);
+        }
+    }
+    if (InterlockedExchange(&g_shotRequest, 0)) {
+        if (g_scale > 1 && !g_resolveBroken && !g_bigs.empty())
+            g_shotWait = 3;  // Resolve saves the scene
+        else
+            ShootScreen(dev, g_scale > 1 ? "no supersampled scene here" : "the render scale is 1x");
+    } else if (g_shotWait > 0 && --g_shotWait == 0) {
+        ShootScreen(dev, "no scene was resolved in the last frames");
+    }
     if (g_presents % 60 == 0) {
         std::wstring req = HomeDir() + L"trace.request";
         if (GetFileAttributesW(req.c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -420,7 +502,9 @@ void AfterPresent(IDirect3DDevice9* dev)
 H(HRESULT, HPresent, const RECT* a, const RECT* b, HWND w, const RGNDATA* r)
 {
     BeforePresent("the device");
+    LONGLONG before = Now();
     HRESULT hr = REAL(kPresent, HRESULT, const RECT*, const RECT*, HWND, const RGNDATA*)(dev, a, b, w, r);
+    TimeFrame(before, Now());
     AfterPresent(dev);
     return hr;
 }
@@ -429,8 +513,10 @@ HRESULT STDMETHODCALLTYPE HSwapPresent(IDirect3DSwapChain9* sc, const RECT* a, c
                                        DWORD flags)
 {
     BeforePresent("a swap chain");
+    LONGLONG before = Now();
     HRESULT hr = reinterpret_cast<HRESULT(STDMETHODCALLTYPE*)(IDirect3DSwapChain9*, const RECT*, const RECT*, HWND,
                                                               const RGNDATA*, DWORD)>(g_realSwapPresent)(sc, a, b, w, r, flags);
+    TimeFrame(before, Now());
     IDirect3DDevice9* dev = nullptr;
     if (SUCCEEDED(sc->GetDevice(&dev)) && dev) {
         AfterPresent(dev);
@@ -753,6 +839,16 @@ bool Resolve(IDirect3DDevice9* dev, BigTexture& b)
         return ResolveFail("draw", hr);
     b.dirty = false;
     ++g_resolves;
+    if (g_shotWait > 0) {
+        g_shotWait = 0;
+        IDirect3DSurface9* level = nullptr;
+        if (SUCCEEDED(b.big->GetSurfaceLevel(0, &level))) {
+            char what[48];
+            snprintf(what, sizeof what, "the 3D scene at %dx", g_scale);
+            SaveRenderTarget(dev, level, what);
+            level->Release();
+        }
+    }
     return true;
 }
 

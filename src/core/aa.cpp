@@ -301,18 +301,7 @@ void DrawIndicator(IDirect3DDevice9* dev, UINT width)
 }
 
 // Ctrl+Shift+<key>, edge-triggered, only while the game's window has focus
-bool Pressed(int key, bool& wasDown)
-{
-    bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) &&
-                (GetAsyncKeyState(key) & 0x8000);
-    bool edge = down && !wasDown;
-    wasDown = down;
-    if (!edge)
-        return false;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    return pid == GetCurrentProcessId();
-}
+bool Pressed(int key, bool& wasDown) { return HotkeyPressed(key, wasDown); }
 
 volatile bool g_capture = false;  // ribosome\capture.request: save the next frame before and after FXAA
 

@@ -33,9 +33,9 @@ if(NOT MSVC)
 endif()
 
 # ribosome.dll: the extender itself
-add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/aa.cpp src/core/d3dhooks.cpp src/core/options.cpp)
+add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/aa.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/screenshot.cpp)
 set_target_properties(ribosome_core PROPERTIES OUTPUT_NAME ribosome PREFIX "")
-target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler bcrypt advapi32)
+target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler bcrypt advapi32 ole32 shell32 windowscodecs uuid)
 
 # install layout, relative to the game's SporeBin or SporebinEP1 folder
 install(TARGETS ribosome_proxy RUNTIME DESTINATION .)

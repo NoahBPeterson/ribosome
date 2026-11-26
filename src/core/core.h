@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <string>
 
+struct IDirect3DDevice9;
+struct IDirect3DSurface9;
+
 namespace ribosome {
 
 constexpr const char* kVersion = "0.1.0";
@@ -53,6 +56,13 @@ void ExemptFromSupersampling(bool exempt);
 void RequestSceneRebuild();
 // The backbuffer's size, once the device exists (false before).
 bool BackbufferSize(unsigned& width, unsigned& height);
+
+// Ctrl+Shift+<key>, edge-triggered (wasDown keeps the state between calls), only while the game has focus.
+bool HotkeyPressed(int key, bool& wasDown);
+
+// Save a render target (A8R8G8B8 or X8R8G8B8) as <Pictures>\Spore\Spore <date> <time> <w>x<h>.png;
+// `what` names it in the log. Render thread only.
+bool SaveRenderTarget(IDirect3DDevice9* dev, IDirect3DSurface9* rt, const char* what);
 
 // The game's options screen: a Render scale row in the Graphics tab (stored in ribosome.ini).
 void StartOptionsMenu(const GameBuild& build);
