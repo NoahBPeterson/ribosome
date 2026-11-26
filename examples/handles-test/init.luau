@@ -28,7 +28,7 @@ end)
 while true do
     task.wait(2)
     if saves > 0 then
-        print(`you were saved {saves} times: health set back to 5 (last hit: {lastType})`)
+        print(`you were saved {saves} time{if saves == 1 then "" else "s"}: health set back to 5 (last hit: {lastType})`)
         saves = 0
     end
     for name, c in held do
