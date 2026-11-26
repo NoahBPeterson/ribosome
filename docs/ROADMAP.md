@@ -50,8 +50,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       `Pictures\Spore`
 - [~] Frame-timing line in the log every 10 s. The "time in Present" figure is misleading (Spore waits for the
       GPU elsewhere); replace it with a GPU timestamp measurement
-- [ ] Crash after switching away from the game and back at 4x (seen once, 2026-11-26, jump to address 0x100);
-      crash dumps are now on for `SporeApp.exe`. Not reproduced since
+- [~] Crash after switching away from the game and back: a crash dump showed the frame tracer reading a
+      render target the device reset had freed; fixed (2b05bac), not yet retested in the game
 - [ ] Recommend or cap the scale per GPU: 4x overheats a laptop GTX 1070 (90 C, throttled to ~7 fps)
 - [ ] Screenshots with bloom (render layer 22's composite at full size for the shot)
 - [ ] Screenshots with the UI, optionally
@@ -65,15 +65,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 ## Milestone 2: hooks by name
 
 - [~] Check the bytes before patching: done by hand for each hook so far (vtable slots, hot-patch area)
-- [~] Shared hook service on game functions (MinHook): hooks on one function chain, newest first. Ordering
-      rules and ownership between mods are still open (issue #1). Not yet seen in the game
+- [x] Shared hook service on game functions (MinHook): hooks on one function chain, newest first
+- [ ] Ordering rules and ownership between mods (issue #1)
 - [x] Address tables per build, generated from the decompilation: `tools/gen_addresses.py` writes
       `data/functions.tsv` (17,641 named functions, 17,551 with a Galactic Adventures address); every fingerprint
       checked against both GOG executables
-- [~] Look up game functions by name, per build, with the fingerprint checked in memory before hooking
-- [~] First script events: `combat.beforeHit` and `combat.afterHit` from `SP::cCombatant::TakeHit` (amount,
-      damage type, cancel); `ribosome.on(event, handler)`. Example: `examples/combat_test.luau`. Not yet seen in
-      the game. Who was hit and by whom waits for object handles (milestone 3)
+- [x] Look up game functions by name, per build, with the fingerprint checked in memory before hooking
+- [x] First script events: `combat.beforeHit` and `combat.afterHit` from `SP::cCombatant::TakeHit` (amount,
+      damage type, cancel); `ribosome.on(event, handler)`. Example: `examples/combat_test.luau`. Seen working
+      in a creature-stage fight (2026-11-26). Who was hit and by whom waits for object handles (milestone 3)
 
 ## Milestone 3: the mod system
 
