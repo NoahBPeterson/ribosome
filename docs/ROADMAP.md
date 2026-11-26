@@ -1,0 +1,125 @@
+# Ribosome roadmap
+
+What Ribosome is meant to become, and how far it has got. Update this file in the same commit as the work.
+
+- `[x]` done and seen working in the running game
+- `[~]` built, but untested or incomplete (the note says which)
+- `[ ]` not started
+
+Tested so far on: Galactic Adventures (GOG) on Windows 11, and Spore (GOG) under Wine 11.16 on macOS
+(milestone 1 only).
+
+## The design in one paragraph
+
+Three tiers. **Scripts** (Luau, sandboxed) are the normal way to mod, and are meant to carry over unchanged
+to the native ports the [Spore decompilation](https://github.com/NoahBPeterson/spore-decomp) is working
+towards. **Native plugins** (a C interface, not sandboxed) cover what scripts can't. **Source changes** come
+once the game is rebuilt from source. Ribosome has an upper half (Luau runtime, events, handles, manifests,
+plugin services) and a lower half, the backend, which today hooks the shipped game by address and in a port
+would call the game's source directly. Scripts only see the upper half. Game facts (addresses, class
+layouts, behaviour) come from the decompilation, which verifies them against the shipped game; Ribosome's
+needs in turn tell the decompilation which classes to verify first.
+
+## Milestone 1: load into the game and run a script (done)
+
+- [x] `version.dll` proxy in the game folder; passes every real call through to the system's `version.dll`
+- [x] Build detection by SHA-256: Spore and Galactic Adventures, 2024 release, Steam and GOG
+- [~] Steam executables: recognised by hash, never booted with Ribosome
+- [x] Luau 0.743 (git submodule), each script in its own sandboxed thread; no file, process or network access
+- [x] `ribosome.log` with timestamps
+- [x] `ribosome.version`, `.game`, `.store`, `.build`, and `print` for scripts
+- [x] Windows 11 (GOG Galactic Adventures), Wine 11.16 (GOG Spore)
+- [ ] CrossOver and Proton
+- [ ] Install instructions tested by someone else
+
+## Graphics: the first mod (native, built into Ribosome for now)
+
+Spore has no anti-aliasing setting at all; this track adds it, and on the way built the frame map and the
+Direct3D 9 hooks the rest of Ribosome will reuse.
+
+- [x] Frame map: the 3D scene is drawn into screen-sized render-target textures (layer 3), composited with
+      bloom onto the screen (layer 22), and the UI is layer 30. A layer-table watch logs the layers.
+- [x] Direct3D 9 device hooks (23 methods, the swap chain's Present, and `SetTexture` patched in place)
+- [x] One-frame tracer (`trace.request` writes `trace.txt`)
+- [x] FXAA as render layer 29, before the UI. Off by default (`fxaa=1`, Ctrl+Shift+A); too weak to matter
+- [x] Supersampling 2x to 4x: enlarged scene targets and depth buffer, scaled viewports, box-filter resolve
+- [x] Render scale applies immediately, through RenderWare's device reset
+- [x] Graphics options: a "Render scale" drop-down (1x to 4x) in the game's own Graphics tab, in 22 languages,
+      saved in `ribosome.ini`. Built at run time; no game file replaced
+- [x] High-resolution screenshot: Ctrl+Shift+S saves the 3D scene at the render scale (6880x3868 at 4x) to
+      `Pictures\Spore`
+- [~] Frame-timing line in the log every 10 s. The "time in Present" figure is misleading (Spore waits for the
+      GPU elsewhere); replace it with a GPU timestamp measurement
+- [ ] Crash after switching away from the game and back at 4x (seen once, 2026-11-26, jump to address 0x100);
+      crash dumps are now on for `SporeApp.exe`. Not reproduced since
+- [ ] Recommend or cap the scale per GPU: 4x overheats a laptop GTX 1070 (90 C, throttled to ~7 fps)
+- [ ] Screenshots with bloom (render layer 22's composite at full size for the shot)
+- [ ] Screenshots with the UI, optionally
+- [ ] SMAA (better than FXAA, cheaper than supersampling)
+- [ ] FSR 1 sharpening (RCAS)
+- [ ] FSR 1 upscaling: render the scene below 1x and upscale, for weak GPUs (Steam Deck, integrated, Wine)
+- [ ] FXAA, SMAA and sharpening in the options menu
+- [ ] Base Spore (`SporeBin`): its addresses are in the tables, but only Galactic Adventures has been run
+      with the graphics features
+
+## Milestone 2: hooks by name
+
+- [~] Check the bytes before patching: done by hand for each hook so far (vtable slots, hot-patch area)
+- [ ] Shared hook service on game functions (MinHook or our own), with ordering and ownership between mods
+      (issue #1)
+- [ ] Address tables per build, generated from the decompilation (`ga_map.json` and the fingerprints) instead
+      of written by hand
+- [ ] Look up game functions by name, per build
+- [ ] First script events: `combat.beforeHit` and `combat.afterHit`, once the `cCombatant` layout is verified
+
+## Milestone 3: the mod system
+
+- [ ] A mod is a folder: manifest (name, version, author, permissions, dependencies) plus scripts
+- [ ] Permissions: a mod asks, the player allows (files, network, ...)
+- [ ] Object handles for game objects (safe if the object is gone)
+- [ ] Scheduler: `Spore.wait`, coroutines, a time budget per frame so a slow script can't stall the game
+- [ ] Events API (subscribe, unsubscribe, order)
+- [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
+      generalised)
+- [ ] Hotkeys API (the Ctrl+Shift+key helper, generalised; conflicts between mods)
+- [ ] Conflict handling between mods: hook ownership, ordering, shared services, claims, a patch registry
+      (issue #1)
+
+## Milestone 4: native plugins
+
+- [ ] A C interface: hooks, address lookups, the D3D9 hooks as a shared service, adding functions for scripts
+- [ ] Move the graphics features out of the core into the first native plugin
+
+## Milestone 5: tooling
+
+- [ ] CI on GitHub Actions: build the DLLs on Windows
+- [ ] CI check of every shipped address against the decompilation's fingerprints
+- [ ] Generated script API documentation
+- [ ] Example mods
+
+## Milestone 6: ports of existing mods
+
+- [ ] Borderless window
+- [ ] Autosave
+- [ ] Others, with credit, where their licenses allow
+
+## The script API (planned, open for discussion)
+
+Only the first row exists. The rest is the intended shape; what other modders need should decide the order.
+
+| Namespace | What it gives scripts | Status |
+|---|---|---|
+| `ribosome` | version, game, store, build; `print` | done |
+| events | subscribe to game events (combat, stage changes, saves, frame) | planned (milestone 2) |
+| game | current stage, game mode, pause, time | planned |
+| creatures, combat | read and change creatures; hit events | planned, needs `cCombatant` verified |
+| ui | options rows, messages on screen | planned (milestone 3) |
+| input | hotkeys | planned (milestone 3) |
+| graphics | render scale, anti-aliasing settings | planned |
+| storage | per-mod saved data, under the permission system | planned |
+
+## Work this needs from the decompilation
+
+- [ ] Verify the `cCombatant` layout (the first script events need it)
+- [ ] Publish the base-to-Galactic-Adventures address map (`ga_map.json`, addresses and hashes only)
+- [ ] Fix the `SP::Renderer` misname at 0x0080d710

@@ -9,8 +9,10 @@ Spore. It is built with the help of AI tools.
 
 ## Status
 
-Milestone 1: Ribosome loads into the game, recognises which executable it is in, and runs the scripts in
-`ribosome/scripts/`. Hooks into the game's own functions come next.
+Ribosome loads into the game, recognises which executable it is in, and runs the scripts in
+`ribosome/scripts/`. Its first feature is graphics: supersampled anti-aliasing (2x to 4x) with a Render scale
+setting in the game's own options screen, and high-resolution screenshots. Hooks into game functions for
+scripts come next. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
 Tested: Galactic Adventures (GOG) on Windows 11, and Spore (GOG) under Wine 11.16 on macOS.
 
