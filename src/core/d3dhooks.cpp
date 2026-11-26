@@ -198,10 +198,8 @@ std::string RectStr(const RECT* r)
     return b;
 }
 
-void Event(const char* fmt, ...)
+void EventImpl(const char* fmt, ...)
 {
-    if (!g_tracing || g_events >= kMaxEvents)
-        return;
     char b[512];
     int n = snprintf(b, sizeof b, "L%-3d ", Layer());
     va_list ap;
@@ -213,6 +211,10 @@ void Event(const char* fmt, ...)
     if (++g_events == kMaxEvents)
         g_out += "(event limit reached)\n";
 }
+
+// A trace event. The arguments are evaluated only while a frame is being traced: they describe surfaces
+// (Label), and outside a trace the remembered surfaces may already be freed (a device reset frees them).
+#define Event(...) ((g_tracing && g_events < kMaxEvents) ? EventImpl(__VA_ARGS__) : (void)0)
 
 void StartTrace(IDirect3DDevice9* dev)
 {
@@ -364,6 +366,7 @@ H(HRESULT, HReset, D3DPRESENT_PARAMETERS* pp)
     }
     HRESULT hr = REAL(kReset, HRESULT, D3DPRESENT_PARAMETERS*)(dev, pp);
     Lock l;
+    g_curRT = g_curDS = nullptr;  // the game released them; Reset binds the backbuffer and the automatic depth buffer
     ReadBackbufferSize(dev);
     ReadAutoDepth(dev);
     return hr;
