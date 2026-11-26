@@ -2,6 +2,13 @@
 //
 // The Luau state lives for the whole game. Scripts register handlers with ribosome.on(event, function) while
 // they start; game hooks call them later, on the game's own threads, one at a time (g_vm).
+//
+// The scheduler (the `task` library, after Roblox's): task.wait(seconds) pauses the running task, and works at a
+// script's top level and inside task.spawn / task.delay; task.spawn(fn, ...) runs fn now as a task;
+// task.delay(seconds, fn, ...) runs it later. Event handlers can't wait (they run while the game waits for
+// them); they can spawn a task that does. RunScheduler, called once per frame after Present, resumes the tasks
+// whose time has come. Every run of script code has a time limit (kBudgetMs; kStartupBudgetMs for a script's
+// first run): a script that runs longer without waiting is stopped with an error, so it can't freeze the game.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -48,6 +55,89 @@ std::map<std::string, std::vector<int>> g_handlers;  // event -> registry refere
 volatile LONG g_handlerCount = 0;
 
 const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
+
+constexpr double kBudgetMs = 100, kStartupBudgetMs = 2000;
+LARGE_INTEGER g_qpf;
+double g_deadline = 0;  // ms on the Now() clock; 0 = no limit
+
+double Now()
+{
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return double(t.QuadPart) * 1000.0 / double(g_qpf.QuadPart);
+}
+
+void Interrupt(lua_State* L, int gc)
+{
+    if (gc >= 0 || g_deadline == 0 || Now() < g_deadline)
+        return;
+    g_deadline = 0;
+    luaL_error(L, "ran for more than its time limit without waiting; stopped");
+}
+
+struct Task {
+    int thread;     // registry reference
+    double wakeAt;  // Now() ms
+    int nargs;      // values left on the thread's stack for its first resume
+};
+std::vector<Task> g_tasks;
+
+// Resume a task's thread; logs its error, and keeps a registry reference only while it is waiting.
+void Resume(lua_State* T, int ref, int nargs, double budgetMs)
+{
+    g_deadline = Now() + budgetMs;
+    int rc = lua_resume(T, nullptr, nargs);
+    g_deadline = 0;
+    if (rc == LUA_YIELD) {
+        // task.wait queued it again under its own reference
+    } else if (rc != LUA_OK) {
+        Log("error: %s", lua_tostring(T, -1));
+    }
+    if (ref)
+        lua_unref(T, ref);
+}
+
+int TaskWait(lua_State* L)
+{
+    double seconds = luaL_optnumber(L, 1, 0);
+    if (!lua_isyieldable(L))
+        luaL_error(L, "task.wait can't be used in an event handler; use task.spawn there");
+    lua_pushthread(L);
+    g_tasks.push_back({lua_ref(L, -1), Now() + seconds * 1000.0, 0});
+    lua_pop(L, 1);
+    return lua_yield(L, 0);
+}
+
+// A new task thread running the function at `fn`, with the arguments after it; returns its reference.
+int NewTask(lua_State* L, int fn, double wakeAt)
+{
+    int top = lua_gettop(L);
+    lua_State* T = lua_newthread(L);
+    luaL_sandboxthread(T);
+    int nargs = top - fn;
+    for (int i = fn; i <= top; ++i)
+        lua_pushvalue(L, i);
+    lua_xmove(L, T, nargs + 1);
+    int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    g_tasks.push_back({ref, wakeAt, nargs});
+    return ref;
+}
+
+int TaskSpawn(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    NewTask(L, 1, 0);  // due at once: resumed by the next RunScheduler
+    return 0;
+}
+
+int TaskDelay(lua_State* L)
+{
+    double seconds = luaL_checknumber(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    NewTask(L, 2, Now() + seconds * 1000.0);
+    return 0;
+}
 
 // ribosome.on(event, handler)
 int LuaOn(lua_State* L)
@@ -100,7 +190,10 @@ void RunScripts(const GameBuild& build)
         return;
 
     InitializeCriticalSection(&g_vm);
+    QueryPerformanceFrequency(&g_qpf);
+    EnterCriticalSection(&g_vm);
     lua_State* L = luaL_newstate();
+    lua_callbacks(L)->interrupt = Interrupt;
     luaL_openlibs(L);  // Luau's standard libraries hold no file, process or network access
     lua_pushcfunction(L, LuaPrint, "print");
     lua_setglobal(L, "print");
@@ -117,6 +210,14 @@ void RunScripts(const GameBuild& build)
     lua_setfield(L, -2, "on");
     lua_setglobal(L, "ribosome");
     RegisterHandles(L);
+    lua_newtable(L);
+    lua_pushcfunction(L, TaskWait, "wait");
+    lua_setfield(L, -2, "wait");
+    lua_pushcfunction(L, TaskSpawn, "spawn");
+    lua_setfield(L, -2, "spawn");
+    lua_pushcfunction(L, TaskDelay, "delay");
+    lua_setfield(L, -2, "delay");
+    lua_setglobal(L, "task");
     luaL_sandbox(L);  // globals and libraries become read-only
 
     for (const std::wstring& name : names) {
@@ -132,13 +233,41 @@ void RunScripts(const GameBuild& build)
         luaL_sandboxthread(T);
         int rc = luau_load(T, chunk.c_str(), bytecode, size, 0);
         free(bytecode);
-        if (rc == 0)
-            rc = lua_pcall(T, 0, 0, 0);
-        if (rc != 0)
+        if (rc != 0) {
             Log("[%s] error: %s", chunk.c_str() + 1, lua_tostring(T, -1));
+        } else {
+            lua_pushvalue(L, -1);  // the thread: referenced while it runs, released by Resume
+            Resume(T, lua_ref(L, -1), 0, kStartupBudgetMs);
+            lua_pop(L, 1);
+        }
         lua_pop(L, 1);
     }
     g_L = L;  // kept: the handlers live in it
+    LeaveCriticalSection(&g_vm);
+}
+
+void RunScheduler()
+{
+    if (!g_L || g_tasks.empty())
+        return;
+    EnterCriticalSection(&g_vm);
+    double now = Now();
+    std::vector<Task> due;
+    for (size_t i = 0; i < g_tasks.size();)
+        if (g_tasks[i].wakeAt <= now) {
+            due.push_back(g_tasks[i]);
+            g_tasks.erase(g_tasks.begin() + i);
+        } else {
+            ++i;
+        }
+    for (const Task& t : due) {
+        lua_getref(g_L, t.thread);
+        lua_State* T = lua_tothread(g_L, -1);
+        lua_pop(g_L, 1);  // still referenced until Resume releases it
+        if (T)
+            Resume(T, t.thread, t.nargs, kBudgetMs);
+    }
+    LeaveCriticalSection(&g_vm);
 }
 
 bool HasHandlers(const char* event)
@@ -167,7 +296,10 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill, c
         for (int ref : refs) {
             lua_getref(L, ref);
             lua_pushvalue(L, top + 1);  // every handler gets the same table: changes pass along
-            if (lua_pcall(L, 1, 0, 0) != 0) {
+            g_deadline = Now() + kBudgetMs;
+            int rc = lua_pcall(L, 1, 0, 0);
+            g_deadline = 0;
+            if (rc != 0) {
                 Log("[%s] error: %s", event, lua_tostring(L, -1));
                 lua_pop(L, 1);
             }

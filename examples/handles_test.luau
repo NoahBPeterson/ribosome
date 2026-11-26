@@ -1,6 +1,7 @@
--- Example: handles to creatures. Keeps hold of every creature you fight, reports when the game removes one,
--- and never lets your health fall below 5 (so fights can't kill you).
+-- Example: handles and the scheduler. Keeps hold of every creature you fight, checks every two seconds
+-- whether the game has removed any of them, and never lets your health fall below 5.
 local held = {}  -- name -> Combatant
+local downs = {}  -- names already reported as down
 
 ribosome.on("combat.afterHit", function(hit)
     local me = game.player()
@@ -14,11 +15,22 @@ ribosome.on("combat.afterHit", function(hit)
         held[tostring(other)] = other
         print(`now holding {other}: health {other.health}, state {other.state}`)
     end
+end)
 
+task.delay(5, function()
+    print("the scheduler works: this ran 5 seconds after the game loaded the scripts")
+end)
+
+-- The script's top level keeps running as a task: check the held creatures every two seconds.
+while true do
+    task.wait(2)
     for name, c in held do
         if c.destroyed then
             print(`{name} was removed from the game`)
             held[name] = nil
+        elseif c.state == 2 and not downs[name] then
+            downs[name] = true
+            print(`{name} is down (health {c.health}), not yet removed`)
         end
     end
-end)
+end

@@ -59,6 +59,8 @@ bool HookFunction(const char* owner, const char* name, const char* declaration, 
 
 // ---- script events (script.cpp) ----
 bool HasHandlers(const char* event);
+// Resume the script tasks whose time has come (task.wait / task.delay); once per frame, on the game's thread.
+void RunScheduler();
 // Calls every handler of `event` with one table, filled by `fill`; `read` then sees that table at the stack top.
 void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
                const std::function<void(lua_State*)>& read);

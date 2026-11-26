@@ -376,7 +376,7 @@ void BeforePresent(const char* via)
 {
     Lock l;
     if (++g_presents == 1)
-        Log("hooks: first Present, via %s", via);
+        Log("hooks: first Present, via %s, on thread %lu", via, GetCurrentThreadId());
     if (g_tracing)
         EndTrace();
 }
@@ -464,6 +464,7 @@ void Rebuild()
 
 void AfterPresent(IDirect3DDevice9* dev)
 {
+    RunScheduler();  // script tasks: on the game's main thread, between frames
     if (g_resetAndRestore && InterlockedExchange(&g_rebuild, 0))
         Rebuild();  // without the lock: the game's callbacks run inside
     if (HotkeyPressed('S', g_shotKey)) {

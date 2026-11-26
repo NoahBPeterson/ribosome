@@ -84,6 +84,11 @@ void FillHit(lua_State* L, void* self, float amount, int type, void* attacker)
 void __fastcall TakeHit(void* self, void* edx, float amount, unsigned arg2, int type, const void* dir, void* attacker)
 {
     bool cancel = false;
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        Log("combat: first hit, on thread %lu", GetCurrentThreadId());
+    }
     if (HasHandlers("combat.beforeHit"))
         EmitEvent(
             "combat.beforeHit", [&](lua_State* L) { FillHit(L, self, amount, type, attacker); },
