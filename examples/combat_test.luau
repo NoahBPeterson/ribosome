@@ -11,6 +11,7 @@ end)
 ribosome.on("combat.afterHit", function(hit)
     hits += 1
     if hits <= 200 then
-        print(`hit {hits}: {hit.amount} {hit.type}{if hit.hasAttacker then " (has an attacker)" else ""}`)
+        local who = if hit.targetIsPlayer then "you were hit" elseif hit.attackerIsPlayer then "you hit" else "hit"
+        print(`{who}: {hit.amount} {hit.type}, health now {hit.health}, state {hit.state}`)
     end
 end)
