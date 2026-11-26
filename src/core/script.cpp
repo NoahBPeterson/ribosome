@@ -116,6 +116,7 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, LuaOn, "on");
     lua_setfield(L, -2, "on");
     lua_setglobal(L, "ribosome");
+    RegisterHandles(L);
     luaL_sandbox(L);  // globals and libraries become read-only
 
     for (const std::wstring& name : names) {

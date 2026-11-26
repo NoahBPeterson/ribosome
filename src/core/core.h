@@ -62,6 +62,12 @@ bool HasHandlers(const char* event);
 // Calls every handler of `event` with one table, filled by `fill`; `read` then sees that table at the stack top.
 void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
                const std::function<void(lua_State*)>& read);
+// Handles (handles.cpp): the `game` table and the Combatant type, registered before the sandbox is sealed.
+void RegisterHandles(lua_State* L);
+// Pushes a Combatant handle (holding one reference), or nil for nullptr. Game thread, inside an event.
+void PushCombatant(lua_State* L, void* combatant);
+// The player creature's combatant (live address), or 0.
+uintptr_t PlayerCombatant();
 // combat.beforeHit and combat.afterHit (combat.cpp)
 void StartCombatEvents(const GameBuild& build);
 

@@ -10,6 +10,7 @@
 //       -- hit.amount (number, may be changed), hit.type ("melee", ...), hit.typeId, hit.hasAttacker,
 //       -- hit.health (the target's health: before the hit here, after it in afterHit), hit.state (0 undamaged,
 //       -- 1 major damage, 2 incapacitated), hit.targetIsPlayer, hit.attackerIsPlayer,
+//       -- hit.target, hit.attacker (Combatant handles, see handles.cpp; attacker may be nil),
 //       -- hit.cancel (set it to true and the hit doesn't happen)
 //   end)
 //   ribosome.on("combat.afterHit", function(hit) ... end)   -- the same fields, after the hit; changes are ignored
@@ -38,17 +39,7 @@ const char* const kDamageTypes[] = {"explosive", "heat", "melee", "culture", "br
 using TakeHitFn = void(__fastcall*)(void* self, void* edx, float amount, unsigned arg2, int type, const void* dir,
                                     void* attacker);
 TakeHitFn g_takeHit = nullptr;
-uintptr_t g_nounManager = 0;  // SP::NounManager, live address
-constexpr uintptr_t kAvatar = 0x54, kAvatarCombatant = 0x5a8, kDamageState = 0x34, kHealth = 0x38;
-
-uintptr_t Avatar()
-{
-    if (!g_nounManager)
-        return 0;
-    uintptr_t nm = reinterpret_cast<uintptr_t(__cdecl*)()>(g_nounManager)();
-    uintptr_t avatar = 0;
-    return nm && ReadMem(nm + kAvatar, &avatar, sizeof avatar) ? avatar : 0;
-}
+constexpr uintptr_t kDamageState = 0x34, kHealth = 0x38;
 
 template <class T> T Field(const void* obj, uintptr_t off, T fallback)
 {
@@ -60,9 +51,13 @@ template <class T> T Field(const void* obj, uintptr_t off, T fallback)
 
 void FillHit(lua_State* L, void* self, float amount, int type, void* attacker)
 {
-    uintptr_t avatar = Avatar();
-    bool targetIsPlayer = avatar && reinterpret_cast<uintptr_t>(self) == avatar + kAvatarCombatant;
-    bool attackerIsPlayer = avatar && reinterpret_cast<uintptr_t>(attacker) == avatar + kAvatarCombatant;
+    uintptr_t player = PlayerCombatant();
+    bool targetIsPlayer = player && reinterpret_cast<uintptr_t>(self) == player;
+    bool attackerIsPlayer = player && reinterpret_cast<uintptr_t>(attacker) == player;
+    PushCombatant(L, self);
+    lua_setfield(L, -2, "target");
+    PushCombatant(L, attacker);
+    lua_setfield(L, -2, "attacker");
     lua_pushnumber(L, Field<float>(self, kHealth, 0));
     lua_setfield(L, -2, "health");
     lua_pushinteger(L, Field<int>(self, kDamageState, -1));
@@ -116,9 +111,6 @@ DWORD WINAPI Install(void*)
         Log("combat: no script handles combat events; TakeHit left alone");
         return 0;
     }
-    if (uintptr_t nm = FindFunction("SP::NounManager"))
-        if (VerifyFunction("SP::NounManager", nm))
-            g_nounManager = Live(nm);
     HookFunction("ribosome (combat events)", "SP::cCombatant::TakeHit", nullptr, reinterpret_cast<void*>(&TakeHit),
                  reinterpret_cast<void**>(&g_takeHit));
     return 0;
