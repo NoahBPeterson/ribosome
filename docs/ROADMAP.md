@@ -73,7 +73,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Look up game functions by name, per build, with the fingerprint checked in memory before hooking
 - [x] First script events: `combat.beforeHit` and `combat.afterHit` from `SP::cCombatant::TakeHit` (amount,
       damage type, cancel); `ribosome.on(event, handler)`. Example: `examples/combat_test.luau`. Seen working
-      in a creature-stage fight (2026-11-26). Who was hit and by whom waits for object handles (milestone 3)
+      in a creature-stage fight (2026-11-26). Each hit also carries the target's health and damage state, and whether
+      the player hit or was hit (all checked in a fight). Handles to the creatures themselves wait for milestone 3
 
 ## Milestone 3: the mod system
 
@@ -123,6 +124,8 @@ Only the first row exists. The rest is the intended shape; what other modders ne
 
 ## Work this needs from the decompilation
 
-- [ ] Verify the `cCombatant` layout (the first script events need it)
+- [ ] Correct the `cCombatant` header: the shipped code keeps the damage state at +0x34 and health at +0x38
+      (the header says +0x10 and +0x14), and a creature's `cCombatant` is at +0x5a8 (the header says +0x4c8).
+      Found from the shipped code and measured in the game for Ribosome's combat events
 - [ ] Publish the base-to-Galactic-Adventures address map (`ga_map.json`, addresses and hashes only)
 - [ ] Fix the `SP::Renderer` misname at 0x0080d710

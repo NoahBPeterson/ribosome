@@ -17,8 +17,8 @@
 // Fields, from the shipped code (the decompilation's cCombatant header has them at other offsets):
 //   cCombatant +0x34 damage state (GetDamageState returns it; TakeHit sets 2), +0x38 health (TakeHit
 //   subtracts the amount). SP::NounManager() returns the game-noun manager; its +0x54 is the player's creature
-//   (GetAvatar's whole body). Game code reaches a combat interface of the player's creature at +0x5a8; that
-//   this is its cCombatant is still a guess, so the first hits log the measured offsets.
+//   (GetAvatar's whole body). The player's creature's cCombatant is at +0x5a8 (game code reaches
+//   it there; measured in a fight on 2026-11-26: every hit on or by the player was at +1448).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -40,7 +40,6 @@ using TakeHitFn = void(__fastcall*)(void* self, void* edx, float amount, unsigne
 TakeHitFn g_takeHit = nullptr;
 uintptr_t g_nounManager = 0;  // SP::NounManager, live address
 constexpr uintptr_t kAvatar = 0x54, kAvatarCombatant = 0x5a8, kDamageState = 0x34, kHealth = 0x38;
-unsigned g_probes = 0;
 
 uintptr_t Avatar()
 {
@@ -90,15 +89,6 @@ void FillHit(lua_State* L, void* self, float amount, int type, void* attacker)
 void __fastcall TakeHit(void* self, void* edx, float amount, unsigned arg2, int type, const void* dir, void* attacker)
 {
     bool cancel = false;
-    if (g_probes < 12) {  // checking the guesses above against the running game
-        ++g_probes;
-        uintptr_t avatar = Avatar();
-        Log("combat probe: target %p, attacker %p, player creature %08x (target - player %+ld, attacker - player %+ld); "
-            "health %.2f, state %d",
-            self, attacker, (unsigned)avatar, avatar ? (long)(reinterpret_cast<uintptr_t>(self) - avatar) : 0L,
-            avatar && attacker ? (long)(reinterpret_cast<uintptr_t>(attacker) - avatar) : 0L, Field<float>(self, kHealth, -1),
-            Field<int>(self, kDamageState, -1));
-    }
     if (HasHandlers("combat.beforeHit"))
         EmitEvent(
             "combat.beforeHit", [&](lua_State* L) { FillHit(L, self, amount, type, attacker); },
