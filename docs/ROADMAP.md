@@ -80,8 +80,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 - [ ] A mod is a folder: manifest (name, version, author, permissions, dependencies) plus scripts
 - [ ] Permissions: a mod asks, the player allows (files, network, ...)
-- [ ] Object handles for game objects (safe if the object is gone)
-- [ ] Scheduler: `Spore.wait`, coroutines, a time budget per frame so a slow script can't stall the game
+- [x] Object handles, first kind: `Combatant` (health, which scripts can set; damage state; `isPlayer`;
+      `destroyed`), from `game.player()` and the combat events' `hit.target` / `hit.attacker`. A handle holds a
+      game reference, so it is always safe to use. Seen working: health set, creatures held, deaths seen
+- [ ] See `destroyed` turn true in the game (a body removed while a script holds it); not observed yet
+- [ ] More kinds of handles: creatures as a whole, buildings, vehicles, planets
+- [x] Scheduler: `task.wait`, `task.spawn`, `task.delay` (Roblox's names); script top levels are tasks; run once
+      per frame after Present, on the game's main thread (the same thread as combat, checked in the log)
+- [~] Time limit on every run of script code (100 ms; 2 s for a script's first run): built, not yet triggered on
+      purpose
 - [ ] Events API (subscribe, unsubscribe, order)
 - [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
       generalised)
