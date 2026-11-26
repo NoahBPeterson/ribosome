@@ -68,10 +68,36 @@ double Now()
     return double(t.QuadPart) * 1000.0 / double(g_qpf.QuadPart);
 }
 
+// CPU time this thread has used, in ms. The limit counts this, not wall time: a frame where Windows takes the
+// thread away (another program, a disk write that blocks, the GPU driver) is not the script's fault.
+double ThreadCpuMs()
+{
+    FILETIME created, exited, kernel, user;
+    if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user))
+        return 0;
+    auto ms = [](const FILETIME& f) { return double((ULONGLONG(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 10000.0; };
+    return ms(kernel) + ms(user);
+}
+double g_budgetMs = 0, g_cpuStart = 0;  // the running limit, and the thread's CPU time when it started
+
+void StartLimit(double budgetMs)
+{
+    g_budgetMs = budgetMs;
+    g_cpuStart = ThreadCpuMs();
+    g_deadline = Now() + budgetMs;
+}
+
 void Interrupt(lua_State* L, int gc)
 {
+    // Cheap test first (wall time); CPU time is read only once wall time is past the limit. CPU time can't run
+    // ahead of wall time, so this never stops code that is within its limit.
     if (gc >= 0 || g_deadline == 0 || Now() < g_deadline)
         return;
+    double used = ThreadCpuMs() - g_cpuStart;
+    if (used < g_budgetMs) {
+        g_deadline = Now() + (g_budgetMs - used);  // check again when the rest could have been used
+        return;
+    }
     g_deadline = 0;
     luaL_error(L, "ran for more than its time limit without waiting; stopped");
 }
@@ -86,7 +112,7 @@ std::vector<Task> g_tasks;
 // Resume a task's thread; logs its error, and keeps a registry reference only while it is waiting.
 void Resume(lua_State* T, int ref, int nargs, double budgetMs)
 {
-    g_deadline = Now() + budgetMs;
+    StartLimit(budgetMs);
     int rc = lua_resume(T, nullptr, nargs);
     g_deadline = 0;
     if (rc == LUA_YIELD) {
@@ -391,7 +417,7 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill, c
         for (int ref : refs) {
             lua_getref(L, ref);
             lua_pushvalue(L, top + 1);  // every handler gets the same table: changes pass along
-            g_deadline = Now() + kBudgetMs;
+            StartLimit(kBudgetMs);
             int rc = lua_pcall(L, 1, 0, 0);
             g_deadline = 0;
             if (rc != 0) {

@@ -2,12 +2,15 @@
 -- whether the game has removed any of them, and never lets your health fall below 5.
 local held: { [string]: Combatant } = {}  -- name -> Combatant
 local downs: { [string]: boolean } = {}  -- names already reported as down
+local saves = 0  -- saves since the last report (reports come every two seconds, not every hit)
+local lastType = ""
 
 ribosome.on("combat.afterHit", function(hit)
     local me = game.player()
     if me and hit.target == me and (me.health or 0) < 5 then
         me.health = 5
-        print(`you were saved: health set back to 5`)
+        saves += 1
+        lastType = `{hit.type} ({hit.typeId}), {hit.amount} damage, attacker: {hit.hasAttacker}`
     end
 
     local other = if hit.target.isPlayer then hit.attacker else hit.target
@@ -24,6 +27,10 @@ end)
 -- The script's top level keeps running as a task: check the held creatures every two seconds.
 while true do
     task.wait(2)
+    if saves > 0 then
+        print(`you were saved {saves} times: health set back to 5 (last hit: {lastType})`)
+        saves = 0
+    end
     for name, c in held do
         if c.destroyed then
             print(`{name} was removed from the game`)
