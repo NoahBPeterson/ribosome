@@ -3,9 +3,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 struct IDirect3DDevice9;
+struct lua_State;
 struct IDirect3DSurface9;
 
 namespace ribosome {
@@ -44,6 +46,24 @@ constexpr uintptr_t kPresentParams = 0x016f8b9c;   // rw::graphics::ActiveState:
 uintptr_t Live(uintptr_t linkTimeAddress);          // where that address is in this process
 bool ReadMem(uintptr_t addr, void* out, size_t n);  // false instead of a crash on unreadable memory
 uint32_t Renderer();                                // the SP::cRenderer, or 0 before it exists
+
+// ---- game functions by name (functions.cpp; the table is data\functions.tsv, from the decompilation) ----
+bool LoadFunctionTable(const GameBuild& build);
+// The link-time address of the function with this name (and declaration, when overloads share the name), or 0.
+uintptr_t FindFunction(const char* name, const char* declaration = nullptr);
+// True when the bytes in memory match the decompilation's fingerprint of the function.
+bool VerifyFunction(const char* name, uintptr_t address);
+// Hook a game function by name: verified first, chained with other hooks on it (the newest runs first).
+// `*original` receives what the detour must call to go on. `owner` names the hook in the log.
+bool HookFunction(const char* owner, const char* name, const char* declaration, void* detour, void** original);
+
+// ---- script events (script.cpp) ----
+bool HasHandlers(const char* event);
+// Calls every handler of `event` with one table, filled by `fill`; `read` then sees that table at the stack top.
+void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
+               const std::function<void(lua_State*)>& read);
+// combat.beforeHit and combat.afterHit (combat.cpp)
+void StartCombatEvents(const GameBuild& build);
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
 void StartLayerWatch(const GameBuild& build);

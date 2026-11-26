@@ -65,12 +65,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 ## Milestone 2: hooks by name
 
 - [~] Check the bytes before patching: done by hand for each hook so far (vtable slots, hot-patch area)
-- [ ] Shared hook service on game functions (MinHook or our own), with ordering and ownership between mods
-      (issue #1)
-- [ ] Address tables per build, generated from the decompilation (`ga_map.json` and the fingerprints) instead
-      of written by hand
-- [ ] Look up game functions by name, per build
-- [ ] First script events: `combat.beforeHit` and `combat.afterHit`, once the `cCombatant` layout is verified
+- [~] Shared hook service on game functions (MinHook): hooks on one function chain, newest first. Ordering
+      rules and ownership between mods are still open (issue #1). Not yet seen in the game
+- [x] Address tables per build, generated from the decompilation: `tools/gen_addresses.py` writes
+      `data/functions.tsv` (17,641 named functions, 17,551 with a Galactic Adventures address); every fingerprint
+      checked against both GOG executables
+- [~] Look up game functions by name, per build, with the fingerprint checked in memory before hooking
+- [~] First script events: `combat.beforeHit` and `combat.afterHit` from `SP::cCombatant::TakeHit` (amount,
+      damage type, cancel); `ribosome.on(event, handler)`. Example: `examples/combat_test.luau`. Not yet seen in
+      the game. Who was hit and by whom waits for object handles (milestone 3)
 
 ## Milestone 3: the mod system
 
@@ -110,7 +113,7 @@ Only the first row exists. The rest is the intended shape; what other modders ne
 | Namespace | What it gives scripts | Status |
 |---|---|---|
 | `ribosome` | version, game, store, build; `print` | done |
-| events | subscribe to game events (combat, stage changes, saves, frame) | planned (milestone 2) |
+| events | `ribosome.on(event, handler)`; `combat.beforeHit`, `combat.afterHit` | started (milestone 2) |
 | game | current stage, game mode, pause, time | planned |
 | creatures, combat | read and change creatures; hit events | planned, needs `cCombatant` verified |
 | ui | options rows, messages on screen | planned (milestone 3) |

@@ -18,6 +18,9 @@ set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LUAU_STATIC_CRT ON CACHE BOOL "" FORCE)
 add_subdirectory(third_party/luau EXCLUDE_FROM_ALL)
 
+# MinHook: git submodule at third_party/minhook, pinned to tag v1.3.4 (BSD 2-clause)
+add_subdirectory(third_party/minhook EXCLUDE_FROM_ALL)
+
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
@@ -33,11 +36,12 @@ if(NOT MSVC)
 endif()
 
 # ribosome.dll: the extender itself
-add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/aa.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/screenshot.cpp)
+add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/aa.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/screenshot.cpp src/core/functions.cpp src/core/combat.cpp)
 set_target_properties(ribosome_core PROPERTIES OUTPUT_NAME ribosome PREFIX "")
-target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler bcrypt advapi32 ole32 shell32 windowscodecs uuid)
+target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler minhook bcrypt advapi32 ole32 shell32 windowscodecs uuid)
 
 # install layout, relative to the game's SporeBin or SporebinEP1 folder
 install(TARGETS ribosome_proxy RUNTIME DESTINATION .)
 install(TARGETS ribosome_core RUNTIME DESTINATION ribosome)
 install(DIRECTORY scripts/ DESTINATION ribosome/scripts)
+install(FILES data/functions.tsv DESTINATION ribosome/data)

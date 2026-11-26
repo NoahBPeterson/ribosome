@@ -57,4 +57,5 @@ Wine prefers its own built-in `version.dll`. Tell it to load the one in the game
 
 ## License
 
-MIT; see [`LICENSE`](LICENSE). Luau (`third_party/luau`) is MIT as well.
+MIT; see [`LICENSE`](LICENSE). Luau (`third_party/luau`) is MIT as well, and MinHook (`third_party/minhook`) is
+BSD 2-clause (its notice is in `third_party/minhook/LICENSE.txt`).

@@ -74,8 +74,10 @@ extern "C" __declspec(dllexport) void ribosome_start()
     Log("Ribosome %s starting", kVersion);
     GameBuild b = DetectBuild();
     Log("game: %s (%s), build %s, sha256 %s", b.game, b.store, b.id, b.sha256.c_str());
+    LoadFunctionTable(b);
     RunScripts(b);
     Log("startup scripts finished");
+    StartCombatEvents(b);
     StartLayerWatch(b);
     StartDeviceHooks(b);
     StartOptionsMenu(b);

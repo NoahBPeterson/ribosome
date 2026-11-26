@@ -1,10 +1,15 @@
-// Luau runtime: compile and run the startup scripts in a sandbox.
+// Luau runtime: compile and run the startup scripts in a sandbox, and call their event handlers.
+//
+// The Luau state lives for the whole game. Scripts register handlers with ribosome.on(event, function) while
+// they start; game hooks call them later, on the game's own threads, one at a time (g_vm).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -34,6 +39,30 @@ int LuaPrint(lua_State* L)
     lua_Debug ar;
     const char* src = lua_getinfo(L, 1, "s", &ar) ? ar.short_src : "?";
     Log("[%s] %s", src, line.c_str());
+    return 0;
+}
+
+lua_State* g_L = nullptr;
+CRITICAL_SECTION g_vm;
+std::map<std::string, std::vector<int>> g_handlers;  // event -> registry references of the handlers
+volatile LONG g_handlerCount = 0;
+
+const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
+
+// ribosome.on(event, handler)
+int LuaOn(lua_State* L)
+{
+    const char* event = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    bool known = false;
+    for (const char* e : kEvents)
+        known = known || strcmp(e, event) == 0;
+    if (!known)
+        luaL_error(L, "unknown event '%s'", event);
+    lua_pushvalue(L, 2);
+    g_handlers[event].push_back(lua_ref(L, -1));
+    lua_pop(L, 1);
+    InterlockedIncrement(&g_handlerCount);
     return 0;
 }
 
@@ -70,6 +99,7 @@ void RunScripts(const GameBuild& build)
     if (names.empty())
         return;
 
+    InitializeCriticalSection(&g_vm);
     lua_State* L = luaL_newstate();
     luaL_openlibs(L);  // Luau's standard libraries hold no file, process or network access
     lua_pushcfunction(L, LuaPrint, "print");
@@ -83,6 +113,8 @@ void RunScripts(const GameBuild& build)
     lua_setfield(L, -2, "store");
     lua_pushstring(L, build.id);
     lua_setfield(L, -2, "build");
+    lua_pushcfunction(L, LuaOn, "on");
+    lua_setfield(L, -2, "on");
     lua_setglobal(L, "ribosome");
     luaL_sandbox(L);  // globals and libraries become read-only
 
@@ -105,7 +137,45 @@ void RunScripts(const GameBuild& build)
             Log("[%s] error: %s", chunk.c_str() + 1, lua_tostring(T, -1));
         lua_pop(L, 1);
     }
-    lua_close(L);
+    g_L = L;  // kept: the handlers live in it
+}
+
+bool HasHandlers(const char* event)
+{
+    if (!g_handlerCount)
+        return false;
+    EnterCriticalSection(&g_vm);
+    auto it = g_handlers.find(event);
+    bool any = it != g_handlers.end() && !it->second.empty();
+    LeaveCriticalSection(&g_vm);
+    return any;
+}
+
+void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill, const std::function<void(lua_State*)>& read)
+{
+    if (!g_L)
+        return;
+    EnterCriticalSection(&g_vm);
+    auto it = g_handlers.find(event);
+    if (it != g_handlers.end() && !it->second.empty()) {
+        lua_State* L = g_L;
+        int top = lua_gettop(L);
+        lua_newtable(L);
+        fill(L);
+        std::vector<int> refs = it->second;  // a handler may register more
+        for (int ref : refs) {
+            lua_getref(L, ref);
+            lua_pushvalue(L, top + 1);  // every handler gets the same table: changes pass along
+            if (lua_pcall(L, 1, 0, 0) != 0) {
+                Log("[%s] error: %s", event, lua_tostring(L, -1));
+                lua_pop(L, 1);
+            }
+        }
+        if (read)
+            read(L);
+        lua_settop(L, top);
+    }
+    LeaveCriticalSection(&g_vm);
 }
 
 }  // namespace ribosome
