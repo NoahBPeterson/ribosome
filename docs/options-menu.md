@@ -52,8 +52,7 @@ as the game's own restart-required options do), later through the game's device-
 
 ## The Mods tab
 
-A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options.cpp`), built the same way as
-"Render scale": from copies of the game's own layouts, with no game file replaced.
+A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options.cpp`), built from copies of the game's own layouts, with no game file replaced.
 
 - **The tab button** is a copy of the lowest visible tab button, one step below it, with Ribosome's IDs; its
   command ID names the Mods panel, so the screen's own tab switching shows and hides it.
@@ -68,3 +67,17 @@ A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options
   opens centered on the current choice, so it can reach up over the row above or down over the row below. A
   small window procedure on each row and drop-down moves the row to the front when the pointer enters or
   presses it. Drop-downs send no "button selected" message (0x18), so that can't be the trigger.
+
+## The Image quality tab
+
+Ribosome's graphics settings have their own tab, "Image quality", above Mods (`AddImageTab`), because the
+Graphics tab has no room: its quality panel has 12 units spare and the panels below it fill the dialog. Both tabs
+come from one builder (`AddTab`): the tab button and panel as above, and rows made the same way as the Mods rows.
+
+- **Render scale**: 1x (off), then 2x to 4x with the resolution each gives. Saved as `[graphics] supersample`
+  in `ribosome.ini`; the scene is rebuilt at the new scale right away (RenderWare's device reset).
+- **Anti-aliasing**: off, FXAA, SMAA (`antialiasing`).
+- **Sharpening**: off, then the game's own words for low, medium and high, read from the Graphics tab's column
+  headers (`sharpening`).
+
+Every change applies immediately. The game's Graphics tab is left exactly as the game builds it.

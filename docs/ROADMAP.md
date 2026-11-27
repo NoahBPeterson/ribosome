@@ -41,24 +41,23 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       bloom onto the screen (layer 22), and the UI is layer 30. A layer-table watch logs the layers.
 - [x] Direct3D 9 device hooks (23 methods, the swap chain's Present, and `SetTexture` patched in place)
 - [x] One-frame tracer (`trace.request` writes `trace.txt`)
-- [x] FXAA as render layer 29, before the UI. Off by default (`fxaa=1`, Ctrl+Shift+A); too weak to matter
+- [x] FXAA as render layer 29, before the UI; too weak to matter, kept as the cheap choice
 - [x] Supersampling 2x to 4x: enlarged scene targets and depth buffer, scaled viewports, box-filter resolve
 - [x] Render scale applies immediately, through RenderWare's device reset
-- [x] Graphics options: a "Render scale" drop-down (1x to 4x) in the game's own Graphics tab, in 22 languages,
-      saved in `ribosome.ini`. Built at run time; no game file replaced
+- [x] Graphics options: an "Image quality" tab in the settings screen (render scale 1x to 4x, anti-aliasing,
+      sharpening), in 22 languages, saved in `ribosome.ini`. Built at run time; no game file replaced
 - [x] High-resolution screenshot: Ctrl+Shift+S saves the 3D scene at the render scale (6880x3868 at 4x) to
       `Pictures\Spore`
 - [~] Frame-timing line in the log every 10 s. The "time in Present" figure is misleading (Spore waits for the
       GPU elsewhere); replace it with a GPU timestamp measurement
 - [~] Crash after switching away from the game and back: a crash dump showed the frame tracer reading a
       render target the device reset had freed; fixed (2b05bac), not yet retested in the game
-- [ ] Recommend or cap the scale per GPU: 4x overheats a laptop GTX 1070 (90 C, throttled to ~7 fps)
+- [ ] Recommend a render scale per GPU (the 90 C at 4x seen on the test laptop was its broken fan)
 - [ ] Screenshots with bloom (render layer 22's composite at full size for the shot)
 - [ ] Screenshots with the UI, optionally
-- [ ] SMAA (better than FXAA, cheaper than supersampling)
-- [ ] FSR 1 sharpening (RCAS)
-- [ ] FSR 1 upscaling: render the scene below 1x and upscale, for weak GPUs (Steam Deck, integrated, Wine)
-- [ ] FXAA, SMAA and sharpening in the options menu
+- [x] SMAA 1x (high preset), from the reference shaders (`third_party/smaa`, MIT). `antialiasing=0/1/2` (off,
+      FXAA, SMAA); Ctrl+Shift+A cycles them
+- [x] Sharpening with FSR 1's RCAS filter, after anti-aliasing: off, low, medium, high (`sharpening=0..3`)
 - [ ] Base Spore (`SporeBin`): its addresses are in the tables, but only Galactic Adventures has been run
       with the graphics features
 

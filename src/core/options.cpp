@@ -1,16 +1,13 @@
-// The game's options screen: a "Render scale" row in the Graphics tab, beside the game's own quality rows, and a
-// "Mods" tab that turns mods on or off and sets their options (AddModsTab, below).
-// See docs/options-menu.md.
+// The game's options screen: an "Image quality" tab (render scale, anti-aliasing, sharpening; AddImageTab) and a
+// "Mods" tab that turns mods on or off and sets their options (AddModsTab). See docs/options-menu.md.
 //
-// When the game builds the Graphics tab, Ribosome loads a second copy of the tab's layout with the game's own
-// loader and moves two windows from it into the real tab: the last quality row, below the others, relabelled
-// "Render scale" with its buttons hidden; and the screen-resolution drop-down, into that row, refilled with
-// 1x to 4x. Room comes from growing the quality panel by one row and moving the panels under it down (the gap
-// above them shrinks, and the resolution panel's footer moves up, so nothing reaches the window's edge). The
-// tab's handler stores any drop-down selection (message 0x4cab02d) as the screen resolution, whatever its
-// source, so Ribosome's wrapper takes every message from its own drop-down first, and stores the choice in
-// ribosome.ini ([graphics] supersample), and the scene is rebuilt at the new scale right away (through
-// RenderWare's device reset; see d3dhooks.cpp).
+// When the game builds the Graphics tab, Ribosome loads second copies of the tab's layout with the game's own
+// loader and builds each tab from them (AddTab): a copy of the lowest tab button, a copy of the Graphics tab's
+// root as the panel, and rows copied from the last quality row with the screen-resolution drop-down moved into
+// them. The game's handlers would store any drop-down selection (message 0x4cab02d) as the screen resolution, so
+// Ribosome's wrappers take every message from its own panels first. Image quality choices are saved in
+// ribosome.ini ([graphics] supersample, antialiasing, sharpening) and apply right away; a new render scale
+// rebuilds the scene through RenderWare's device reset (see d3dhooks.cpp).
 //
 // Facts from the decompilation (base Spore addresses; Galactic Adventures' are in kGA: its code and data both
 // moved, by different amounts, found in GA's executable by matching code and vtable contents):
@@ -35,6 +32,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -63,14 +61,12 @@ const Addresses kGA = {0x013fa40c, 0x00604300, 0x005ff410, 0x00604660, 0x008121c
 Addresses g_at;
 
 constexpr uint32_t kLastRow = 0x4c0dd839;     // the game's "Depth of field" row: the one copied
-constexpr uint32_t kRenderScaleId = 0x52b05e01;  // Ribosome's: the row's window ID and its buttons' radio group
 constexpr uint32_t kResolutionMenu = 0x46170a1;  // the game's screen-resolution drop-down: the one copied
-constexpr uint32_t kRenderScaleMenu = 0x52b05e02;  // Ribosome's: the copied drop-down's window ID
+// Ribosome's window IDs on the Image quality tab: its drop-downs
+constexpr uint32_t kRenderScaleMenu = 0x52b05e02, kAAMenu = 0x52b05e04, kSharpenMenu = 0x52b05e06;
 constexpr uint32_t kMenuInterface = 0x4c058d5;
 constexpr uint32_t kMenuSelection = 0x4cab02d;
 constexpr int kMaxScale = 4;
-constexpr float kPanelGap = 8.0f;    // taken from the gap between the quality panel and the panels below it
-constexpr float kFooterLift = 14.0f;  // the resolution panel's footer moves up by this much: back where it was
 constexpr uint32_t kButtonInterface = 0x8ed27e7a;
 constexpr uint32_t kLayoutParam = 0x5b598fa;  // what the game passes to cSPUILayout::Init for settings tabs
 constexpr float kRowHeight = 22.0f;
@@ -125,48 +121,44 @@ template <class F> void ForChildren(void* w, int32_t nodeOffset, F f)
     }
 }
 
-// ---- state of the current Graphics tab ----
-alignas(8) uint8_t g_layout[0x18];  // the second copy of the tab's layout (never freed: static storage)
-bool g_layoutLive = false;
-void* g_row = nullptr;          // our row (one reference held)
-void* g_rowHome = nullptr;      // its parent in the second layout
-void* g_panel = nullptr;        // the quality panel it now lives in
-void* g_menu = nullptr;         // our drop-down (one reference held)
-void* g_menuHome = nullptr;     // its parent in the second layout
-bool g_building = false;        // while setting up: ignore our own button messages
+bool g_building = false;  // while filling our drop-downs: ignore their selection messages
 
-// ---- the row's words, in the game's language ----
+// ---- the Image quality tab's words, in the game's language ----
 struct Words {
     const char* locale;      // as Spore records it (language-region, lower case)
     const wchar_t* label;    // "Render scale"
     const wchar_t* off;      // for "1x (off)"
+    const wchar_t* aa;       // "Anti-aliasing"
+    const wchar_t* sharpen;  // "Sharpening"
+    const wchar_t* offItem;  // "Off", as a choice
+    const wchar_t* tab;      // "Image quality": the tab's name
 };
 const Words kWords[] = {
-    {"en-us", L"Render scale", L"off"},
-    {"es-es", L"Escala de renderizado", L"desactivada"},
-    {"fr-fr", L"\u00c9chelle de rendu", L"d\u00e9sactiv\u00e9e"},
-    {"de-de", L"Renderskalierung", L"aus"},
-    {"it-it", L"Scala di rendering", L"disattivata"},
-    {"nl-nl", L"Renderschaal", L"uit"},
-    {"pt-pt", L"Escala de renderiza\u00e7\u00e3o", L"desativada"},
-    {"pl-pl", L"Skala renderowania", L"wy\u0142."},
+    {"en-us", L"Render scale", L"off", L"Anti-aliasing", L"Sharpening", L"Off", L"Image quality"},
+    {"es-es", L"Escala de renderizado", L"desactivada", L"Suavizado de bordes", L"Nitidez", L"Desactivado", L"Calidad de imagen"},
+    {"fr-fr", L"\u00c9chelle de rendu", L"d\u00e9sactiv\u00e9e", L"Anticr\u00e9nelage", L"Nettet\u00e9", L"D\u00e9sactiv\u00e9", L"Qualit\u00e9 d'image"},
+    {"de-de", L"Renderskalierung", L"aus", L"Kantengl\u00e4ttung", L"Sch\u00e4rfe", L"Aus", L"Bildqualit\u00e4t"},
+    {"it-it", L"Scala di rendering", L"disattivata", L"Anti-aliasing", L"Nitidezza", L"Disattivato", L"Qualit\u00e0 dell'immagine"},
+    {"nl-nl", L"Renderschaal", L"uit", L"Anti-aliasing", L"Verscherping", L"Uit", L"Beeldkwaliteit"},
+    {"pt-pt", L"Escala de renderiza\u00e7\u00e3o", L"desativada", L"Suaviza\u00e7\u00e3o de arestas", L"Nitidez", L"Desativado", L"Qualidade de imagem"},
+    {"pl-pl", L"Skala renderowania", L"wy\u0142.", L"Wyg\u0142adzanie kraw\u0119dzi", L"Wyostrzanie", L"Wy\u0142.", L"Jako\u015b\u0107 obrazu"},
     {"ru-ru", L"\u041c\u0430\u0441\u0448\u0442\u0430\u0431 \u0440\u0435\u043d\u0434\u0435\u0440\u0438\u043d\u0433\u0430",
-     L"\u0432\u044b\u043a\u043b."},
-    {"cs-cz", L"M\u011b\u0159\u00edtko vykreslov\u00e1n\u00ed", L"vypnuto"},
-    {"hu-hu", L"Renderel\u00e9si m\u00e9retar\u00e1ny", L"ki"},
-    {"da-dk", L"Renderingsskala", L"fra"},
-    {"fi-fi", L"Render\u00f6intiskaala", L"pois"},
-    {"no-no", L"Gjengivelsesskala", L"av"},
-    {"nb-no", L"Gjengivelsesskala", L"av"},
-    {"sv-se", L"Renderingsskala", L"av"},
+     L"\u0432\u044b\u043a\u043b.", L"\u0421\u0433\u043b\u0430\u0436\u0438\u0432\u0430\u043d\u0438\u0435", L"\u0420\u0435\u0437\u043a\u043e\u0441\u0442\u044c", L"\u0412\u044b\u043a\u043b.", L"\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f"},
+    {"cs-cz", L"M\u011b\u0159\u00edtko vykreslov\u00e1n\u00ed", L"vypnuto", L"Vyhlazov\u00e1n\u00ed hran", L"Doost\u0159en\u00ed", L"Vypnuto", L"Kvalita obrazu"},
+    {"hu-hu", L"Renderel\u00e9si m\u00e9retar\u00e1ny", L"ki", L"\u00c9lsim\u00edt\u00e1s", L"\u00c9les\u00edt\u00e9s", L"Ki", L"K\u00e9pmin\u0151s\u00e9g"},
+    {"da-dk", L"Renderingsskala", L"fra", L"Kantudj\u00e6vning", L"Skarphed", L"Fra", L"Billedkvalitet"},
+    {"fi-fi", L"Render\u00f6intiskaala", L"pois", L"Reunanpehmennys", L"Ter\u00e4v\u00f6inti", L"Pois", L"Kuvanlaatu"},
+    {"no-no", L"Gjengivelsesskala", L"av", L"Kantutjevning", L"Skarphet", L"Av", L"Bildekvalitet"},
+    {"nb-no", L"Gjengivelsesskala", L"av", L"Kantutjevning", L"Skarphet", L"Av", L"Bildekvalitet"},
+    {"sv-se", L"Renderingsskala", L"av", L"Kantutj\u00e4mning", L"Sk\u00e4rpa", L"Av", L"Bildkvalitet"},
     {"el-gr", L"\u039a\u03bb\u03af\u03bc\u03b1\u03ba\u03b1 \u03b1\u03c0\u03cc\u03b4\u03bf\u03c3\u03b7\u03c2",
-     L"\u03b1\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03ae"},
-    {"ja-jp", L"\u30ec\u30f3\u30c0\u30ea\u30f3\u30b0\u30b9\u30b1\u30fc\u30eb", L"\u30aa\u30d5"},
-    {"ko-kr", L"\ub80c\ub354\ub9c1 \ubc30\uc728", L"\ub054"},
-    {"zh-tw", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u95dc\u9589"},
-    {"zh-cn", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u5173\u95ed"},
+     L"\u03b1\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03ae", L"\u0395\u03be\u03bf\u03bc\u03ac\u03bb\u03c5\u03bd\u03c3\u03b7 \u03b1\u03ba\u03bc\u03ce\u03bd", L"\u039f\u03be\u03cd\u03c4\u03b7\u03c4\u03b1", L"\u0391\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03cc", L"\u03a0\u03bf\u03b9\u03cc\u03c4\u03b7\u03c4\u03b1 \u03b5\u03b9\u03ba\u03cc\u03bd\u03b1\u03c2"},
+    {"ja-jp", L"\u30ec\u30f3\u30c0\u30ea\u30f3\u30b0\u30b9\u30b1\u30fc\u30eb", L"\u30aa\u30d5", L"\u30a2\u30f3\u30c1\u30a8\u30a4\u30ea\u30a2\u30b9", L"\u30b7\u30e3\u30fc\u30d7\u30cd\u30b9", L"\u30aa\u30d5", L"\u753b\u8cea"},
+    {"ko-kr", L"\ub80c\ub354\ub9c1 \ubc30\uc728", L"\ub054", L"\uc548\ud2f0 \uc568\ub9ac\uc5b4\uc2f1", L"\uc120\uba85\ub3c4", L"\ub054", L"\ud654\uc9c8"},
+    {"zh-tw", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u95dc\u9589", L"\u53cd\u92f8\u9f52", L"\u92b3\u5229\u5316", L"\u95dc\u9589", L"\u756b\u8cea"},
+    {"zh-cn", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u5173\u95ed", L"\u6297\u952f\u9f7f", L"\u9510\u5316", L"\u5173\u95ed", L"\u753b\u8d28"},
     {"th-th", L"\u0e2a\u0e40\u0e01\u0e25\u0e01\u0e32\u0e23\u0e40\u0e23\u0e19\u0e40\u0e14\u0e2d\u0e23\u0e4c",
-     L"\u0e1b\u0e34\u0e14"},
+     L"\u0e1b\u0e34\u0e14", L"\u0e01\u0e32\u0e23\u0e25\u0e14\u0e23\u0e2d\u0e22\u0e2b\u0e22\u0e31\u0e01", L"\u0e04\u0e27\u0e32\u0e21\u0e04\u0e21\u0e0a\u0e31\u0e14", L"\u0e1b\u0e34\u0e14", L"\u0e04\u0e38\u0e13\u0e20\u0e32\u0e1e\u0e02\u0e2d\u0e07\u0e20\u0e32\u0e1e"},
 };
 
 // The game's language: Spore's own record (HKLM\SOFTWARE\Electronic Arts\spore, value locale, seen through
@@ -212,167 +204,6 @@ int CurrentScale()
     return s < 1 ? 1 : s > kMaxScale ? kMaxScale : s;
 }
 
-void AddRow(void* self, const void* key)
-{
-    int32_t nodeOffset = 0;
-    ReadMem(Live(g_at.windowNodeOffset), &nodeOffset, 4);
-    uint32_t tabId = *reinterpret_cast<uint32_t*>(static_cast<char*>(self) + 0x20);
-    void* layout = static_cast<char*>(self) + 0x8;
-    void* root = Method<void*>(g_at.layoutFind, layout, tabId, true);
-    void* last = root ? Virtual<void*>(root, 60, kLastRow, true) : nullptr;
-    void* panel = last ? Parent(last) : nullptr;
-    if (!panel || nodeOffset < -64 || nodeOffset > 64) {
-        Log("options: Graphics tab not as expected (root %p, last row %p, panel %p); no Render scale row", root, last, panel);
-        return;
-    }
-
-    // a second copy of the tab's layout, hidden, to take a row from
-    memset(g_layout, 0, sizeof g_layout);
-    memcpy(g_layout, layout, 4);                     // the cSPUILayout vtable
-    *reinterpret_cast<int*>(g_layout + 4) = 1;       // reference count
-    if (!Method<bool>(g_at.layoutInit, g_layout, key, false, kLayoutParam)) {
-        Log("options: could not load a second copy of the Graphics tab layout; no Render scale row");
-        return;
-    }
-    g_layoutLive = true;
-    Method<bool>(g_at.layoutSetVisibility, g_layout, false);
-    void* row = Method<void*>(g_at.layoutFind, g_layout, kLastRow, true);
-    void* home = row ? Parent(row) : nullptr;
-    if (!home) {
-        Log("options: the layout copy has no row %#x; no Render scale row", kLastRow);
-        return;
-    }
-
-    // make room: grow the panel by one row, move what is below it down
-    Rect p = Area(panel);
-    float below = p.bottom - 1.0f;
-    const float shift = kRowHeight - kPanelGap;
-    ForChildren(root, nodeOffset, [&](void* w) {
-        if (w == panel)
-            return;
-        Rect a = Area(w);
-        if (a.top >= below) {
-            a.top += shift;
-            a.bottom += shift;
-            SetArea(w, a);
-        }
-    });
-    p.bottom += kRowHeight;
-    SetArea(panel, p);
-    Virtual<void>(root, 58, panel);  // ChildToFront: the drop-down's list opens over the panels below
-    // the resolution panel's footer (a text window below its drop-down) moves up to keep clear of the edge
-    if (void* res = Virtual<void*>(root, 60, kResolutionMenu, true))
-        if (void* resPanel = Parent(res))
-            ForChildren(resPanel, nodeOffset, [&](void* w) {
-                Rect a = Area(w);
-                Rect m = Area(res);
-                if (a.top > m.bottom) {
-                    a.top -= kFooterLift;
-                    a.bottom -= kFooterLift;
-                    SetArea(w, a);
-                }
-            });
-
-    // move the row over, under the last one
-    Rect r = Area(last);
-    r.top += kRowHeight;
-    r.bottom += kRowHeight;
-    Virtual<int>(row, 0);  // AddRef: ours until Shutdown
-    Virtual<void>(home, 55, row);
-    Virtual<bool>(panel, 54, row);
-    Virtual<void>(row, 20, kRenderScaleId);
-    SetArea(row, r);
-
-    g_row = row;
-    g_rowHome = home;
-    g_panel = panel;
-    std::string locale = GameLocale();
-    const Words& words = WordsFor(locale);
-    g_building = true;
-    float buttonsLeft = 1e9f;
-    ForChildren(row, nodeOffset, [&](void* w) {
-        if (void* b = Button(w)) {
-            Virtual<void>(b, 17, kRenderScaleId);  // our own radio group, and hidden
-            Virtual<void>(w, 31, 1u, false);
-            buttonsLeft = Area(w).left < buttonsLeft ? Area(w).left : buttonsLeft;
-        } else if (const wchar_t* t = Text(w); t && *t) {
-            Virtual<void>(w, 32, words.label);
-        }
-    });
-
-    // the drop-down, in the buttons' place
-    void* menuWin = Method<void*>(g_at.layoutFind, g_layout, kResolutionMenu, true);
-    void* menuHome = menuWin ? Parent(menuWin) : nullptr;
-    void* menu = menuWin ? Virtual<void*>(menuWin, 3, kMenuInterface) : nullptr;
-    if (!menu || !menuHome) {
-        Log("options: the layout copy has no drop-down %#x; Render scale row without one", kResolutionMenu);
-        g_building = false;
-        return;
-    }
-    Virtual<int>(menuWin, 0);  // AddRef: ours until Shutdown
-    Virtual<void>(menuHome, 55, menuWin);
-    Virtual<bool>(row, 54, menuWin);
-    Virtual<void>(menuWin, 20, kRenderScaleMenu);
-    Rect m = Area(menuWin);
-    Rect rowArea = Area(row);
-    float height = m.bottom - m.top, left = buttonsLeft < 1e8f ? buttonsLeft - 10.0f : 230.0f;
-    float top = ((rowArea.bottom - rowArea.top) - height) / 2.0f;
-    SetArea(menuWin, Rect{left, top, rowArea.right - rowArea.left - 6.0f, top + height});
-    g_menu = menuWin;
-    g_menuHome = menuHome;
-
-    int scale = CurrentScale();
-    unsigned w = 0, h = 0;
-    BackbufferSize(w, h);
-    Method<void>(g_at.menuReset, menu);
-    const uint32_t itemLayout[3] = {0xa10d844a, 0x510a95b, 0x40464100};
-    for (int i = 1; i <= kMaxScale; ++i) {
-        wchar_t text[64];
-        if (i == 1)
-            swprintf(text, 64, L"1x (%ls)", words.off);
-        else if (w)
-            swprintf(text, 64, L"%dx  (%u x %u)", i, w * i, h * i);
-        else
-            swprintf(text, 64, L"%dx", i);
-        void* item = Method<void*>(g_at.menuAddItem, menu, itemLayout, 0, (const wchar_t*)text, true);
-        if (item && i == scale)
-            Method<void>(g_at.menuSelect, menu, (void*)nullptr, item);  // (parent menu, item)
-    }
-    g_building = false;
-    Virtual<void>(root, 36);  // Invalidate
-    Log("options: Render scale row added (current %dx; language %s, using %s)", scale, locale.c_str(), words.locale);
-}
-
-void RemoveRow()
-{
-    if (g_menu) {
-        Virtual<void>(g_row, 55, g_menu);
-        Virtual<bool>(g_menuHome, 54, g_menu);
-        Virtual<int>(g_menu, 1);
-        g_menu = g_menuHome = nullptr;
-    }
-    if (g_row) {  // give the row back to the copy it came from, so the copy's shutdown releases it
-        Virtual<void>(g_panel, 55, g_row);
-        Virtual<bool>(g_rowHome, 54, g_row);
-        Virtual<int>(g_row, 1);
-        g_row = g_rowHome = g_panel = nullptr;
-    }
-    if (g_layoutLive) {
-        Method<void>(g_at.layoutShutdown, g_layout, true);
-        g_layoutLive = false;
-    }
-}
-
-// ======== the Mods tab ========
-// A seventh tab, "Mods": one row per installed mod (On/Off) and one per option it declares (types/ribosome.d.luau:
-// RibosomeOption), each with a drop-down. A change is written to settings.luau at once and applies the next time
-// the game starts. Built like the Render scale row: the tab button is the strip's lowest button, taken from a
-// second copy of the GameSettings layout; the panel is a copy of the Graphics tab with everything hidden but its
-// title and its quality panel; each row is the Graphics tab's last row with the resolution drop-down in it, from
-// a copy of its own. The game's tab switching does the rest: a tab button's command ID names the panel it shows.
-//   cSPUISettings: IWinProc vtable (DoMessage slot 6), mpLayout +0x14. GameSettings windows: the dialog
-//   0x43de590 (the tab buttons are its children), the panel host 0x46967c0.
-//   IWindow: SetCommandId 21, GetFlags 10, AddProc 65, RemoveProc 66.
 constexpr uint32_t kTabStrip = 0x43de590, kTabHost = 0x46967c0, kSettingsLayoutParam = 0x5b598f7;
 constexpr uint32_t kModsButton = 0x52b05e10, kModsPanel = 0x52b05e11, kModsGroup = 0x52b05e12;
 constexpr uint32_t kModsRow = 0x52b05e40, kModsMenu = 0x52b05ec0;  // + the row's index
@@ -418,7 +249,7 @@ std::wstring Wide(const std::string& s)
     return w;
 }
 
-// Layout copies: allocated once and reused, never freed (as g_layout above).
+// Layout copies: allocated once and reused, never freed .
 struct LayoutCopy {
     alignas(8) uint8_t bytes[0x18];
 };
@@ -470,7 +301,9 @@ std::vector<InstalledMod> g_tabMods;
 void* g_modsPanel = nullptr;  // our panel's root window
 void* g_modsRows = nullptr;   // the panel holding the rows
 void* g_modsProc = nullptr;   // the cSPUISettings (as IWinProc) added to it
-bool g_modsBuilding = false;
+void* g_imagePanel = nullptr;  // the Image quality tab's root window
+void* g_imageRows = nullptr;   // the panel holding its rows
+void* g_imageProc = nullptr;   // the cSPUISettings added to it
 
 // A window procedure (IWinProc: Object's AddRef 0, Release 1, Cast 2, then 3; GetPriority 4, GetEventFlags 5,
 // HandleUIMessage 6) on each row and its drop-down: when the pointer enters one or presses it, that row goes to
@@ -484,11 +317,11 @@ int __fastcall RowProcFlags(void*, void*) { return 0x01 | 0x40; }  // basic inpu
 bool __fastcall RowProcHandle(void*, void*, void* window, const void* msg)
 {
     const Message* m = static_cast<const Message*>(msg);
-    if (!g_modsRows || !m || (m->type != kMsgMouseDown && m->type != kMsgMouseEnter))
+    if (!m || (m->type != kMsgMouseDown && m->type != kMsgMouseEnter))
         return false;
     for (void* w = window; w; w = Parent(w))
-        if (Parent(w) == g_modsRows) {
-            Virtual<void>(g_modsRows, 58, w);  // ChildToFront
+        if (void* parent = Parent(w); parent && (parent == g_modsRows || parent == g_imageRows)) {
+            Virtual<void>(parent, 58, w);  // ChildToFront
             break;
         }
     return false;  // never handled here: the drop-down still opens
@@ -528,14 +361,18 @@ OptionValue CurrentValue(const InstalledMod& m, const Option& o)
 
 // One row: the Graphics tab's last row, from a copy of its own, relabelled, buttons hidden, with the copy's
 // resolution drop-down in it holding `items` (none: a row of text).
-bool AddModRow(void* live, const void* gfxKey, int32_t nodeOffset, void* qpanel, Rect at, uint32_t index,
-               const std::wstring& label, float indent, const std::vector<std::wstring>& items, int selected)
+void* AddMenu(void* copy, void* row, float left, float right, uint32_t menuId, const std::vector<std::wstring>& items,
+              int selected);
+
+bool AddMenuRow(void* live, const void* gfxKey, int32_t nodeOffset, void* qpanel, Rect at, uint32_t rowId,
+                uint32_t menuId, const std::wstring& label, float indent, const std::vector<std::wstring>& items,
+                int selected)
 {
     void* copy = LoadCopy(live, gfxKey, kLayoutParam);
     void* row = copy ? Method<void*>(g_at.layoutFind, copy, kLastRow, true) : nullptr;
     if (!row || !MoveWindow(row, qpanel))
         return false;
-    Virtual<void>(row, 20, kModsRow + index);
+    Virtual<void>(row, 20, rowId);
     Virtual<void>(row, 65, &g_rowProc);  // AddProc
     SetArea(row, at);
     SetFlagOn(row, 1, true);
@@ -560,16 +397,25 @@ bool AddModRow(void* live, const void* gfxKey, int32_t nodeOffset, void* qpanel,
     });
     if (items.empty())
         return true;
+    float left = buttonsLeft < 1e8f ? buttonsLeft - 10.0f : 230.0f;
+    return AddMenu(copy, row, left, at.right - at.left - 6.0f, menuId, items, selected) != nullptr;
+}
+
+// A copy's resolution drop-down, moved into `row` between `left` and `right`, with ID `menuId`, holding
+// `items`; returns its window.
+void* AddMenu(void* copy, void* row, float left, float right, uint32_t menuId, const std::vector<std::wstring>& items,
+              int selected)
+{
     void* menuWin = Method<void*>(g_at.layoutFind, copy, kResolutionMenu, true);
     void* menu = menuWin ? Virtual<void*>(menuWin, 3, kMenuInterface) : nullptr;
     if (!menu || !MoveWindow(menuWin, row))
-        return false;
-    Virtual<void>(menuWin, 20, kModsMenu + index);
+        return nullptr;
+    Virtual<void>(menuWin, 20, menuId);
     Virtual<void>(menuWin, 65, &g_rowProc);
-    Rect m = Area(menuWin);
-    float height = m.bottom - m.top, left = buttonsLeft < 1e8f ? buttonsLeft - 10.0f : 230.0f;
-    float top = ((at.bottom - at.top) - height) / 2.0f;
-    SetArea(menuWin, Rect{left, top, at.right - at.left - 6.0f, top + height});
+    Rect m = Area(menuWin), r = Area(row);
+    float height = m.bottom - m.top;
+    float top = ((r.bottom - r.top) - height) / 2.0f;
+    SetArea(menuWin, Rect{left, top, right, top + height});
     Method<void>(g_at.menuReset, menu);
     const uint32_t itemLayout[3] = {0xa10d844a, 0x510a95b, 0x40464100};
     for (size_t i = 0; i < items.size(); ++i) {
@@ -577,29 +423,75 @@ bool AddModRow(void* live, const void* gfxKey, int32_t nodeOffset, void* qpanel,
         if (item && (int)i == selected)
             Method<void>(g_at.menuSelect, menu, (void*)nullptr, item);
     }
-    return true;
+    return menuWin;
 }
 
-void RemoveModsTab()
+bool AddModRow(void* live, const void* gfxKey, int32_t nodeOffset, void* qpanel, Rect at, uint32_t index,
+               const std::wstring& label, float indent, const std::vector<std::wstring>& items, int selected)
 {
-    if (g_modsPanel && g_modsProc)
-        Virtual<void>(g_modsPanel, 66, g_modsProc);  // RemoveProc
-    for (size_t i = g_moved.size(); i-- > 0;) {
+    return AddMenuRow(live, gfxKey, nodeOffset, qpanel, at, kModsRow + index, kModsMenu + index, label, indent, items,
+                      selected);
+}
+
+// Give back the windows moved, and shut down the layout copies loaded, since the marks (0, 0: all of them,
+// the Graphics tab's Anti-aliasing and Sharpening rows too).
+size_t g_modsMovedMark = 0, g_modsCopiesMark = 0;  // where the Mods tab's own start
+void GiveBack(size_t movedMark, size_t copiesMark)
+{
+    for (size_t i = g_moved.size(); i-- > movedMark;) {
         Moved& m = g_moved[i];
         Virtual<void>(m.now, 55, m.win);
         if (m.home)
             Virtual<bool>(m.home, 54, m.win);
         Virtual<int>(m.win, 1);
     }
-    g_moved.clear();
-    for (size_t i = g_copiesUsed; i-- > 0;)
+    g_moved.resize(movedMark < g_moved.size() ? movedMark : g_moved.size());
+    for (size_t i = g_copiesUsed; i-- > copiesMark;)
         Method<void>(g_at.layoutShutdown, g_copies[i]->bytes, true);
-    g_copiesUsed = 0;
+    if (g_copiesUsed > copiesMark)
+        g_copiesUsed = copiesMark;
+}
+
+void ForgetModsTab()
+{
+    if (g_modsPanel && g_modsProc)
+        Virtual<void>(g_modsPanel, 66, g_modsProc);  // RemoveProc
     g_modRows.clear();
     g_modsPanel = g_modsProc = g_modsRows = nullptr;
 }
 
-void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
+// The Mods tab only (when building it fails).
+void RemoveModsTabOnly()
+{
+    ForgetModsTab();
+    GiveBack(g_modsMovedMark, g_modsCopiesMark);
+}
+
+// Everything built from layout copies: the Mods tab and the Graphics tab's extra rows.
+void RemoveModsTab()
+{
+    if (g_imagePanel)
+        Virtual<void>(g_imagePanel, 66, g_imageProc);  // RemoveProc
+    g_imagePanel = g_imageRows = g_imageProc = nullptr;
+    ForgetModsTab();
+    GiveBack(0, 0);
+}
+
+// A tab of Ribosome's in the settings screen: a button below the strip's lowest, and a panel built from a copy
+// of the Graphics tab (its header retitled, its windows hidden but the quality panel, stretched to the bottom,
+// with its rows hidden). The settings screen gets the panel's messages (AddProc; HookedSettingsDoMessage takes
+// them first). False when something is not as expected; the caller gives back what was moved.
+struct Tab {
+    void* live = nullptr;    // the settings screen's layout
+    void* root = nullptr;    // the panel's root
+    void* rows = nullptr;    // the quality panel: the rows go in it
+    int32_t nodeOffset = 0;
+    float firstTop = 0;      // where the game's first row was
+    Rect row{};              // a game row's area: left and right for ours
+    float bottom = 0;        // the lowest a row may reach
+};
+bool AddTab(void* ui, const void* gfxKey, uint32_t gfxTabId, uint32_t buttonId, uint32_t panelId,
+            const wchar_t* title, const char* what, Tab& tab)
 {
     int32_t nodeOffset = 0;
     ReadMem(Live(g_at.windowNodeOffset), &nodeOffset, 4);
@@ -608,9 +500,9 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     void* strip = live ? Method<void*>(g_at.layoutFind, live, kTabStrip, true) : nullptr;
     void* host = live ? Method<void*>(g_at.layoutFind, live, kTabHost, true) : nullptr;
     if (!strip || !host || nodeOffset < -64 || nodeOffset > 64) {
-        Log("options: settings screen not as expected (layout %p, tab strip %p, panel host %p); no Mods tab", live, strip,
-            host);
-        return;
+        Log("options: settings screen not as expected (layout %p, tab strip %p, panel host %p); no %s tab", live, strip,
+            host, what);
+        return false;
     }
     static bool dumped = false;
     int budget = dumped ? 0 : 60;
@@ -635,30 +527,25 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         }
     });
     if (!lowest || prevTop < -1e8f) {
-        Log("options: the tab strip has fewer than two buttons; no Mods tab");
-        return;
+        Log("options: the tab strip has fewer than two buttons; no %s tab", what);
+        return false;
     }
-    const ModWords& words = ModWordsFor(GameLocale());
-    g_modWords = &words;
-    g_modsBuilding = true;
     void* gs = LoadCopy(live, static_cast<char*>(live) + 8, kSettingsLayoutParam);
     void* button = gs ? Method<void*>(g_at.layoutFind, gs, Virtual<uint32_t>(lowest, 7), true) : nullptr;
     if (!button || !MoveWindow(button, strip)) {
-        Log("options: could not copy a tab button (layout copy %p, button %p); no Mods tab", gs, button);
-        g_modsBuilding = false;
-        RemoveModsTab();
-        return;
+        Log("options: could not copy a tab button (layout copy %p, button %p); no %s tab", gs, button, what);
+        return false;
     }
     float step = lowTop - prevTop;
     Rect b = Area(lowest);
     b.top += step;
     b.bottom += step;
-    Virtual<void>(button, 20, kModsButton);
-    Virtual<void>(button, 21, kModsPanel);
+    Virtual<void>(button, 20, buttonId);
+    Virtual<void>(button, 21, panelId);
     SetArea(button, b);
     if (void* bi = Button(button))
         Virtual<void>(bi, 10, 4u, false);  // not selected
-    Retitle(button, nodeOffset, words.tab, 0);
+    Retitle(button, nodeOffset, title, 0);
 
     // the panel: a copy of the Graphics tab, hidden until its button is pressed
     void* pc = LoadCopy(live, gfxKey, kLayoutParam);
@@ -666,10 +553,8 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     void* last = root ? Virtual<void*>(root, 60, kLastRow, true) : nullptr;
     void* qpanel = last ? Parent(last) : nullptr;
     if (!qpanel || !MoveWindow(root, host)) {
-        Log("options: could not copy the Graphics tab for the Mods panel (root %p, rows %p); no Mods tab", root, qpanel);
-        g_modsBuilding = false;
-        RemoveModsTab();
-        return;
+        Log("options: could not copy the Graphics tab for a panel (root %p, rows %p); no %s tab", root, qpanel, what);
+        return false;
     }
     if (!dumped) {
         Log("options: the Graphics tab, once for reference:");
@@ -677,21 +562,19 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         DumpTree(root, nodeOffset, 0, budget);
         dumped = true;
     }
-    g_modsPanel = root;
-    Virtual<void>(root, 20, kModsPanel);
+    Virtual<void>(root, 20, panelId);
     Rect h = Area(host);
     float width = h.right - h.left, height = h.bottom - h.top;
     SetArea(root, Rect{0, 0, width, height});
     SetFlagOn(root, 1, false);
     SetFlagOn(root, 2, false);
     Virtual<void>(root, 65, ui);  // AddProc: the settings screen sees our messages (and the hook takes them)
-    g_modsProc = ui;
     Rect q = Area(qpanel);
     ForChildren(root, nodeOffset, [&](void* w) {
         if (w == qpanel)
             return;
         if (Area(w).bottom <= q.top + 1.0f)
-            Retitle(w, nodeOffset, words.tab, 0);
+            Retitle(w, nodeOffset, title, 0);
         else
             SetFlagOn(w, 1, false);
     });
@@ -707,15 +590,120 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         SetFlagOn(w, 1, false);
     });
     if (firstTop > 1e8f) {
-        Log("options: the Graphics tab's quality panel has no rows; no Mods tab");
-        g_modsBuilding = false;
-        RemoveModsTab();
-        return;
+        Log("options: the Graphics tab's quality panel has no rows; no %s tab", what);
+        return false;
     }
     float margin = q.left > 4.0f ? q.left : 8.0f;
     q.bottom = height - margin;
     SetArea(qpanel, q);
-    int maxRows = (int)((q.bottom - q.top - firstTop - 4.0f - kNoteExtra) / kRowHeight);
+    tab.live = live;
+    tab.root = root;
+    tab.rows = qpanel;
+    tab.nodeOffset = nodeOffset;
+    tab.firstTop = firstTop;
+    tab.row = templ;
+    tab.bottom = q.bottom - q.top - 4.0f;
+    return true;
+}
+
+// Rows go to the front in reverse order: the first draws last, so an open list covers the rows below it (the
+// rows' own window procedure brings one forward when the pointer reaches it).
+void RowsToFront(const Tab& tab, uint32_t firstId, size_t count)
+{
+    for (size_t i = count; i-- > 0;)
+        if (void* w = Virtual<void*>(tab.rows, 60, firstId + (uint32_t)i, false))
+            Virtual<void>(tab.rows, 58, w);
+    Virtual<void>(tab.root, 58, tab.rows);  // and the rows over the panel's other (hidden) windows
+    Virtual<void>(tab.root, 36);  // Invalidate
+}
+
+// The Image quality tab: Ribosome's graphics settings (render scale, anti-aliasing, sharpening), applied as
+// they are chosen. Low / Medium / High are the game's own words, from the quality panel's header.
+constexpr uint32_t kImageButton = 0x52b05e20, kImagePanel = 0x52b05e21, kImageRow = 0x52b05e28;
+void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
+{
+    const size_t movedMark = g_moved.size(), copiesMark = g_copiesUsed;
+    std::string locale = GameLocale();
+    const Words& words = WordsFor(locale);
+    Tab tab;
+    if (!AddTab(ui, gfxKey, gfxTabId, kImageButton, kImagePanel, words.tab, "Image quality", tab)) {
+        GiveBack(movedMark, copiesMark);
+        return;
+    }
+    g_imagePanel = tab.root;
+    g_imageProc = ui;
+    g_building = true;
+
+    std::vector<std::pair<float, std::wstring>> header;
+    ForChildren(tab.rows, tab.nodeOffset, [&](void* w) {
+        const wchar_t* t = Text(w);
+        if (t && *t && Area(w).bottom <= tab.firstTop)
+            header.push_back({Area(w).left, t});
+    });
+    std::sort(header.begin(), header.end());
+    std::vector<std::wstring> levels = {L"Low", L"Medium", L"High"};
+    if (header.size() == 3)
+        levels = {header[0].second, header[1].second, header[2].second};
+    std::vector<std::wstring> scales;
+    unsigned w = 0, h = 0;
+    BackbufferSize(w, h);
+    for (int i = 1; i <= kMaxScale; ++i) {
+        wchar_t text[64];
+        if (i == 1)
+            swprintf(text, 64, L"1x (%ls)", words.off);
+        else if (w)
+            swprintf(text, 64, L"%dx  (%u x %u)", i, w * i, h * i);
+        else
+            swprintf(text, 64, L"%dx", i);
+        scales.push_back(text);
+    }
+    struct {
+        uint32_t menu;
+        const wchar_t* label;
+        std::vector<std::wstring> items;
+        int selected;
+    } rows[] = {
+        {kRenderScaleMenu, words.label, scales, CurrentScale() - 1},
+        {kAAMenu, words.aa, {words.offItem, L"FXAA", L"SMAA"}, CurrentAntiAliasing()},
+        {kSharpenMenu, words.sharpen, {words.offItem, levels[0], levels[1], levels[2]}, CurrentSharpening()},
+    };
+    size_t made = 0;
+    for (auto& r : rows) {
+        Rect at{tab.row.left, tab.firstTop + kRowHeight * made, tab.row.right, tab.firstTop + kRowHeight * (made + 1)};
+        if (!AddMenuRow(tab.live, gfxKey, tab.nodeOffset, tab.rows, at, kImageRow + (uint32_t)made, r.menu, r.label, 0,
+                        r.items, r.selected)) {
+            Log("options: could not add the %ls row", r.label);
+            break;
+        }
+        ++made;
+    }
+    RowsToFront(tab, kImageRow, made);
+    g_imageRows = tab.rows;
+    g_building = false;
+    Log("options: Image quality tab added (render scale %dx, anti-aliasing %d, sharpening %d; language %s, using %s)",
+        CurrentScale(), CurrentAntiAliasing(), CurrentSharpening(), locale.c_str(), words.locale);
+}
+
+void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
+{
+    g_modsMovedMark = g_moved.size();
+    g_modsCopiesMark = g_copiesUsed;
+    const ModWords& words = ModWordsFor(GameLocale());
+    g_modWords = &words;
+    Tab tab;
+    if (!AddTab(ui, gfxKey, gfxTabId, kModsButton, kModsPanel, words.tab, "Mods", tab)) {
+        RemoveModsTabOnly();
+        return;
+    }
+    g_modsPanel = tab.root;
+    g_modsProc = ui;
+    g_building = true;
+    void* live = tab.live;
+    void* qpanel = tab.rows;
+    int32_t nodeOffset = tab.nodeOffset;
+    float firstTop = tab.firstTop;
+    Rect templ = tab.row;
+    int maxRows = (int)((tab.bottom - firstTop - kNoteExtra) / kRowHeight);
     if (maxRows > kMaxModRows)
         maxRows = kMaxModRows;
 
@@ -778,33 +766,51 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
             break;
         }
     }
-    // the first row draws last, so an open drop-down list covers the rows below it
-    for (size_t i = rows.size(); i-- > 0;)
-        if (void* w = Virtual<void*>(qpanel, 60, kModsRow + (uint32_t)i, false))
-            Virtual<void>(qpanel, 58, w);
-    Virtual<void>(root, 58, qpanel);  // and the rows over the panel's other (hidden) windows
+    RowsToFront(tab, kModsRow, rows.size());
     g_modsRows = qpanel;
     g_modRows = rows;
-    g_modsBuilding = false;
-    Virtual<void>(root, 36);  // Invalidate
+    g_building = false;
     Log("options: Mods tab added (%u mod(s), %u row(s)%s)", (unsigned)g_tabMods.size(), (unsigned)rows.size(),
         hidden ? ", some left out: no room" : "");
 }
 
 // Only for messages whose source is a window: a button's state (0x18) or a drop-down selection. Other messages
 // keep other things there (reading one as a window crashed the game).
-bool InModsPanel(const Message* m)
+bool InPanel(const Message* m, void* panel)
 {
-    if (!g_modsPanel || !m || (m->type != 0x18 && m->type != kMenuSelection))
+    if (!panel || !m || (m->type != 0x18 && m->type != kMenuSelection))
         return false;
     void* w = m->source;
     uint32_t vtbl = 0, fn = 0;
     if (!w || !ReadMem(reinterpret_cast<uintptr_t>(w), &vtbl, 4) || !ReadMem(vtbl + 4 * 4, &fn, 4) || !fn)
         return false;
     for (int guard = 0; w && guard < 32; ++guard, w = Parent(w))
-        if (w == g_modsPanel)
+        if (w == panel)
             return true;
     return false;
+}
+
+// A choice on the Image quality tab: applied now, and stored in ribosome.ini.
+void ImageSelection(const Message* m, uint32_t pick)
+{
+    uint32_t menu = 0;
+    for (void* w = m->source; w && w != g_imagePanel && !menu; w = Parent(w)) {
+        uint32_t id = Virtual<uint32_t>(w, 7);
+        if (id == kRenderScaleMenu || id == kAAMenu || id == kSharpenMenu)
+            menu = id;
+    }
+    if (g_building || !menu)
+        return;
+    if (menu == kAAMenu) {
+        SetAntiAliasing((int)pick);
+    } else if (menu == kSharpenMenu) {
+        SetSharpening((int)pick);
+    } else if (pick < (uint32_t)kMaxScale) {
+        wchar_t v[4] = {wchar_t(L'1' + pick), 0};
+        WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
+        Log("options: Render scale set to %ux; applying now", pick + 1);
+        RequestSceneRebuild();
+    }
 }
 
 void ModsSelection(const Message* m, uint32_t pick)
@@ -817,7 +823,7 @@ void ModsSelection(const Message* m, uint32_t pick)
             break;
         }
     }
-    if (g_modsBuilding || index >= g_modRows.size())
+    if (g_building || index >= g_modRows.size())
         return;
     const ModRow& r = g_modRows[index];
     if (r.kind == RowKind::Note || r.mod >= g_tabMods.size())
@@ -862,10 +868,15 @@ SettingsDoMessageFn g_realSettingsDoMessage = nullptr;
 bool __fastcall HookedSettingsDoMessage(void* self, void*, void* window, const void* msg)
 {
     const Message* m = static_cast<const Message*>(msg);
-    if (InModsPanel(m)) {
+    if (InPanel(m, g_modsPanel)) {
         if (m->type == kMenuSelection)
             ModsSelection(m, m->unknown10);
         return true;  // never the tabs': the Graphics tab would take our drop-downs for its own
+    }
+    if (InPanel(m, g_imagePanel)) {
+        if (m->type == kMenuSelection)
+            ImageSelection(m, m->unknown10);
+        return true;
     }
     return g_realSettingsDoMessage(self, nullptr, window, msg);
 }
@@ -873,55 +884,22 @@ bool __fastcall HookedSettingsDoMessage(void* self, void*, void* window, const v
 void __fastcall HookedInit(void* self, void*, const void* key, void* winProc, uint32_t id)
 {
     g_realInit(self, nullptr, key, winProc, id);
-    RemoveModsTab();  // a tab built twice without a shutdown in between
-    RemoveRow();
-    AddRow(self, key);
+    RemoveModsTab();  // tabs built twice without a shutdown in between
+    AddImageTab(winProc, key, id);
     AddModsTab(winProc, key, id);
 }
 
 void __fastcall HookedShutdown(void* self, void*)
 {
     RemoveModsTab();
-    RemoveRow();
     g_realShutdown(self, nullptr);
 }
 
 bool __fastcall HookedDoMessage(void* self, void*, void* window, const void* msg)
 {
     const Message* m = static_cast<const Message*>(msg);
-    if (InModsPanel(m))
-        return true;  // the Mods tab's (HookedSettingsDoMessage takes them first; this is a second guard)
-    if (g_menu && m && m->type == kMenuSelection) {
-        bool ours = false;  // from our drop-down or one of its items
-        for (void* w = m->source; w && !ours; w = Parent(w))
-            ours = w == g_menu;
-        if (ours) {
-            uint32_t pick = static_cast<const uint32_t*>(msg)[4];  // +0x10
-            Log("options: Render scale drop-down selection %u%s", pick, g_building ? " (while filling it)" : "");
-            if (!g_building && pick < (uint32_t)kMaxScale) {
-                wchar_t v[4] = {wchar_t(L'1' + pick), 0};
-                WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
-                Log("options: Render scale set to %ux; applying now", pick + 1);
-                RequestSceneRebuild();
-            }
-            return true;  // never the game's: it would store it as the screen resolution
-        }
-    }
-    if (g_row && m && m->type == 0x18 && m->source) {
-        void* b = Button(m->source);
-        if (b && Virtual<uint32_t>(b, 16) == kRenderScaleId) {
-            if (m->state && !g_building) {
-                uint32_t scale = CommandId(m->source);
-                if (scale >= 1 && scale <= 3) {
-                    wchar_t v[4] = {wchar_t(L'0' + scale), 0};
-                    WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
-                    Log("options: Render scale set to %ux; applying now", scale);
-                    RequestSceneRebuild();
-                }
-            }
-            return true;
-        }
-    }
+    if (InPanel(m, g_modsPanel) || InPanel(m, g_imagePanel))
+        return true;  // ours (HookedSettingsDoMessage takes them first; this is a second guard)
     return g_realDoMessage(self, nullptr, window, msg);
 }
 

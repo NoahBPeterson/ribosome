@@ -109,7 +109,15 @@ bool SaveRenderTarget(IDirect3DDevice9* dev, IDirect3DSurface9* rt, const char* 
 // The game's options screen: a Render scale row in the Graphics tab (stored in ribosome.ini).
 void StartOptionsMenu(const GameBuild& build);
 
-// FXAA on the 3D scene, as render layer 29 (before the UI, layer 30); Ctrl+Shift+A cycles it.
+// Anti-aliasing (FXAA or SMAA) and sharpening (RCAS) on the 3D scene, as render layer 29 (before the UI, layer
+// 30). Read from ribosome.ini ([graphics] antialiasing, sharpening) at start; Ctrl+Shift+A cycles the method.
+enum AntiAliasing { kAAOff = 0, kAAFxaa = 1, kAASmaa = 2, kAACount = 3 };
+constexpr int kSharpenLevels = 4;  // off, low, medium, high
 void StartAntiAliasing(const GameBuild& build);
+// Change them now (and store them in ribosome.ini).
+void SetAntiAliasing(int method);
+void SetSharpening(int level);
+int CurrentAntiAliasing();
+int CurrentSharpening();
 
 }  // namespace ribosome
