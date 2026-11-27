@@ -78,12 +78,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 ## Milestone 3: the mod system
 
-- [~] A mod is a folder in `mods\`: `mod.luau` (the manifest, written in Luau as a typed table) and `init.luau`.
+- [x] A mod is a folder in `mods\`: `mod.luau` (the manifest, written in Luau as a typed table) and `init.luau`.
       The manifest's fields are described once, in `types/ribosome.d.luau`; `tools/gen_manifest.py` makes the
       loader's field table and `docs/manifest.md` from it. Unknown fields, missing ones, wrong types and bad
       formats are errors with the file, line and fix ("did you mean `dependencies`?"); a mod with any error
-      doesn't load. Dependencies load first (missing, too old or cyclic ones stop the mod). Loader built; not
-      yet seen in the game
+      doesn't load. Dependencies load first (missing, too old or cyclic ones stop the mod). Seen in the game
+      (2026-11-26): every test mod's error came out as written, and the rest loaded in dependency order
 - [x] `ribosome-check` (tools/check): Luau's type checker with Ribosome's definitions, plus the game's manifest
       checks, for authors and CI
 - [x] Editor support through luau-lsp and `types/ribosome.d.luau` (checked with ribosome-check, which uses the
@@ -92,12 +92,14 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Object handles, first kind: `Combatant` (health, which scripts can set; damage state; `isPlayer`;
       `destroyed`), from `game.player()` and the combat events' `hit.target` / `hit.attacker`. A handle holds a
       game reference, so it is always safe to use. Seen working: health set, creatures held, deaths seen
-- [ ] See `destroyed` turn true in the game (a body removed while a script holds it); not observed yet
+- [x] `destroyed` turns true in the game: two held creatures (one dead, one alive) reported removed on exit to the
+      main menu, with no crash. Corpses stay in the world until the planet is left, so killing one is not enough
 - [ ] More kinds of handles: creatures as a whole, buildings, vehicles, planets
 - [x] Scheduler: `task.wait`, `task.spawn`, `task.delay` (Roblox's names); script top levels are tasks; run once
       per frame after Present, on the game's main thread (the same thread as combat, checked in the log)
-- [~] Time limit on every run of script code (100 ms; 2 s for a script's first run): built, not yet triggered on
-      purpose
+- [~] Time limit on every run of script code (100 ms; 2 s for a script's first run), counted in the thread's CPU
+      time. Wall time stopped one-line handlers during slow frames (17 times in a 35-minute fight); CPU time
+      stopped none in the next fight. Not yet triggered on purpose
 - [ ] Events API (subscribe, unsubscribe, order)
 - [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
       generalised)
