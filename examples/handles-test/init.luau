@@ -3,6 +3,16 @@
 local floor = tonumber(settings.get("floor") :: string) or 5
 local report = settings.get("report") == true
 print(`lowest health {floor}; reporting saves: {report}`)
+
+-- Options changed in the Mods tab arrive at once.
+settings.on("changed", function(change)
+    if change.id == "floor" then
+        floor = tonumber(change.value :: string) or floor
+    elseif change.id == "report" then
+        report = change.value == true
+    end
+    print(`option {change.id} is now {change.value}: lowest health {floor}, reporting saves: {report}`)
+end)
 local held: { [string]: Combatant } = {}  -- name -> Combatant
 local downs: { [string]: boolean } = {}  -- names already reported as down
 local saves = 0  -- saves since the last report (reports come every two seconds, not every hit)

@@ -58,11 +58,12 @@ A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options
   command ID names the Mods panel, so the screen's own tab switching shows and hides it.
 - **The panel** is a copy of the Graphics tab's root, its rows hidden, in the screen's panel host. Each row is a
   copy of the Graphics tab's last row with the resolution drop-down in it: a mod (On/Off), each of its options
-  (On/Off, or the choices) indented below it, and a note that changes apply on the next start. Labels come in
+  (On/Off, or the choices) indented below it; a note only when there are no mods or more rows than fit. Labels come in
   the game's languages (`ModWords`).
 - **Selections** (message 0x4cab02d) reach a hook on the settings screen's `DoMessage` (vtable slot 6), which
   takes every message from the Mods panel before the game's handlers can, and saves through `SaveModSettings`
-  to `settings.luau`. A `settings.luau` with mistakes is copied to `settings.luau.bak` before it is rewritten.
+  to `settings.luau`. A `settings.luau` with mistakes is copied to `settings.luau.bak` before it is rewritten. The change applies at once (`ApplyLive` in `script.cpp`): the mod is loaded or unloaded, or its
+  `settings.on("changed")` handlers hear the new value.
 - **Open lists draw in window order:** a drop-down's list is drawn with its row, not as an overlay, and it
   opens centered on the current choice, so it can reach up over the row above or down over the row below. A
   small window procedure on each row and drop-down moves the row to the front when the pointer enters or

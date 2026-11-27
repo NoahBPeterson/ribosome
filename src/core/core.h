@@ -63,12 +63,13 @@ bool HookFunction(const char* owner, const char* name, const char* declaration, 
 // ---- installed mods (script.cpp), for the Mods tab of the options screen ----
 struct InstalledMod {
     Manifest manifest;
-    ModSettings settings;  // what settings.luau says now (changes apply when the game next starts)
+    ModSettings settings;  // what settings.luau says now
 };
 // Every mod with a clean manifest, turned off or not, by folder name. Empty before the scripts start.
 std::vector<InstalledMod> InstalledMods();
 // Stores one mod's settings and rewrites settings.luau. A file with mistakes is first copied to
-// settings.luau.bak. Game thread.
+// settings.luau.bak. The change applies at once: a mod turned on or off is loaded or unloaded, and a new
+// option value reaches the mod (settings.on "changed"). Game thread.
 bool SaveModSettings(const std::string& id, const ModSettings& settings);
 
 // ---- script events (script.cpp) ----

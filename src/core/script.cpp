@@ -53,14 +53,35 @@ int LuaPrint(lua_State* L)
 
 lua_State* g_L = nullptr;
 CRITICAL_SECTION g_vm;
-std::map<std::string, std::vector<int>> g_handlers;  // event -> registry references of the handlers
+struct Handler {
+    int ref;          // registry reference of the function
+    std::string mod;  // the mod's folder: its handlers go when it is turned off, and run in load order
+};
+std::map<std::string, std::vector<Handler>> g_handlers;  // event -> handlers, in load order
 volatile LONG g_handlerCount = 0;
+std::map<std::string, size_t> g_rank;  // loaded mod's folder -> its place in the load order
 
 struct LoadedMod {
     Manifest manifest;
     ModSettings settings;
 };
 std::map<std::string, LoadedMod> g_loaded;  // folder name -> the mods that run, for settings.get
+
+// The running script's mod: its chunk is named "<folder>/init.luau".
+std::string CallerMod(lua_State* L)
+{
+    lua_Debug ar;
+    std::string src = lua_getinfo(L, 1, "s", &ar) ? ar.short_src : "?";
+    return src.substr(0, src.find('/'));
+}
+
+void AddHandler(lua_State* L, const std::string& event, int fnIndex)
+{
+    lua_pushvalue(L, fnIndex);
+    g_handlers[event].push_back({lua_ref(L, -1), CallerMod(L)});
+    lua_pop(L, 1);
+    InterlockedIncrement(&g_handlerCount);
+}
 
 const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
 // editor.on(name, handler): registered as "editor.<name>" (editor.cpp raises them)
@@ -112,9 +133,10 @@ void Interrupt(lua_State* L, int gc)
 }
 
 struct Task {
-    int thread;     // registry reference
-    double wakeAt;  // Now() ms
-    int nargs;      // values left on the thread's stack for its first resume
+    int thread;       // registry reference
+    double wakeAt;    // Now() ms
+    int nargs;        // values left on the thread's stack for its first resume
+    std::string mod;  // the mod's folder: its tasks stop when it is turned off
 };
 std::vector<Task> g_tasks;
 
@@ -139,13 +161,13 @@ int TaskWait(lua_State* L)
     if (!lua_isyieldable(L))
         luaL_error(L, "task.wait can't be used in an event handler; use task.spawn there");
     lua_pushthread(L);
-    g_tasks.push_back({lua_ref(L, -1), Now() + seconds * 1000.0, 0});
+    g_tasks.push_back({lua_ref(L, -1), Now() + seconds * 1000.0, 0, CallerMod(L)});
     lua_pop(L, 1);
     return lua_yield(L, 0);
 }
 
 // A new task thread running the function at `fn`, with the arguments after it; returns its reference.
-int NewTask(lua_State* L, int fn, double wakeAt)
+int NewTask(lua_State* L, int fn, double wakeAt, const std::string& mod)
 {
     int top = lua_gettop(L);
     lua_State* T = lua_newthread(L);
@@ -156,14 +178,14 @@ int NewTask(lua_State* L, int fn, double wakeAt)
     lua_xmove(L, T, nargs + 1);
     int ref = lua_ref(L, -1);
     lua_pop(L, 1);
-    g_tasks.push_back({ref, wakeAt, nargs});
+    g_tasks.push_back({ref, wakeAt, nargs, mod});
     return ref;
 }
 
 int TaskSpawn(lua_State* L)
 {
     luaL_checktype(L, 1, LUA_TFUNCTION);
-    NewTask(L, 1, 0);  // due at once: resumed by the next RunScheduler
+    NewTask(L, 1, 0, CallerMod(L));  // due at once: resumed by the next RunScheduler
     return 0;
 }
 
@@ -171,7 +193,7 @@ int TaskDelay(lua_State* L)
 {
     double seconds = luaL_checknumber(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
-    NewTask(L, 2, Now() + seconds * 1000.0);
+    NewTask(L, 2, Now() + seconds * 1000.0, CallerMod(L));
     return 0;
 }
 
@@ -269,14 +291,6 @@ bool ParseKeys(const std::string& text, Hotkey& k, std::string& error)
     return true;
 }
 
-// The running script's mod: its chunk is named "<folder>/init.luau".
-std::string CallerMod(lua_State* L)
-{
-    lua_Debug ar;
-    std::string src = lua_getinfo(L, 1, "s", &ar) ? ar.short_src : "?";
-    return src.substr(0, src.find('/'));
-}
-
 int InputBind(lua_State* L)
 {
     std::string text = luaL_checkstring(L, 1);
@@ -322,7 +336,7 @@ void PollHotkeys()
         bool down = active && held(h.vk) && h.ctrl == ctrl && h.shift == shift && h.alt == alt;
         if (down && !h.wasDown) {
             lua_getref(g_L, h.fn);
-            NewTask(g_L, lua_gettop(g_L), 0);
+            NewTask(g_L, lua_gettop(g_L), 0, h.mod);
             lua_pop(g_L, 1);
         }
         h.wasDown = down;
@@ -367,10 +381,7 @@ int LuaOn(lua_State* L)
         known = known || strcmp(e, event) == 0;
     if (!known)
         luaL_error(L, "unknown event '%s'", event);
-    lua_pushvalue(L, 2);
-    g_handlers[event].push_back(lua_ref(L, -1));
-    lua_pop(L, 1);
-    InterlockedIncrement(&g_handlerCount);
+    AddHandler(L, event, 2);
     return 0;
 }
 
@@ -384,10 +395,18 @@ int EditorOn(lua_State* L)
         known = known || strcmp(e, name) == 0;
     if (!known)
         luaL_error(L, "unknown editor event '%s' (editor events: enter, leave, partFromPalette)", name);
-    lua_pushvalue(L, 2);
-    g_handlers[std::string("editor.") + name].push_back(lua_ref(L, -1));
-    lua_pop(L, 1);
-    InterlockedIncrement(&g_handlerCount);
+    AddHandler(L, std::string("editor.") + name, 2);
+    return 0;
+}
+
+// settings.on("changed", handler): the mod's own options, changed in the Mods tab while the game runs
+int SettingsOn(lua_State* L)
+{
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (strcmp(name, "changed") != 0)
+        luaL_error(L, "unknown settings event '%s' (settings events: changed)", name);
+    AddHandler(L, "settings.changed", 2);
     return 0;
 }
 
@@ -466,12 +485,60 @@ void ApplySettings(std::vector<Mod>& mods)
 
 std::vector<InstalledMod> InstalledMods() { return g_installed; }
 
+namespace {
+void Replan(bool startup);
+void EmitTo(const char* event, const std::string* onlyMod, const std::function<void(lua_State*)>& fill,
+            const std::function<void(lua_State*)>& read);
+
+// A change from the Mods tab, applied while the game runs: turning a mod on or off loads or unloads it (and
+// whatever depends on it, or was kept out by a claim it shares); a new option value reaches settings.get at once
+// and the mod's settings.on("changed") handlers.
+void ApplyLive(const std::string& id, const ModSettings& before, const ModSettings& after)
+{
+    if (!g_L)
+        return;
+    EnterCriticalSection(&g_vm);
+    if (before.enabled != after.enabled) {
+        Replan(false);
+    } else {
+        for (auto& [folder, loaded] : g_loaded) {
+            if (loaded.manifest.id != id)
+                continue;
+            loaded.settings = after;
+            for (const Option& o : loaded.manifest.options) {
+                auto value = [&](const ModSettings& st) {
+                    auto it = st.values.find(o.id);
+                    return it != st.values.end() ? it->second : DefaultValue(o);
+                };
+                OptionValue was = value(before), now = value(after);
+                if (was == now)
+                    continue;
+                std::string who = folder;
+                EmitTo("settings.changed", &who, [&](lua_State* L) {
+                    lua_pushstring(L, o.id.c_str());
+                    lua_setfield(L, -2, "id");
+                    if (now.isToggle)
+                        lua_pushboolean(L, now.on);
+                    else
+                        lua_pushstring(L, now.choice.c_str());
+                    lua_setfield(L, -2, "value");
+                }, nullptr);
+            }
+        }
+    }
+    LeaveCriticalSection(&g_vm);
+}
+}  // namespace
+
 bool SaveModSettings(const std::string& id, const ModSettings& s)
 {
     std::map<std::string, const Manifest*> installed;
+    ModSettings before = s;
     for (InstalledMod& m : g_installed) {
-        if (m.manifest.id == id)
+        if (m.manifest.id == id) {
+            before = m.settings;
             m.settings = s;
+        }
         installed[m.manifest.id] = &m.manifest;
     }
     g_fileSettings[id] = s;
@@ -481,14 +548,16 @@ bool SaveModSettings(const std::string& id, const ModSettings& s)
         Log("settings: settings.luau had mistakes; it is saved as settings.luau.bak, and the Mods tab rewrote it");
         g_settingsClean = true;
     }
-    return WriteText(path, WriteSettings(g_fileSettings, installed));
+    bool written = WriteText(path, WriteSettings(g_fileSettings, installed));
+    ApplyLive(id, before, s);
+    return written;
 }
 
 namespace {
 
 bool Exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
-// Every mod folder whose manifest is clean, in load order (PlanLoad: dependencies, loadAfter / loadBefore, claims).
+// Every mod folder with a clean manifest and an init.luau, by folder name, with its settings.
 std::vector<Mod> FindMods()
 {
     std::wstring root = HomeDir() + L"mods\\";
@@ -535,26 +604,127 @@ std::vector<Mod> FindMods()
     }
 
     ApplySettings(ok);
+    return ok;
+}
+
+std::vector<Mod> g_mods;  // FindMods: every mod that could load
+
+// Runs a mod's init.luau as a new task, in its own sandboxed thread.
+void RunInit(const Mod& mod)
+{
+    std::string src;
+    std::string chunk = "=" + mod.name + "/init.luau";
+    if (!ReadFile(mod.folder + L"init.luau", src)) {
+        Log("[%s] cannot read the file", chunk.c_str() + 1);
+        return;
+    }
+    size_t size = 0;
+    char* bytecode = luau_compile(src.data(), src.size(), nullptr, &size);
+    lua_State* T = lua_newthread(g_L);  // each script gets its own thread and sandboxed environment
+    luaL_sandboxthread(T);
+    int rc = luau_load(T, chunk.c_str(), bytecode, size, 0);
+    free(bytecode);
+    if (rc != 0) {
+        Log("[%s] error: %s", chunk.c_str() + 1, lua_tostring(T, -1));
+    } else {
+        lua_pushvalue(g_L, -1);  // the thread: referenced while it runs, released by Resume
+        Resume(T, lua_ref(g_L, -1), 0, kStartupBudgetMs);
+        lua_pop(g_L, 1);
+    }
+    lua_pop(g_L, 1);
+}
+
+// Turns a mod off while the game runs: its handlers, tasks and hotkeys go. What it already changed in the game
+// stays changed.
+void Unload(const std::string& folder)
+{
+    for (auto& [event, hs] : g_handlers)
+        for (size_t i = 0; i < hs.size();)
+            if (hs[i].mod == folder) {
+                lua_unref(g_L, hs[i].ref);
+                hs.erase(hs.begin() + i);
+                InterlockedDecrement(&g_handlerCount);
+            } else {
+                ++i;
+            }
+    for (size_t i = 0; i < g_tasks.size();)
+        if (g_tasks[i].mod == folder) {
+            lua_unref(g_L, g_tasks[i].thread);
+            g_tasks.erase(g_tasks.begin() + i);
+        } else {
+            ++i;
+        }
+    for (size_t i = 0; i < g_hotkeys.size();)
+        if (g_hotkeys[i].mod == folder) {
+            lua_unref(g_L, g_hotkeys[i].fn);
+            g_hotkeys.erase(g_hotkeys.begin() + i);
+        } else {
+            ++i;
+        }
+    g_loaded.erase(folder);
+    g_rank.erase(folder);
+    Log("mods: %s turned off; its handlers, tasks and hotkeys are gone", folder.c_str());
+}
+
+// Decides again which mods run (PlanLoad, from the current settings) and makes it so: mods that no longer load
+// are unloaded, new ones run their init.luau, and every event's handlers are put in the new load order. At
+// startup this loads everything. Holds the VM.
+void Replan(bool startup)
+{
     std::vector<const Manifest*> manifests;
     std::vector<std::string> names;
     std::vector<bool> off;
-    for (const Mod& m : ok) {
+    for (Mod& m : g_mods) {
+        for (const InstalledMod& im : g_installed)
+            if (im.manifest.id == m.manifest.id)
+                m.settings = im.settings;
         manifests.push_back(&m.manifest);
         names.push_back(m.name);
         off.push_back(!m.settings.enabled);
-        if (!m.settings.enabled)
+        if (startup && !m.settings.enabled)
             Log("mods: %s is turned off (settings.luau)", m.name.c_str());
     }
-    // Load order and what doesn't load (manifest.cpp, shared with ribosome-check --order)
     std::vector<std::string> messages;
-    std::vector<size_t> plan = PlanLoad(manifests, names, off, messages);
+    std::vector<size_t> plan = PlanLoad(manifests, names, off, messages);  // manifest.cpp
     for (const std::string& m : messages)
         Log("mods: %s", m.c_str());
-    std::vector<Mod> order;
-    for (size_t i : plan)
-        order.push_back(ok[i]);
-    return order;
+
+    std::map<std::string, size_t> rank;
+    for (size_t k = 0; k < plan.size(); ++k)
+        rank[g_mods[plan[k]].name] = k;
+    std::vector<std::string> gone;
+    for (const auto& [folder, loaded] : g_loaded)
+        if (!rank.count(folder))
+            gone.push_back(folder);
+    for (const std::string& folder : gone)
+        Unload(folder);
+    g_rank = rank;
+    std::vector<const Mod*> fresh;
+    std::string list;
+    for (size_t i : plan) {
+        const Mod& m = g_mods[i];
+        list += (list.empty() ? "" : ", ") + m.manifest.id + " " + m.manifest.version;
+        if (!g_loaded.count(m.name)) {
+            g_loaded[m.name] = {m.manifest, m.settings};
+            fresh.push_back(&m);
+        }
+    }
+    if (startup)
+        Log("mods: %u to load%s%s", (unsigned)plan.size(), plan.empty() ? "" : ": ", list.c_str());
+    for (const Mod* m : fresh) {
+        if (!startup)
+            Log("mods: %s turned on", m->name.c_str());
+        RunInit(*m);
+    }
+    for (auto& [event, hs] : g_handlers)
+        std::stable_sort(hs.begin(), hs.end(), [](const Handler& a, const Handler& b) {
+            auto ra = g_rank.find(a.mod), rb = g_rank.find(b.mod);
+            return (ra == g_rank.end() ? ~size_t(0) : ra->second) < (rb == g_rank.end() ? ~size_t(0) : rb->second);
+        });
 }
+
+void EmitTo(const char* event, const std::string* onlyMod, const std::function<void(lua_State*)>& fill,
+            const std::function<void(lua_State*)>& read);
 
 }  // namespace
 
@@ -569,13 +739,7 @@ void RunScripts(const GameBuild& build)
                 "(docs/manifest.md)");
         }
     }
-    std::vector<Mod> mods = FindMods();
-    std::string list;
-    for (const Mod& m : mods)
-        list += (list.empty() ? "" : ", ") + m.manifest.id + " " + m.manifest.version;
-    Log("mods: %u to load%s%s", (unsigned)mods.size(), mods.empty() ? "" : ": ", list.c_str());
-    if (mods.empty())
-        return;
+    g_mods = FindMods();  // the VM starts even with no mod on: one can be turned on in the Mods tab
 
     InitializeCriticalSection(&g_vm);
     QueryPerformanceFrequency(&g_qpf);
@@ -617,34 +781,13 @@ void RunScripts(const GameBuild& build)
     lua_newtable(L);
     lua_pushcfunction(L, SettingsGet, "get");
     lua_setfield(L, -2, "get");
+    lua_pushcfunction(L, SettingsOn, "on");
+    lua_setfield(L, -2, "on");
     lua_setglobal(L, "settings");
     luaL_sandbox(L);  // globals and libraries become read-only
 
-    for (const Mod& mod : mods)
-        g_loaded[mod.name] = {mod.manifest, mod.settings};
-    for (const Mod& mod : mods) {
-        std::string src;
-        std::string chunk = "=" + mod.name + "/init.luau";
-        if (!ReadFile(mod.folder + L"init.luau", src)) {
-            Log("[%s] cannot read the file", chunk.c_str() + 1);
-            continue;
-        }
-        size_t size = 0;
-        char* bytecode = luau_compile(src.data(), src.size(), nullptr, &size);
-        lua_State* T = lua_newthread(L);  // each script gets its own thread and sandboxed environment
-        luaL_sandboxthread(T);
-        int rc = luau_load(T, chunk.c_str(), bytecode, size, 0);
-        free(bytecode);
-        if (rc != 0) {
-            Log("[%s] error: %s", chunk.c_str() + 1, lua_tostring(T, -1));
-        } else {
-            lua_pushvalue(L, -1);  // the thread: referenced while it runs, released by Resume
-            Resume(T, lua_ref(L, -1), 0, kStartupBudgetMs);
-            lua_pop(L, 1);
-        }
-        lua_pop(L, 1);
-    }
     g_L = L;  // kept: the handlers live in it
+    Replan(true);
     LeaveCriticalSection(&g_vm);
 }
 
@@ -686,6 +829,15 @@ bool HasHandlers(const char* event)
 
 void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill, const std::function<void(lua_State*)>& read)
 {
+    EmitTo(event, nullptr, fill, read);
+}
+
+namespace {
+
+// EmitEvent, to one mod's handlers only when `onlyMod` is given.
+void EmitTo(const char* event, const std::string* onlyMod, const std::function<void(lua_State*)>& fill,
+            const std::function<void(lua_State*)>& read)
+{
     if (!g_L)
         return;
     EnterCriticalSection(&g_vm);
@@ -695,9 +847,11 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill, c
         int top = lua_gettop(L);
         lua_newtable(L);
         fill(L);
-        std::vector<int> refs = it->second;  // a handler may register more
-        for (int ref : refs) {
-            lua_getref(L, ref);
+        std::vector<Handler> hs = it->second;  // a handler may register more
+        for (const Handler& h : hs) {
+            if (onlyMod && h.mod != *onlyMod)
+                continue;
+            lua_getref(L, h.ref);
             lua_pushvalue(L, top + 1);  // every handler gets the same table: changes pass along
             StartLimit(kBudgetMs);
             int rc = lua_pcall(L, 1, 0, 0);
@@ -713,5 +867,7 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill, c
     }
     LeaveCriticalSection(&g_vm);
 }
+
+}  // namespace
 
 }  // namespace ribosome

@@ -213,25 +213,25 @@ constexpr float kNoteExtra = 8.0f;
 
 struct ModWords {
     const char* locale;
-    const wchar_t *tab, *on, *off, *restart, *none;
+    const wchar_t *tab, *on, *off, *none;
 };
 const ModWords kModWords[] = {
-    {"en-us", L"Mods", L"On", L"Off", L"Changes take effect the next time Spore starts.", L"No mods are installed."},
-    {"es-es", L"Mods", L"Activado", L"Desactivado", L"Los cambios se aplicar\u00e1n la pr\u00f3xima vez que se inicie Spore.",
+    {"en-us", L"Mods", L"On", L"Off", L"No mods are installed."},
+    {"es-es", L"Mods", L"Activado", L"Desactivado",
      L"No hay mods instalados."},
-    {"fr-fr", L"Mods", L"Activ\u00e9", L"D\u00e9sactiv\u00e9", L"Les modifications prendront effet au prochain lancement de Spore.",
+    {"fr-fr", L"Mods", L"Activ\u00e9", L"D\u00e9sactiv\u00e9",
      L"Aucun mod n'est install\u00e9."},
-    {"de-de", L"Mods", L"An", L"Aus", L"\u00c4nderungen werden beim n\u00e4chsten Start von Spore wirksam.",
+    {"de-de", L"Mods", L"An", L"Aus",
      L"Keine Mods installiert."},
-    {"it-it", L"Mod", L"Attivata", L"Disattivata", L"Le modifiche avranno effetto al prossimo avvio di Spore.",
+    {"it-it", L"Mod", L"Attivata", L"Disattivata",
      L"Nessuna mod installata."},
-    {"nl-nl", L"Mods", L"Aan", L"Uit", L"Wijzigingen worden actief wanneer Spore opnieuw start.",
+    {"nl-nl", L"Mods", L"Aan", L"Uit",
      L"Er zijn geen mods ge\u00efnstalleerd."},
-    {"pt-pt", L"Mods", L"Ativado", L"Desativado", L"As altera\u00e7\u00f5es ter\u00e3o efeito no pr\u00f3ximo arranque do Spore.",
+    {"pt-pt", L"Mods", L"Ativado", L"Desativado",
      L"N\u00e3o h\u00e1 mods instalados."},
-    {"pl-pl", L"Mody", L"W\u0142.", L"Wy\u0142.", L"Zmiany zostan\u0105 zastosowane przy nast\u0119pnym uruchomieniu Spore.",
+    {"pl-pl", L"Mody", L"W\u0142.", L"Wy\u0142.",
      L"Brak zainstalowanych mod\u00f3w."},
-    {"ru-ru", L"\u041c\u043e\u0434\u044b", L"\u0412\u043a\u043b.", L"\u0412\u044b\u043a\u043b.", L"\u0418\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u044f \u0432\u0441\u0442\u0443\u043f\u044f\u0442 \u0432 \u0441\u0438\u043b\u0443 \u043f\u0440\u0438 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u043c \u0437\u0430\u043f\u0443\u0441\u043a\u0435 Spore.",
+    {"ru-ru", L"\u041c\u043e\u0434\u044b", L"\u0412\u043a\u043b.", L"\u0412\u044b\u043a\u043b.",
      L"\u041c\u043e\u0434\u044b \u043d\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b."},
 };
 const ModWords& ModWordsFor(const std::string& locale)
@@ -728,7 +728,8 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         hidden = rows.size() + 1 - maxRows;
         rows.resize(maxRows - 1);
     }
-    rows.push_back({RowKind::Note});
+    if (g_tabMods.empty() || hidden)  // changes apply at once, so the note only says "no mods" or what didn't fit
+        rows.push_back({RowKind::Note});
     std::vector<void*> made;
     for (size_t i = 0; i < rows.size(); ++i) {
         const ModRow& r = rows[i];
@@ -761,11 +762,11 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
                 }
             }
         } else {
-            label = g_tabMods.empty() ? words.none : words.restart;
+            label = words.none;
             if (hidden) {
                 wchar_t more[96];
-                swprintf(more, 96, L"(+%u: settings.luau) ", (unsigned)hidden);
-                label = more + label;
+                swprintf(more, 96, L"(+%u: settings.luau)", (unsigned)hidden);
+                label = more;
             }
         }
         if (!AddModRow(live, gfxKey, nodeOffset, qpanel, at, (uint32_t)i, label, indent, items, selected)) {
@@ -865,9 +866,8 @@ void ModsSelection(const Message* m, uint32_t pick)
         what = o.id;
     }
     mod.settings = s;
-    SaveModSettings(mod.manifest.id, s);
-    Log("options: Mods tab: %s, %s set to %s (applies the next time the game starts)", mod.manifest.id.c_str(),
-        what.c_str(), value.c_str());
+    Log("options: Mods tab: %s, %s set to %s", mod.manifest.id.c_str(), what.c_str(), value.c_str());
+    SaveModSettings(mod.manifest.id, s);  // and applied at once (script.cpp)
 }
 
 using SettingsDoMessageFn = bool(__fastcall*)(void* self, void*, void* window, const void* msg);

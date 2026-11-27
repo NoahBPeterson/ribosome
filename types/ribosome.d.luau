@@ -224,8 +224,21 @@ declare input: {
     bind: (keys: string, handler: () -> ()) -> boolean,
 }
 
+--- One of a mod's options, changed by the player in the Mods tab while the game runs.
+export type SettingChange = {
+    --- The option's id, as in mod.luau.
+    id: string,
+    --- Its new value: true or false for a toggle, the chosen value for a choice.
+    value: boolean | string,
+}
+
 declare settings: {
     --- The value of one of this mod's options (declared in its mod.luau): true or false for a toggle, the
-    --- chosen value for a choice. An id the mod doesn't declare is an error.
+    --- chosen value for a choice. An id the mod doesn't declare is an error. Changes in the Mods tab show here
+    --- at once.
     get: (id: string) -> boolean | string,
+    --- "changed": `handler` runs when the player changes one of this mod's options in the Mods tab (only this
+    --- mod's). Turning a mod off in the Mods tab stops it at once (its handlers, tasks and hotkeys go), and
+    --- turning it on runs its init.luau.
+    on: (event: "changed", handler: (change: SettingChange) -> ()) -> (),
 }
