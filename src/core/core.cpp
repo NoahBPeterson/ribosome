@@ -78,6 +78,7 @@ extern "C" __declspec(dllexport) void ribosome_start()
     RunScripts(b);
     Log("startup scripts finished");
     StartCombatEvents(b);
+    StartEditorEvents(b);
     StartLayerWatch(b);
     StartDeviceHooks(b);
     StartOptionsMenu(b);

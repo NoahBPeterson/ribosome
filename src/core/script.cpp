@@ -63,6 +63,8 @@ struct LoadedMod {
 std::map<std::string, LoadedMod> g_loaded;  // folder name -> the mods that run, for settings.get
 
 const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
+// editor.on(name, handler): registered as "editor.<name>" (editor.cpp raises them)
+const char* const kEditorEvents[] = {"enter", "leave", "partFromPalette"};
 
 constexpr double kBudgetMs = 100, kStartupBudgetMs = 2000;
 LARGE_INTEGER g_qpf;
@@ -372,6 +374,23 @@ int LuaOn(lua_State* L)
     return 0;
 }
 
+// editor.on(name, handler): its own entry point so each handler's argument has one type (an EditorEvent) for the checker
+int EditorOn(lua_State* L)
+{
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    bool known = false;
+    for (const char* e : kEditorEvents)
+        known = known || strcmp(e, name) == 0;
+    if (!known)
+        luaL_error(L, "unknown editor event '%s' (editor events: enter, leave, partFromPalette)", name);
+    lua_pushvalue(L, 2);
+    g_handlers[std::string("editor.") + name].push_back(lua_ref(L, -1));
+    lua_pop(L, 1);
+    InterlockedIncrement(&g_handlerCount);
+    return 0;
+}
+
 bool ReadFile(const std::wstring& path, std::string& out)
 {
     FILE* f = _wfopen(path.c_str(), L"rb");
@@ -622,6 +641,10 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, InputBind, "bind");
     lua_setfield(L, -2, "bind");
     lua_setglobal(L, "input");
+    lua_newtable(L);
+    lua_pushcfunction(L, EditorOn, "on");
+    lua_setfield(L, -2, "on");
+    lua_setglobal(L, "editor");
     lua_newtable(L);
     lua_pushcfunction(L, SettingsGet, "get");
     lua_setfield(L, -2, "get");

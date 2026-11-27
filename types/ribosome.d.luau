@@ -151,6 +151,21 @@ export type CombatHit = {
     cancel: boolean,
 }
 
+--- An editor event: which editor, and its mode.
+export type EditorEvent = {
+    --- Which editor: "creature", "cell", "tribalAccessories", "building", "vehicleMilitaryLand", ... (the game's
+    --- editor configurations), or "0x<id>" for one without a name.
+    config: string,
+    --- The configuration's id.
+    configId: number,
+    --- The editor's mode: "parts", "paint" or "play" (test drive).
+    mode: string,
+}
+
+--- The editor events. "enter": after an editor opens. "leave": before it closes. "partFromPalette": a part picked
+--- from the palette, before it is paid for.
+export type EditorEventName = "enter" | "leave" | "partFromPalette"
+
 --- The game events scripts can handle with ribosome.on.
 export type RibosomeEvent = "combat.beforeHit" | "combat.afterHit"
 
@@ -165,6 +180,11 @@ declare ribosome: {
     build: string,
     --- Call `handler` on each game event of this name. Handlers can't wait; use task.spawn for that.
     on: (event: RibosomeEvent, handler: (hit: CombatHit) -> ()) -> (),
+}
+
+declare editor: {
+    --- Call `handler` on each editor event of this name (every editor: creature, cell, building, vehicle, ...).
+    on: (event: EditorEventName, handler: (e: EditorEvent) -> ()) -> (),
 }
 
 declare game: {

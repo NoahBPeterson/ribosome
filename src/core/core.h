@@ -86,6 +86,8 @@ void PushCombatant(lua_State* L, void* combatant);
 uintptr_t PlayerCombatant();
 // combat.beforeHit and combat.afterHit (combat.cpp)
 void StartCombatEvents(const GameBuild& build);
+// editor.on events: enter, leave, partFromPalette (editor.cpp)
+void StartEditorEvents(const GameBuild& build);
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
 void StartLayerWatch(const GameBuild& build);
