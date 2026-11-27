@@ -62,6 +62,7 @@ Addresses g_at;
 
 constexpr uint32_t kLastRow = 0x4c0dd839;     // the game's "Depth of field" row: the one copied
 constexpr uint32_t kResolutionMenu = 0x46170a1;  // the game's screen-resolution drop-down: the one copied
+constexpr uint32_t kOurIds = 0x52b05e00;  // Ribosome's window IDs are 0x52b05e00 to 0x52b05eff
 // Ribosome's window IDs on the Image quality tab: its drop-downs
 constexpr uint32_t kRenderScaleMenu = 0x52b05e02, kAAMenu = 0x52b05e04, kSharpenMenu = 0x52b05e06;
 constexpr uint32_t kMenuInterface = 0x4c058d5;
@@ -69,7 +70,7 @@ constexpr uint32_t kMenuSelection = 0x4cab02d;
 constexpr int kMaxScale = 4;
 constexpr uint32_t kButtonInterface = 0x8ed27e7a;
 constexpr uint32_t kLayoutParam = 0x5b598fa;  // what the game passes to cSPUILayout::Init for settings tabs
-constexpr float kRowHeight = 22.0f;
+constexpr float kRowHeight = 30.0f;  // our tabs' rows: room for the drop-down (26) and the label, both centred
 
 using InitFn = void(__fastcall*)(void* self, void*, const void* key, void* winProc, uint32_t id);
 using ShutdownFn = void(__fastcall*)(void* self, void*);
@@ -511,13 +512,19 @@ bool AddTab(void* ui, const void* gfxKey, uint32_t gfxTabId, uint32_t buttonId, 
     DumpTree(strip, nodeOffset, 0, budget);
 
     // the tab button: a copy of the strip's lowest button, one step below it
+    // (the copy comes from the game's lowest button: a tab of ours added before isn't in the layout copy)
     void* lowest = nullptr;
-    float lowTop = -1e9f, prevTop = -1e9f;
+    void* model = nullptr;
+    float lowTop = -1e9f, prevTop = -1e9f, modelTop = -1e9f;
     ForChildren(strip, nodeOffset, [&](void* w) {
         const wchar_t* caption = Text(w);  // visible buttons with a caption: the hidden capture button is neither
         if (!Button(w) || !(Virtual<uint32_t>(w, 10) & 1) || !caption || !*caption)
             return;
         float t = Area(w).top;
+        if ((Virtual<uint32_t>(w, 7) & 0xffffff00u) != (kOurIds & 0xffffff00u) && t > modelTop) {
+            modelTop = t;
+            model = w;
+        }
         if (t > lowTop) {
             prevTop = lowTop;
             lowTop = t;
@@ -526,12 +533,12 @@ bool AddTab(void* ui, const void* gfxKey, uint32_t gfxTabId, uint32_t buttonId, 
             prevTop = t;
         }
     });
-    if (!lowest || prevTop < -1e8f) {
+    if (!lowest || !model || prevTop < -1e8f) {
         Log("options: the tab strip has fewer than two buttons; no %s tab", what);
         return false;
     }
     void* gs = LoadCopy(live, static_cast<char*>(live) + 8, kSettingsLayoutParam);
-    void* button = gs ? Method<void*>(g_at.layoutFind, gs, Virtual<uint32_t>(lowest, 7), true) : nullptr;
+    void* button = gs ? Method<void*>(g_at.layoutFind, gs, Virtual<uint32_t>(model, 7), true) : nullptr;
     if (!button || !MoveWindow(button, strip)) {
         Log("options: could not copy a tab button (layout copy %p, button %p); no %s tab", gs, button, what);
         return false;
@@ -669,7 +676,8 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     };
     size_t made = 0;
     for (auto& r : rows) {
-        Rect at{tab.row.left, tab.firstTop + kRowHeight * made, tab.row.right, tab.firstTop + kRowHeight * (made + 1)};
+        Rect at{tab.row.left, tab.firstTop + kRowHeight * made, tab.row.right,
+                tab.firstTop + kRowHeight * (made + 1)};
         if (!AddMenuRow(tab.live, gfxKey, tab.nodeOffset, tab.rows, at, kImageRow + (uint32_t)made, r.menu, r.label, 0,
                         r.items, r.selected)) {
             Log("options: could not add the %ls row", r.label);
