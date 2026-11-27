@@ -1,0 +1,18 @@
+# Hotkey test (examples/hotkey-test) with settings.luau mapping its F9 to Ctrl+F9: F9 alone does nothing,
+# Ctrl+F9 counts down, F10 disconnects itself after three presses.
+timeout 180
+wait log hotkey-test
+sleep 15
+key F9
+sleep 2
+key Ctrl+F9
+wait log F9: done
+key F10
+sleep 0.4
+key F10
+sleep 0.4
+key F10
+sleep 0.4
+key F10
+sleep 1
+quit

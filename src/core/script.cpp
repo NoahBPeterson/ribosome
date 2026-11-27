@@ -1315,3 +1315,29 @@ void EmitTo(const char* event, const std::string* onlyMod, const std::function<v
 }  // namespace
 
 }  // namespace ribosome
+
+namespace ribosome {
+
+void FlushStorage()
+{
+    if (!g_L)
+        return;
+    EnterCriticalSection(&g_vm);
+    FlushStores(true);
+    LeaveCriticalSection(&g_vm);
+}
+
+bool ParseKeyName(const std::string& text, KeyCombo& out, std::string& error)
+{
+    Hotkey k{};
+    if (!ParseKeys(text, k, error))
+        return false;
+    out.vk = k.vk;
+    out.ctrl = k.ctrl;
+    out.shift = k.shift;
+    out.alt = k.alt;
+    out.name = k.keys;
+    return true;
+}
+
+}  // namespace ribosome

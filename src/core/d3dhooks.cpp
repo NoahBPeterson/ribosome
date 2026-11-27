@@ -425,6 +425,18 @@ volatile LONG g_shotRequest = 0;
 int g_shotWait = 0;  // frames left to catch the scene's resolve
 bool g_shotKey = false;
 
+}  // namespace
+
+void SetNextShotPath(const std::wstring& path);  // screenshot.cpp
+
+void RequestScreenshot(const std::wstring& path)
+{
+    SetNextShotPath(path);
+    InterlockedExchange(&g_shotRequest, 1);
+}
+
+namespace {
+
 void ShootScreen(IDirect3DDevice9* dev, const char* why)
 {
     // The swap effect is COPY, so the backbuffer still holds the frame just presented.

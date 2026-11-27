@@ -27,9 +27,25 @@ template <class T> void SafeRelease(T*& p)
     }
 }
 
-// <Pictures>\Spore\Spore <date> <time> <w>x<h>.png
+CRITICAL_SECTION* ShotLock()
+{
+    static CRITICAL_SECTION cs;
+    static bool ready = [] { InitializeCriticalSection(&cs); return true; }();
+    (void)ready;
+    return &cs;
+}
+std::wstring g_nextPath;  // RequestScreenshot's, for the next shot only
+volatile LONG g_saved = 0;
+
+// <Pictures>\Spore\Spore <date> <time> <w>x<h>.png, or the path RequestScreenshot gave
 std::wstring ShotPath(UINT w, UINT h)
 {
+    EnterCriticalSection(ShotLock());
+    std::wstring chosen;
+    chosen.swap(g_nextPath);
+    LeaveCriticalSection(ShotLock());
+    if (!chosen.empty())
+        return chosen;
     std::wstring dir;
     PWSTR pictures = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &pictures)) && pictures) {
@@ -110,6 +126,18 @@ HRESULT WritePng(const std::wstring& path, const BYTE* bits, UINT pitch, UINT w,
 
 }  // namespace
 
+void SetNextShotPath(const std::wstring& path)
+{
+    EnterCriticalSection(ShotLock());
+    g_nextPath = path;
+    LeaveCriticalSection(ShotLock());
+}
+
+int ShotsSaved()
+{
+    return (int)InterlockedCompareExchange(&g_saved, 0, 0);
+}
+
 bool HotkeyPressed(int key, bool& wasDown)
 {
     bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) &&
@@ -162,6 +190,7 @@ bool SaveRenderTarget(IDirect3DDevice9* dev, IDirect3DSurface9* rt, const char* 
         Log("screenshot: writing the PNG failed (%#lx)", hr);
         return false;
     }
+    InterlockedIncrement(&g_saved);
     Log("screenshot: saved %s, %ux%u, in %lu ms: %s", what, d.Width, d.Height, GetTickCount() - start, Utf8(path).c_str());
     return true;
 }

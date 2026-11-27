@@ -4,6 +4,8 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <deque>
+#include <string>
 
 #include "core.h"
 
@@ -12,7 +14,39 @@ namespace ribosome {
 namespace {
 CRITICAL_SECTION g_logLock;
 FILE* g_log = nullptr;
+// The latest lines, numbered, for the test driver's waits (drive.cpp).
+std::deque<std::string> g_recent;
+uint64_t g_lines = 0;
+constexpr size_t kRecent = 1024;
 }  // namespace
+
+uint64_t LogLineCount()
+{
+    EnterCriticalSection(&g_logLock);
+    uint64_t n = g_lines;
+    LeaveCriticalSection(&g_logLock);
+    return n;
+}
+
+bool LogHasSince(uint64_t first, const char* text)
+{
+    bool found = false;
+    EnterCriticalSection(&g_logLock);
+    uint64_t number = g_lines - g_recent.size();  // the oldest line kept
+    for (const std::string& line : g_recent) {
+        if (number++ >= first && line.compare(0, 7, "drive: ") != 0 && line.find(text) != std::string::npos) {
+            found = true;
+            break;
+        }
+    }
+    LeaveCriticalSection(&g_logLock);
+    return found;
+}
+
+int IniInt(const wchar_t* section, const wchar_t* key, int fallback)
+{
+    return (int)GetPrivateProfileIntW(section, key, fallback, (HomeDir() + L"ribosome.ini").c_str());
+}
 
 std::string Utf8(const std::wstring& w)
 {
@@ -57,11 +91,25 @@ void Log(const char* fmt, ...)
     GetLocalTime(&t);
     EnterCriticalSection(&g_logLock);
     fprintf(g_log, "%02u:%02u:%02u.%03u  ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    std::string text(256, '\0');
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(g_log, fmt, ap);
+    va_list again;
+    va_copy(again, ap);
+    int n = vsnprintf(&text[0], text.size(), fmt, ap);
     va_end(ap);
+    if (n >= (int)text.size()) {
+        text.resize(n + 1);
+        vsnprintf(&text[0], text.size(), fmt, again);
+    }
+    va_end(again);
+    text.resize(n < 0 ? 0 : n);
+    fputs(text.c_str(), g_log);
     fputc('\n', g_log);
+    g_recent.push_back(std::move(text));
+    if (g_recent.size() > kRecent)
+        g_recent.pop_front();
+    ++g_lines;
     fflush(g_log);
     LeaveCriticalSection(&g_logLock);
 }
@@ -77,6 +125,7 @@ extern "C" __declspec(dllexport) void ribosome_start()
     GameBuild b = DetectBuild();
     Log("game: %s (%s), build %s, sha256 %s", b.game, b.store, b.id, b.sha256.c_str());
     LoadFunctionTable(b);
+    StartAppModes(b);  // first: the opening movie starts early
     RunScripts(b);
     Log("startup scripts finished");
     StartCombatEvents(b);
@@ -85,4 +134,5 @@ extern "C" __declspec(dllexport) void ribosome_start()
     StartDeviceHooks(b);
     StartOptionsMenu(b);
     StartAntiAliasing(b);
+    StartDrive(b);
 }

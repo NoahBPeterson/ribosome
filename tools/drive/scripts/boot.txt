@@ -1,0 +1,8 @@
+# Start the game and look around: the first app modes and what the screen shows.
+timeout 180
+wait log app mode:
+sleep 3
+shot first-mode
+sleep 10
+shot later
+quit

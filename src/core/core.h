@@ -102,6 +102,38 @@ void RequestSceneRebuild();
 // The backbuffer's size, once the device exists (false before).
 bool BackbufferSize(unsigned& width, unsigned& height);
 
+// A key as scripts write it ("Ctrl+F9"), parsed the way input.bind parses it (script.cpp).
+struct KeyCombo {
+    int vk = 0;
+    bool ctrl = false, shift = false, alt = false;
+    std::string name;  // canonical spelling
+};
+bool ParseKeyName(const std::string& text, KeyCombo& out, std::string& error);
+// Writes every mod's changed storage now (script.cpp), e.g. before the process ends.
+void FlushStorage();
+
+// ---- the game's app modes (appmode.cpp): the galaxy screen, each editor, space, ... ----
+// Hooks SP::cApp::SwitchMode (each switch is logged as "app mode: ...") and the movie system: with
+// ribosome.ini [startup] intro=0 the opening movies are skipped.
+void StartAppModes(const GameBuild& build);
+// The current app mode's id (0 before the first switch), and how many switches there have been.
+unsigned CurrentAppMode();
+int AppModeSwitches();
+// A name for an app mode id ("galaxy", "editor", ...) or "0x<id>".
+std::string AppModeName(unsigned id);
+
+// ---- test drives (drive.cpp): <home>\drive.txt, when present, steers the game (see the file's header) ----
+void StartDrive(const GameBuild& build);
+// Every log line gets a number; the driver waits for lines after a step began.
+uint64_t LogLineCount();
+bool LogHasSince(uint64_t first, const char* text);  // a line numbered >= first (not the driver's own) has text
+// Screenshots: the next one goes to `path` (instead of Pictures\Spore); ShotsSaved counts finished ones.
+void RequestScreenshot(const std::wstring& path);
+int ShotsSaved();
+
+// An integer from <home>\ribosome.ini, any section.
+int IniInt(const wchar_t* section, const wchar_t* key, int fallback);
+
 // Ctrl+Shift+<key>, edge-triggered (wasDown keeps the state between calls), only while the game has focus.
 bool HotkeyPressed(int key, bool& wasDown);
 
