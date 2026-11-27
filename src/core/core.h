@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
+
+#include "manifest.h"
 
 struct IDirect3DDevice9;
 struct lua_State;
@@ -56,6 +59,17 @@ bool VerifyFunction(const char* name, uintptr_t address);
 // Hook a game function by name: verified first, chained with other hooks on it (the newest runs first).
 // `*original` receives what the detour must call to go on. `owner` names the hook in the log.
 bool HookFunction(const char* owner, const char* name, const char* declaration, void* detour, void** original);
+
+// ---- installed mods (script.cpp), for the Mods tab of the options screen ----
+struct InstalledMod {
+    Manifest manifest;
+    ModSettings settings;  // what settings.luau says now (changes apply when the game next starts)
+};
+// Every mod with a clean manifest, turned off or not, by folder name. Empty before the scripts start.
+std::vector<InstalledMod> InstalledMods();
+// Stores one mod's settings and rewrites settings.luau. A file with mistakes is first copied to
+// settings.luau.bak. Game thread.
+bool SaveModSettings(const std::string& id, const ModSettings& settings);
 
 // ---- script events (script.cpp) ----
 bool HasHandlers(const char* event);

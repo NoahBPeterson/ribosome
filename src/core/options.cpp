@@ -1,4 +1,5 @@
-// The game's options screen: a "Render scale" row in the Graphics tab, beside the game's own quality rows.
+// The game's options screen: a "Render scale" row in the Graphics tab, beside the game's own quality rows, and a
+// "Mods" tab that turns mods on or off and sets their options (AddModsTab, below).
 // See docs/options-menu.md.
 //
 // When the game builds the Graphics tab, Ribosome loads a second copy of the tab's layout with the game's own
@@ -39,6 +40,7 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include <vector>
 
 #include "core.h"
 
@@ -50,11 +52,14 @@ struct Addresses {
     uintptr_t graphicsTabVtbl, graphicsTabInit, graphicsTabShutdown, graphicsTabDoMessage;
     uintptr_t layoutInit, layoutSetVisibility, layoutFind, layoutShutdown, windowNodeOffset;
     uintptr_t menuReset, menuAddItem, menuSelect;
+    uintptr_t settingsVtbl, settingsDoMessage;  // cSPUISettings's IWinProc vtable and its DoMessage (slot 6)
 };
 const Addresses kSpore = {0x013fa3ec, 0x00604260, 0x005ff630, 0x006045c0, 0x008120d0, 0x00810590,
-                          0x008105b0, 0x00811ad0, 0x01440aec, 0x0081cce0, 0x0081b6a0, 0x0081bef0};
+                          0x008105b0, 0x00811ad0, 0x01440aec, 0x0081cce0, 0x0081b6a0, 0x0081bef0,
+                          0x013fa46c, 0x00604d40};
 const Addresses kGA = {0x013fa40c, 0x00604300, 0x005ff410, 0x00604660, 0x008121c0, 0x00810630,
-                       0x00810650, 0x00811bc0, 0x01440cb4, 0x0081cda0, 0x0081b760, 0x0081bfb0};
+                       0x00810650, 0x00811bc0, 0x01440cb4, 0x0081cda0, 0x0081b760, 0x0081bfb0,
+                       0x013fa48c, 0x00604de0};
 Addresses g_at;
 
 constexpr uint32_t kLastRow = 0x4c0dd839;     // the game's "Depth of field" row: the one copied
@@ -358,15 +363,525 @@ void RemoveRow()
     }
 }
 
+// ======== the Mods tab ========
+// A seventh tab, "Mods": one row per installed mod (On/Off) and one per option it declares (types/ribosome.d.luau:
+// RibosomeOption), each with a drop-down. A change is written to settings.luau at once and applies the next time
+// the game starts. Built like the Render scale row: the tab button is the strip's lowest button, taken from a
+// second copy of the GameSettings layout; the panel is a copy of the Graphics tab with everything hidden but its
+// title and its quality panel; each row is the Graphics tab's last row with the resolution drop-down in it, from
+// a copy of its own. The game's tab switching does the rest: a tab button's command ID names the panel it shows.
+//   cSPUISettings: IWinProc vtable (DoMessage slot 6), mpLayout +0x14. GameSettings windows: the dialog
+//   0x43de590 (the tab buttons are its children), the panel host 0x46967c0.
+//   IWindow: SetCommandId 21, GetFlags 10, AddProc 65, RemoveProc 66.
+constexpr uint32_t kTabStrip = 0x43de590, kTabHost = 0x46967c0, kSettingsLayoutParam = 0x5b598f7;
+constexpr uint32_t kModsButton = 0x52b05e10, kModsPanel = 0x52b05e11, kModsGroup = 0x52b05e12;
+constexpr uint32_t kModsRow = 0x52b05e40, kModsMenu = 0x52b05ec0;  // + the row's index
+constexpr int kMaxModRows = 64;
+constexpr float kNoteExtra = 8.0f;
+
+struct ModWords {
+    const char* locale;
+    const wchar_t *tab, *on, *off, *restart, *none;
+};
+const ModWords kModWords[] = {
+    {"en-us", L"Mods", L"On", L"Off", L"Changes take effect the next time Spore starts.", L"No mods are installed."},
+    {"es-es", L"Mods", L"Activado", L"Desactivado", L"Los cambios se aplicar\u00e1n la pr\u00f3xima vez que se inicie Spore.",
+     L"No hay mods instalados."},
+    {"fr-fr", L"Mods", L"Activ\u00e9", L"D\u00e9sactiv\u00e9", L"Les modifications prendront effet au prochain lancement de Spore.",
+     L"Aucun mod n'est install\u00e9."},
+    {"de-de", L"Mods", L"An", L"Aus", L"\u00c4nderungen werden beim n\u00e4chsten Start von Spore wirksam.",
+     L"Keine Mods installiert."},
+    {"it-it", L"Mod", L"Attivata", L"Disattivata", L"Le modifiche avranno effetto al prossimo avvio di Spore.",
+     L"Nessuna mod installata."},
+    {"nl-nl", L"Mods", L"Aan", L"Uit", L"Wijzigingen worden actief wanneer Spore opnieuw start.",
+     L"Er zijn geen mods ge\u00efnstalleerd."},
+    {"pt-pt", L"Mods", L"Ativado", L"Desativado", L"As altera\u00e7\u00f5es ter\u00e3o efeito no pr\u00f3ximo arranque do Spore.",
+     L"N\u00e3o h\u00e1 mods instalados."},
+    {"pl-pl", L"Mody", L"W\u0142.", L"Wy\u0142.", L"Zmiany zostan\u0105 zastosowane przy nast\u0119pnym uruchomieniu Spore.",
+     L"Brak zainstalowanych mod\u00f3w."},
+    {"ru-ru", L"\u041c\u043e\u0434\u044b", L"\u0412\u043a\u043b.", L"\u0412\u044b\u043a\u043b.", L"\u0418\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u044f \u0432\u0441\u0442\u0443\u043f\u044f\u0442 \u0432 \u0441\u0438\u043b\u0443 \u043f\u0440\u0438 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u043c \u0437\u0430\u043f\u0443\u0441\u043a\u0435 Spore.",
+     L"\u041c\u043e\u0434\u044b \u043d\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b."},
+};
+const ModWords& ModWordsFor(const std::string& locale)
+{
+    for (const ModWords& w : kModWords)
+        if (locale.size() >= 2 && strncmp(locale.c_str(), w.locale, 2) == 0)
+            return w;
+    return kModWords[0];
+}
+
+std::wstring Wide(const std::string& s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    std::wstring w(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
+    return w;
+}
+
+// Layout copies: allocated once and reused, never freed (as g_layout above).
+struct LayoutCopy {
+    alignas(8) uint8_t bytes[0x18];
+};
+std::vector<LayoutCopy*> g_copies;
+size_t g_copiesUsed = 0;
+
+void* LoadCopy(const void* liveLayout, const void* key, uint32_t param)
+{
+    if (g_copiesUsed == g_copies.size())
+        g_copies.push_back(new LayoutCopy);
+    uint8_t* c = g_copies[g_copiesUsed]->bytes;
+    memset(c, 0, 0x18);
+    memcpy(c, liveLayout, 4);          // the cSPUILayout vtable
+    *reinterpret_cast<int*>(c + 4) = 1;  // reference count
+    if (!Method<bool>(g_at.layoutInit, c, key, false, param))
+        return nullptr;
+    ++g_copiesUsed;
+    Method<bool>(g_at.layoutSetVisibility, c, false);
+    return c;
+}
+
+// Windows moved out of a copy, to give back (so the copy's shutdown releases them).
+struct Moved {
+    void *win, *home, *now;
+};
+std::vector<Moved> g_moved;
+bool MoveWindow(void* win, void* to)
+{
+    if (!win || !to)
+        return false;
+    void* home = Parent(win);  // none for a layout's top window: the game adds those as they are (AddTab)
+    Virtual<int>(win, 0);      // AddRef: ours until given back
+    if (home)
+        Virtual<void>(home, 55, win);
+    Virtual<bool>(to, 54, win);
+    g_moved.push_back({win, home, to});
+    return true;
+}
+
+void SetFlagOn(void* w, uint32_t flag, bool on) { Virtual<void>(w, 31, flag, on); }
+
+enum class RowKind { Mod, Option, Note };
+struct ModRow {
+    RowKind kind;
+    size_t mod = 0, option = 0;
+};
+std::vector<ModRow> g_modRows;
+std::vector<InstalledMod> g_tabMods;
+void* g_modsPanel = nullptr;  // our panel's root window
+void* g_modsRows = nullptr;   // the panel holding the rows
+void* g_modsProc = nullptr;   // the cSPUISettings (as IWinProc) added to it
+bool g_modsBuilding = false;
+
+// A window procedure (IWinProc: Object's AddRef 0, Release 1, Cast 2, then 3; GetPriority 4, GetEventFlags 5,
+// HandleUIMessage 6) on each row and its drop-down: when the pointer enters one or presses it, that row goes to
+// the front, so its list draws over the rows around it whether it opens up or down. Static: never freed.
+constexpr uint32_t kMsgMouseDown = 0x06, kMsgMouseEnter = 0x1b;
+int __fastcall RowProcRef(void*, void*) { return 2; }
+void* __fastcall RowProcCast(void* self, void*, uint32_t type) { return type == 0x2f009dd0 ? self : nullptr; }
+void __fastcall RowProcNothing(void*, void*) {}
+int __fastcall RowProcPriority(void*, void*) { return 0; }
+int __fastcall RowProcFlags(void*, void*) { return 0x01 | 0x40; }  // basic input; mouse enter and leave
+bool __fastcall RowProcHandle(void*, void*, void* window, const void* msg)
+{
+    const Message* m = static_cast<const Message*>(msg);
+    if (!g_modsRows || !m || (m->type != kMsgMouseDown && m->type != kMsgMouseEnter))
+        return false;
+    for (void* w = window; w; w = Parent(w))
+        if (Parent(w) == g_modsRows) {
+            Virtual<void>(g_modsRows, 58, w);  // ChildToFront
+            break;
+        }
+    return false;  // never handled here: the drop-down still opens
+}
+const void* const kRowProcVtbl[] = {(void*)RowProcRef, (void*)RowProcRef, (void*)RowProcCast, (void*)RowProcNothing,
+                                    (void*)RowProcPriority, (void*)RowProcFlags, (void*)RowProcHandle};
+struct { const void* const* vtbl; } g_rowProc = {kRowProcVtbl};
+const ModWords* g_modWords = &kModWords[0];
+
+void DumpTree(void* w, int32_t nodeOffset, int depth, int& budget)
+{
+    if (!w || budget-- <= 0)
+        return;
+    Rect a = Area(w);
+    const wchar_t* t = Text(w);
+    Log("options: %*s%08x cmd %08x %s flags %#x area %.0f,%.0f-%.0f,%.0f%s%s%s", depth * 2, "", Virtual<uint32_t>(w, 7),
+        CommandId(w), Virtual<const char*>(w, 70), Virtual<uint32_t>(w, 10), a.left, a.top, a.right, a.bottom,
+        Button(w) ? " button" : "", t && *t ? " text " : "", t && *t ? Utf8(t).c_str() : "");
+    if (depth < 3)
+        ForChildren(w, nodeOffset, [&](void* c) { DumpTree(c, nodeOffset, depth + 1, budget); });
+}
+
+// Retitle the panel's heading: every text in the windows above the quality panel.
+void Retitle(void* w, int32_t nodeOffset, const wchar_t* title, int depth)
+{
+    if (const wchar_t* t = Text(w); t && *t)
+        Virtual<void>(w, 32, title);
+    if (depth < 3)
+        ForChildren(w, nodeOffset, [&](void* c) { Retitle(c, nodeOffset, title, depth + 1); });
+}
+
+OptionValue CurrentValue(const InstalledMod& m, const Option& o)
+{
+    auto it = m.settings.values.find(o.id);
+    return it != m.settings.values.end() ? it->second : DefaultValue(o);
+}
+
+// One row: the Graphics tab's last row, from a copy of its own, relabelled, buttons hidden, with the copy's
+// resolution drop-down in it holding `items` (none: a row of text).
+bool AddModRow(void* live, const void* gfxKey, int32_t nodeOffset, void* qpanel, Rect at, uint32_t index,
+               const std::wstring& label, float indent, const std::vector<std::wstring>& items, int selected)
+{
+    void* copy = LoadCopy(live, gfxKey, kLayoutParam);
+    void* row = copy ? Method<void*>(g_at.layoutFind, copy, kLastRow, true) : nullptr;
+    if (!row || !MoveWindow(row, qpanel))
+        return false;
+    Virtual<void>(row, 20, kModsRow + index);
+    Virtual<void>(row, 65, &g_rowProc);  // AddProc
+    SetArea(row, at);
+    SetFlagOn(row, 1, true);
+    float buttonsLeft = 1e9f;
+    ForChildren(row, nodeOffset, [&](void* w) {
+        if (void* b = Button(w)) {
+            Virtual<void>(b, 17, kModsGroup);
+            SetFlagOn(w, 1, false);
+            buttonsLeft = Area(w).left < buttonsLeft ? Area(w).left : buttonsLeft;
+        } else if (const wchar_t* t = Text(w); t && *t) {
+            Virtual<void>(w, 32, label.c_str());
+            if (indent != 0 || items.empty()) {
+                Rect a = Area(w);
+                a.left += indent;
+                if (items.empty()) {  // a note: the whole row's width, and the extra height
+                    a.right = at.right - at.left - 6.0f;
+                    a.bottom += kNoteExtra;
+                }
+                SetArea(w, a);
+            }
+        }
+    });
+    if (items.empty())
+        return true;
+    void* menuWin = Method<void*>(g_at.layoutFind, copy, kResolutionMenu, true);
+    void* menu = menuWin ? Virtual<void*>(menuWin, 3, kMenuInterface) : nullptr;
+    if (!menu || !MoveWindow(menuWin, row))
+        return false;
+    Virtual<void>(menuWin, 20, kModsMenu + index);
+    Virtual<void>(menuWin, 65, &g_rowProc);
+    Rect m = Area(menuWin);
+    float height = m.bottom - m.top, left = buttonsLeft < 1e8f ? buttonsLeft - 10.0f : 230.0f;
+    float top = ((at.bottom - at.top) - height) / 2.0f;
+    SetArea(menuWin, Rect{left, top, at.right - at.left - 6.0f, top + height});
+    Method<void>(g_at.menuReset, menu);
+    const uint32_t itemLayout[3] = {0xa10d844a, 0x510a95b, 0x40464100};
+    for (size_t i = 0; i < items.size(); ++i) {
+        void* item = Method<void*>(g_at.menuAddItem, menu, itemLayout, 0, items[i].c_str(), true);
+        if (item && (int)i == selected)
+            Method<void>(g_at.menuSelect, menu, (void*)nullptr, item);
+    }
+    return true;
+}
+
+void RemoveModsTab()
+{
+    if (g_modsPanel && g_modsProc)
+        Virtual<void>(g_modsPanel, 66, g_modsProc);  // RemoveProc
+    for (size_t i = g_moved.size(); i-- > 0;) {
+        Moved& m = g_moved[i];
+        Virtual<void>(m.now, 55, m.win);
+        if (m.home)
+            Virtual<bool>(m.home, 54, m.win);
+        Virtual<int>(m.win, 1);
+    }
+    g_moved.clear();
+    for (size_t i = g_copiesUsed; i-- > 0;)
+        Method<void>(g_at.layoutShutdown, g_copies[i]->bytes, true);
+    g_copiesUsed = 0;
+    g_modRows.clear();
+    g_modsPanel = g_modsProc = g_modsRows = nullptr;
+}
+
+void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
+{
+    int32_t nodeOffset = 0;
+    ReadMem(Live(g_at.windowNodeOffset), &nodeOffset, 4);
+    void* live = nullptr;
+    ReadMem(reinterpret_cast<uintptr_t>(ui) + 0x14, &live, 4);  // cSPUISettings::mpLayout
+    void* strip = live ? Method<void*>(g_at.layoutFind, live, kTabStrip, true) : nullptr;
+    void* host = live ? Method<void*>(g_at.layoutFind, live, kTabHost, true) : nullptr;
+    if (!strip || !host || nodeOffset < -64 || nodeOffset > 64) {
+        Log("options: settings screen not as expected (layout %p, tab strip %p, panel host %p); no Mods tab", live, strip,
+            host);
+        return;
+    }
+    static bool dumped = false;
+    int budget = dumped ? 0 : 60;
+    if (!dumped)
+        Log("options: the tab strip, once for reference:");
+    DumpTree(strip, nodeOffset, 0, budget);
+
+    // the tab button: a copy of the strip's lowest button, one step below it
+    void* lowest = nullptr;
+    float lowTop = -1e9f, prevTop = -1e9f;
+    ForChildren(strip, nodeOffset, [&](void* w) {
+        const wchar_t* caption = Text(w);  // visible buttons with a caption: the hidden capture button is neither
+        if (!Button(w) || !(Virtual<uint32_t>(w, 10) & 1) || !caption || !*caption)
+            return;
+        float t = Area(w).top;
+        if (t > lowTop) {
+            prevTop = lowTop;
+            lowTop = t;
+            lowest = w;
+        } else if (t > prevTop) {
+            prevTop = t;
+        }
+    });
+    if (!lowest || prevTop < -1e8f) {
+        Log("options: the tab strip has fewer than two buttons; no Mods tab");
+        return;
+    }
+    const ModWords& words = ModWordsFor(GameLocale());
+    g_modWords = &words;
+    g_modsBuilding = true;
+    void* gs = LoadCopy(live, static_cast<char*>(live) + 8, kSettingsLayoutParam);
+    void* button = gs ? Method<void*>(g_at.layoutFind, gs, Virtual<uint32_t>(lowest, 7), true) : nullptr;
+    if (!button || !MoveWindow(button, strip)) {
+        Log("options: could not copy a tab button (layout copy %p, button %p); no Mods tab", gs, button);
+        g_modsBuilding = false;
+        RemoveModsTab();
+        return;
+    }
+    float step = lowTop - prevTop;
+    Rect b = Area(lowest);
+    b.top += step;
+    b.bottom += step;
+    Virtual<void>(button, 20, kModsButton);
+    Virtual<void>(button, 21, kModsPanel);
+    SetArea(button, b);
+    if (void* bi = Button(button))
+        Virtual<void>(bi, 10, 4u, false);  // not selected
+    Retitle(button, nodeOffset, words.tab, 0);
+
+    // the panel: a copy of the Graphics tab, hidden until its button is pressed
+    void* pc = LoadCopy(live, gfxKey, kLayoutParam);
+    void* root = pc ? Method<void*>(g_at.layoutFind, pc, gfxTabId, true) : nullptr;
+    void* last = root ? Virtual<void*>(root, 60, kLastRow, true) : nullptr;
+    void* qpanel = last ? Parent(last) : nullptr;
+    if (!qpanel || !MoveWindow(root, host)) {
+        Log("options: could not copy the Graphics tab for the Mods panel (root %p, rows %p); no Mods tab", root, qpanel);
+        g_modsBuilding = false;
+        RemoveModsTab();
+        return;
+    }
+    if (!dumped) {
+        Log("options: the Graphics tab, once for reference:");
+        budget = 60;
+        DumpTree(root, nodeOffset, 0, budget);
+        dumped = true;
+    }
+    g_modsPanel = root;
+    Virtual<void>(root, 20, kModsPanel);
+    Rect h = Area(host);
+    float width = h.right - h.left, height = h.bottom - h.top;
+    SetArea(root, Rect{0, 0, width, height});
+    SetFlagOn(root, 1, false);
+    SetFlagOn(root, 2, false);
+    Virtual<void>(root, 65, ui);  // AddProc: the settings screen sees our messages (and the hook takes them)
+    g_modsProc = ui;
+    Rect q = Area(qpanel);
+    ForChildren(root, nodeOffset, [&](void* w) {
+        if (w == qpanel)
+            return;
+        if (Area(w).bottom <= q.top + 1.0f)
+            Retitle(w, nodeOffset, words.tab, 0);
+        else
+            SetFlagOn(w, 1, false);
+    });
+    float firstTop = 1e9f;
+    Rect templ{};
+    ForChildren(qpanel, nodeOffset, [&](void* w) {
+        bool row = false;
+        ForChildren(w, nodeOffset, [&](void* c) { row = row || Button(c) != nullptr; });
+        if (row && Area(w).top < firstTop) {
+            firstTop = Area(w).top;
+            templ = Area(w);
+        }
+        SetFlagOn(w, 1, false);
+    });
+    if (firstTop > 1e8f) {
+        Log("options: the Graphics tab's quality panel has no rows; no Mods tab");
+        g_modsBuilding = false;
+        RemoveModsTab();
+        return;
+    }
+    float margin = q.left > 4.0f ? q.left : 8.0f;
+    q.bottom = height - margin;
+    SetArea(qpanel, q);
+    int maxRows = (int)((q.bottom - q.top - firstTop - 4.0f - kNoteExtra) / kRowHeight);
+    if (maxRows > kMaxModRows)
+        maxRows = kMaxModRows;
+
+    // the rows: each mod, then its options; a note last
+    g_tabMods = InstalledMods();
+    std::vector<ModRow> rows;
+    for (size_t i = 0; i < g_tabMods.size(); ++i) {
+        rows.push_back({RowKind::Mod, i, 0});
+        for (size_t j = 0; j < g_tabMods[i].manifest.options.size(); ++j)
+            rows.push_back({RowKind::Option, i, j});
+    }
+    size_t hidden = 0;
+    if ((int)rows.size() + 1 > maxRows) {
+        hidden = rows.size() + 1 - maxRows;
+        rows.resize(maxRows - 1);
+    }
+    rows.push_back({RowKind::Note});
+    std::vector<void*> made;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const ModRow& r = rows[i];
+        Rect at{templ.left, firstTop + kRowHeight * i, templ.right, firstTop + kRowHeight * (i + 1)};
+        if (r.kind == RowKind::Note)  // room below the text: a full row's height cut its descenders off
+            at.bottom += kNoteExtra;
+        std::wstring label;
+        std::vector<std::wstring> items;
+        int selected = 0;
+        float indent = 0;
+        if (r.kind == RowKind::Mod) {
+            const InstalledMod& m = g_tabMods[r.mod];
+            label = Wide(m.manifest.name + " " + m.manifest.version);
+            items = {words.on, words.off};
+            selected = m.settings.enabled ? 0 : 1;
+        } else if (r.kind == RowKind::Option) {
+            const InstalledMod& m = g_tabMods[r.mod];
+            const Option& o = m.manifest.options[r.option];
+            label = Wide(o.label);
+            indent = 16.0f;
+            OptionValue v = CurrentValue(m, o);
+            if (o.kind == "toggle") {
+                items = {words.on, words.off};
+                selected = v.on ? 0 : 1;
+            } else {
+                for (size_t k = 0; k < o.choices.size(); ++k) {
+                    items.push_back(Wide(o.choices[k]));
+                    if (o.choices[k] == v.choice)
+                        selected = (int)k;
+                }
+            }
+        } else {
+            label = g_tabMods.empty() ? words.none : words.restart;
+            if (hidden) {
+                wchar_t more[96];
+                swprintf(more, 96, L"(+%u: settings.luau) ", (unsigned)hidden);
+                label = more + label;
+            }
+        }
+        if (!AddModRow(live, gfxKey, nodeOffset, qpanel, at, (uint32_t)i, label, indent, items, selected)) {
+            Log("options: could not add Mods row %u; the tab stops there", (unsigned)i);
+            rows.resize(i);
+            break;
+        }
+    }
+    // the first row draws last, so an open drop-down list covers the rows below it
+    for (size_t i = rows.size(); i-- > 0;)
+        if (void* w = Virtual<void*>(qpanel, 60, kModsRow + (uint32_t)i, false))
+            Virtual<void>(qpanel, 58, w);
+    Virtual<void>(root, 58, qpanel);  // and the rows over the panel's other (hidden) windows
+    g_modsRows = qpanel;
+    g_modRows = rows;
+    g_modsBuilding = false;
+    Virtual<void>(root, 36);  // Invalidate
+    Log("options: Mods tab added (%u mod(s), %u row(s)%s)", (unsigned)g_tabMods.size(), (unsigned)rows.size(),
+        hidden ? ", some left out: no room" : "");
+}
+
+// Only for messages whose source is a window: a button's state (0x18) or a drop-down selection. Other messages
+// keep other things there (reading one as a window crashed the game).
+bool InModsPanel(const Message* m)
+{
+    if (!g_modsPanel || !m || (m->type != 0x18 && m->type != kMenuSelection))
+        return false;
+    void* w = m->source;
+    uint32_t vtbl = 0, fn = 0;
+    if (!w || !ReadMem(reinterpret_cast<uintptr_t>(w), &vtbl, 4) || !ReadMem(vtbl + 4 * 4, &fn, 4) || !fn)
+        return false;
+    for (int guard = 0; w && guard < 32; ++guard, w = Parent(w))
+        if (w == g_modsPanel)
+            return true;
+    return false;
+}
+
+void ModsSelection(const Message* m, uint32_t pick)
+{
+    uint32_t index = ~0u;
+    for (void* w = m->source; w && w != g_modsPanel; w = Parent(w)) {
+        uint32_t id = Virtual<uint32_t>(w, 7);
+        if (id >= kModsMenu && id < kModsMenu + kMaxModRows) {
+            index = id - kModsMenu;
+            break;
+        }
+    }
+    if (g_modsBuilding || index >= g_modRows.size())
+        return;
+    const ModRow& r = g_modRows[index];
+    if (r.kind == RowKind::Note || r.mod >= g_tabMods.size())
+        return;
+    InstalledMod& mod = g_tabMods[r.mod];
+    ModSettings s = mod.settings;
+    std::string what, value;
+    if (r.kind == RowKind::Mod) {
+        if (pick > 1 || s.enabled == (pick == 0))
+            return;
+        s.enabled = pick == 0;
+        what = "the mod";
+        value = s.enabled ? "on" : "off";
+    } else {
+        const Option& o = mod.manifest.options[r.option];
+        OptionValue v = DefaultValue(o);
+        if (o.kind == "toggle") {
+            if (pick > 1)
+                return;
+            v.on = pick == 0;
+            value = v.on ? "on" : "off";
+        } else {
+            if (pick >= o.choices.size())
+                return;
+            v.choice = o.choices[pick];
+            value = "\"" + v.choice + "\"";
+        }
+        if (v == CurrentValue(mod, o))
+            return;
+        s.values[o.id] = v;
+        what = o.id;
+    }
+    mod.settings = s;
+    SaveModSettings(mod.manifest.id, s);
+    Log("options: Mods tab: %s, %s set to %s (applies the next time the game starts)", mod.manifest.id.c_str(),
+        what.c_str(), value.c_str());
+}
+
+using SettingsDoMessageFn = bool(__fastcall*)(void* self, void*, void* window, const void* msg);
+SettingsDoMessageFn g_realSettingsDoMessage = nullptr;
+
+bool __fastcall HookedSettingsDoMessage(void* self, void*, void* window, const void* msg)
+{
+    const Message* m = static_cast<const Message*>(msg);
+    if (InModsPanel(m)) {
+        if (m->type == kMenuSelection)
+            ModsSelection(m, m->unknown10);
+        return true;  // never the tabs': the Graphics tab would take our drop-downs for its own
+    }
+    return g_realSettingsDoMessage(self, nullptr, window, msg);
+}
+
 void __fastcall HookedInit(void* self, void*, const void* key, void* winProc, uint32_t id)
 {
     g_realInit(self, nullptr, key, winProc, id);
-    RemoveRow();  // a tab built twice without a shutdown in between
+    RemoveModsTab();  // a tab built twice without a shutdown in between
+    RemoveRow();
     AddRow(self, key);
+    AddModsTab(winProc, key, id);
 }
 
 void __fastcall HookedShutdown(void* self, void*)
 {
+    RemoveModsTab();
     RemoveRow();
     g_realShutdown(self, nullptr);
 }
@@ -374,6 +889,8 @@ void __fastcall HookedShutdown(void* self, void*)
 bool __fastcall HookedDoMessage(void* self, void*, void* window, const void* msg)
 {
     const Message* m = static_cast<const Message*>(msg);
+    if (InModsPanel(m))
+        return true;  // the Mods tab's (HookedSettingsDoMessage takes them first; this is a second guard)
     if (g_menu && m && m->type == kMenuSelection) {
         bool ours = false;  // from our drop-down or one of its items
         for (void* w = m->source; w && !ours; w = Parent(w))
@@ -451,6 +968,20 @@ void StartOptionsMenu(const GameBuild& build)
     vtbl[2] = reinterpret_cast<void*>(&HookedDoMessage);
     VirtualProtect(vtbl, 3 * sizeof(void*), old, &old);
     Log("options: Graphics tab hooked");
+
+    // the settings screen's DoMessage, for the Mods tab's drop-downs
+    void** svtbl = reinterpret_cast<void**>(Live(g_at.settingsVtbl));
+    void* sdo = nullptr;
+    void* expected = reinterpret_cast<void*>(Live(g_at.settingsDoMessage));
+    if (!ReadMem(reinterpret_cast<uintptr_t>(&svtbl[6]), &sdo, 4) || sdo != expected ||
+        !VirtualProtect(&svtbl[6], sizeof(void*), PAGE_READWRITE, &old)) {
+        Log("options: cSPUISettings::DoMessage is not where expected (%p, expected %p); the Mods tab's choices won't be "
+            "saved", sdo, expected);
+        return;
+    }
+    g_realSettingsDoMessage = reinterpret_cast<SettingsDoMessageFn>(sdo);
+    svtbl[6] = reinterpret_cast<void*>(&HookedSettingsDoMessage);
+    VirtualProtect(&svtbl[6], sizeof(void*), old, &old);
 }
 
 }  // namespace ribosome

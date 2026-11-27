@@ -392,6 +392,22 @@ struct Mod {
     ModSettings settings;  // from settings.luau
 };
 
+std::vector<InstalledMod> g_installed;               // every mod with a clean manifest, by folder name
+std::map<std::string, ModSettings> g_fileSettings;  // settings.luau's entries, installed mods or not
+bool g_settingsClean = true;                         // false: the file has mistakes, so it isn't rewritten
+
+bool WriteText(const std::wstring& path, const std::string& text)
+{
+    FILE* f = _wfopen(path.c_str(), L"wb");
+    if (!f) {
+        Log("settings: could not write %s", Utf8(path).c_str());
+        return false;
+    }
+    fwrite(text.data(), 1, text.size(), f);
+    fclose(f);
+    return true;
+}
+
 // settings.luau: read it, check it against the installed mods, give each mod its settings, and write it back
 // with every installed mod and option listed. A file with mistakes is left as it is, for the player to fix.
 void ApplySettings(std::vector<Mod>& mods)
@@ -417,17 +433,39 @@ void ApplySettings(std::vector<Mod>& mods)
         if (it != settings.end())
             m.settings = it->second;
     }
+    g_installed.clear();
+    for (const Mod& m : mods)
+        g_installed.push_back({m.manifest, m.settings});
+    g_fileSettings = settings;
+    g_settingsClean = clean;
     std::string text = WriteSettings(settings, installed);
-    if (clean && text != old) {
-        FILE* f = _wfopen(path.c_str(), L"wb");
-        if (f) {
-            fwrite(text.data(), 1, text.size(), f);
-            fclose(f);
-        } else {
-            Log("settings: could not write settings.luau");
-        }
-    }
+    if (clean && text != old)
+        WriteText(path, text);
 }
+
+}  // namespace
+
+std::vector<InstalledMod> InstalledMods() { return g_installed; }
+
+bool SaveModSettings(const std::string& id, const ModSettings& s)
+{
+    std::map<std::string, const Manifest*> installed;
+    for (InstalledMod& m : g_installed) {
+        if (m.manifest.id == id)
+            m.settings = s;
+        installed[m.manifest.id] = &m.manifest;
+    }
+    g_fileSettings[id] = s;
+    std::wstring path = HomeDir() + L"settings.luau";
+    if (!g_settingsClean) {  // keep the player's file, mistakes and all, before replacing it
+        CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE);
+        Log("settings: settings.luau had mistakes; it is saved as settings.luau.bak, and the Mods tab rewrote it");
+        g_settingsClean = true;
+    }
+    return WriteText(path, WriteSettings(g_fileSettings, installed));
+}
+
+namespace {
 
 bool Exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 

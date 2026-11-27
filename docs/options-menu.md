@@ -49,3 +49,22 @@ as the game's own restart-required options do), later through the game's device-
    layout to extend, from the running game.
 2. Clone a row, relabel it ("Render scale": Off, 2x, 3x, 4x), handle its clicks, persist to `ribosome.ini`.
 3. Restart notice; then live apply through a device reset.
+
+## The Mods tab
+
+A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options.cpp`), built the same way as
+"Render scale": from copies of the game's own layouts, with no game file replaced.
+
+- **The tab button** is a copy of the lowest visible tab button, one step below it, with Ribosome's IDs; its
+  command ID names the Mods panel, so the screen's own tab switching shows and hides it.
+- **The panel** is a copy of the Graphics tab's root, its rows hidden, in the screen's panel host. Each row is a
+  copy of the Graphics tab's last row with the resolution drop-down in it: a mod (On/Off), each of its options
+  (On/Off, or the choices) indented below it, and a note that changes apply on the next start. Labels come in
+  the game's languages (`ModWords`).
+- **Selections** (message 0x4cab02d) reach a hook on the settings screen's `DoMessage` (vtable slot 6), which
+  takes every message from the Mods panel before the game's handlers can, and saves through `SaveModSettings`
+  to `settings.luau`. A `settings.luau` with mistakes is copied to `settings.luau.bak` before it is rewritten.
+- **Open lists draw in window order:** a drop-down's list is drawn with its row, not as an overlay, and it
+  opens centered on the current choice, so it can reach up over the row above or down over the row below. A
+  small window procedure on each row and drop-down moves the row to the front when the pointer enters or
+  presses it. Drop-downs send no "button selected" message (0x18), so that can't be the trigger.

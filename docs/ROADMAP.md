@@ -108,8 +108,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       active window, Ribosome's own keys are reserved, a second binding of a taken combination is refused with
       the owner's name, and a bad key name is an error that says what the names are (`examples/hotkey-test`,
       all seen working 2026-11-26). Still to do: unbinding, and letting the player change a mod's keys
-- [ ] "Mod options" page in the options menu: turn each mod on or off, and set each mod's own options when it has
-      any (needs the settings API below)
+- [x] "Mod options" page in the options menu: a "Mods" tab in the settings screen turns each mod on or off and
+      sets each mod's own options, saved to settings.luau, applied on the next start (seen working 2026-11-27).
+      Still to do: applying changes without a restart
 - [ ] Conflict handling between mods: hook ownership, ordering, shared services, claims, a patch registry
       (issue #1)
 
