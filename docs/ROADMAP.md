@@ -125,9 +125,11 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       all seen working 2026-11-26). Still to do: unbinding, and letting the player change a mod's keys
 - [x] "Mod options" page in the options menu: a "Mods" tab in the settings screen turns each mod on or off and
       sets each mod's own options, saved to settings.luau (seen working 2026-11-27)
-- [~] Mods tab changes apply at once: a mod turned off is unloaded (its handlers, tasks and hotkeys), one turned on
+- [x] Mods tab changes apply at once: a mod turned off is unloaded (its handlers, tasks and hotkeys), one turned on
       runs its init.luau, both through the same load plan as startup (dependencies, order, claims); new option
-      values reach `settings.get` and `settings.on("changed", fn)`. Built; not yet run in the game
+      values reach `settings.get` and `settings.on("changed", fn)`. Seen in the game (2026-11-27): an option change
+      reached "Never die" at once, Hotkey test turned off, Editor test turned on and its handler ran before Order
+      test's (load order kept for a mod loaded later)
 - [~] Conflict handling between mods (issue #1): ordering and claims done (milestone 2); shared services and a
       patch registry wait for native plugins
 
