@@ -13,6 +13,7 @@
 //   key <keys> [ms]        press and release keys as input.bind names them ("F9", "Ctrl+F9"), held ms (80)
 //   shot <name>            save the screen as <home>\drive\<name>.png, and wait until it is written
 //   quit                   save the mods' storage and end the game
+//   ini <section> <key> <value>  set in ribosome.ini by tools/drive.sh before the game starts (skipped here)
 //
 // Each step is logged ("drive: 3/9 click 0.5 0.62"). A wait that runs out logs "drive: FAILED ..." and ends the
 // game; the last line is "drive: done" or "drive: FAILED ...", which tools/drive.sh waits for. Input goes through
@@ -141,6 +142,8 @@ void Quit()
 bool Run(const Step& s, std::string& why)
 {
     std::istringstream in(s.rest);
+    if (s.verb == "ini")
+        return true;
     if (s.verb == "timeout") {
         if (!(in >> g_timeout) || g_timeout <= 0)
             return why = "timeout needs a number of seconds", false;

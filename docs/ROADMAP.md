@@ -150,8 +150,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 - [~] Test drives: `ribosome\drive.txt` steers the game from inside (wait for an app mode or a log line, click,
       press keys, save screenshots, quit; src/core/drive.cpp), and `tools/drive.sh` deploys, runs a drive on the
-      test machine and collects the log and screenshots. Every app mode switch is logged. Built, not yet run.
-- [~] `ribosome.ini` `[startup] intro=0` skips the opening movies (src/core/appmode.cpp). Built, not yet run.
+      test machine and collects the log and screenshots. Every app mode switch is logged. Runs on the test
+      laptop (2026-11-27); getting into a save is next.
+- [x] `ribosome.ini` `[startup] intro=0` stops the opening movie as it starts, so the galaxy menu is up about 10 s
+      sooner (src/core/appmode.cpp). Seen working 2026-11-27.
 - [ ] CI on GitHub Actions: build the DLLs on Windows
 - [ ] CI check of every shipped address against the decompilation's fingerprints
 - [ ] Generated script API documentation

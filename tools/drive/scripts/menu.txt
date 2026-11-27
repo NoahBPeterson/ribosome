@@ -1,0 +1,15 @@
+ini startup intro 0
+# How the galaxy screen comes up: a screenshot every 5 seconds after the first app mode.
+timeout 180
+wait log app mode:
+sleep 5
+shot g05
+sleep 5
+shot g10
+sleep 5
+shot g15
+sleep 10
+shot g25
+sleep 10
+shot g35
+quit
