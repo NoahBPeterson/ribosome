@@ -68,7 +68,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Ordering rules between mods (issue #1): `loadAfter` / `loadBefore` in the manifest (soft: fine when the other
       mod isn't installed), dependencies always first, otherwise by id, so the same mods always load in the same
       order; event handlers run in load order. Rules that form a cycle are set aside with a message.
-      `ribosome-check --order <mod.luau>...` prints the order the game would use
+      `ribosome-check --order <mod.luau>...` prints the order the game would use. Seen in the game (2026-11-27,
+      `examples/order-test`): loaded before Hello against id order, and its editor handler added 5 s after start
+      installed the hooks and fired
 - [x] Exclusive claims: `claims = { "combat.damage" }`; two mods that would load with the same claim both stay out,
       and the log names both, until the player turns one off
 - [x] Event hooks install when the first handler appears, also when it is added after startup (from a task)
