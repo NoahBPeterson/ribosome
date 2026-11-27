@@ -164,21 +164,22 @@ DWORD WINAPI Install(void*)
 {
     for (int i = 0; i < 600 && !Renderer(); ++i)
         Sleep(1000);
-    bool enter = HasHandlers("editor.enter"), leave = HasHandlers("editor.leave"),
-         part = HasHandlers("editor.partFromPalette");
-    if (!enter && !leave && !part) {
-        Log("editor: no script handles editor events; the editor left alone");
-        return 0;
+    // Hooked only once a script handles an editor event (a handler added later, from a task, installs them then);
+    // all three together, since leave needs the config Activate remembers.
+    auto wanted = [] {
+        return HasHandlers("editor.enter") || HasHandlers("editor.leave") || HasHandlers("editor.partFromPalette");
+    };
+    if (!wanted()) {
+        Log("editor: no script handles editor events yet; the editor left alone until one does");
+        while (!wanted())
+            Sleep(250);
     }
-    if (enter || leave)  // leave needs the config remembered on enter
-        HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::Activate", nullptr,
-                     reinterpret_cast<void*>(&Activate), reinterpret_cast<void**>(&g_activate));
-    if (leave)
-        HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::Deactivate", nullptr,
-                     reinterpret_cast<void*>(&Deactivate), reinterpret_cast<void**>(&g_deactivate));
-    if (part)
-        HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::PurchaseBlock", nullptr,
-                     reinterpret_cast<void*>(&PurchaseBlock), reinterpret_cast<void**>(&g_purchaseBlock));
+    HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::Activate", nullptr,
+                 reinterpret_cast<void*>(&Activate), reinterpret_cast<void**>(&g_activate));
+    HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::Deactivate", nullptr,
+                 reinterpret_cast<void*>(&Deactivate), reinterpret_cast<void**>(&g_deactivate));
+    HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::PurchaseBlock", nullptr,
+                 reinterpret_cast<void*>(&PurchaseBlock), reinterpret_cast<void**>(&g_purchaseBlock));
     return 0;
 }
 

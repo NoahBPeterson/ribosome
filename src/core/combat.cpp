@@ -109,12 +109,14 @@ void __fastcall TakeHit(void* self, void* edx, float amount, unsigned arg2, int 
 
 DWORD WINAPI Install(void*)
 {
-    // Hook once the game has started (its code is in place and the renderer exists), and only if a script wants it.
+    // Hook once the game has started (its code is in place and the renderer exists), and only once a script wants
+    // it: a handler added later (from a task, say) installs the hook then.
     for (int i = 0; i < 600 && !Renderer(); ++i)
         Sleep(1000);
     if (!HasHandlers("combat.beforeHit") && !HasHandlers("combat.afterHit")) {
-        Log("combat: no script handles combat events; TakeHit left alone");
-        return 0;
+        Log("combat: no script handles combat events yet; TakeHit left alone until one does");
+        while (!HasHandlers("combat.beforeHit") && !HasHandlers("combat.afterHit"))
+            Sleep(250);
     }
     HookFunction("ribosome (combat events)", "SP::cCombatant::TakeHit", nullptr, reinterpret_cast<void*>(&TakeHit),
                  reinterpret_cast<void**>(&g_takeHit));

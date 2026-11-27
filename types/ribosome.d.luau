@@ -91,6 +91,19 @@ export type RibosomeManifest = {
     --- Example: { ["someone.ui-kit"] = "1.0" }.
     dependencies: { [string]: string }?,
 
+    --- Optional. Mods this one loads after when they are installed, by id, so their event handlers run before
+    --- this mod's. Unlike `dependencies`, a mod named here that isn't installed is fine. Example: { "someone.ui-kit" }.
+    loadAfter: { string }?,
+
+    --- Optional. Mods this one loads before when they are installed, by id, so this mod's event handlers run
+    --- before theirs. A mod named here that isn't installed is fine. Example: { "someone.old-combat" }.
+    loadBefore: { string }?,
+
+    --- Optional. What this mod takes over entirely, so that no other mod may: lowercase names joined by dots, like
+    --- "combat.damage". When two mods that would load claim the same name, neither loads, and ribosome.log names
+    --- both; the player turns one off in the Mods tab. Example: { "combat.damage" }.
+    claims: { string }?,
+
     --- Optional. Settings players can change in the Mods tab of the options screen, in the order shown there;
     --- the mod reads them with settings.get. Each is a toggle or a choice (RibosomeToggle, RibosomeChoice).
     --- Example: { { kind = "toggle", id = "show_hits", label = "Show hits", default = true } }.

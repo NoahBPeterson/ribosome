@@ -8,4 +8,7 @@
 {"ribosome", kString, false},
 {"permissions", kStringList, false},
 {"dependencies", kStringMap, false},
+{"loadAfter", kStringList, false},
+{"loadBefore", kStringList, false},
+{"claims", kStringList, false},
 {"options", kOptionList, false},

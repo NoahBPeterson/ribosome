@@ -65,7 +65,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 - [~] Check the bytes before patching: done by hand for each hook so far (vtable slots, hot-patch area)
 - [x] Shared hook service on game functions (MinHook): hooks on one function chain, newest first
-- [ ] Ordering rules and ownership between mods (issue #1)
+- [x] Ordering rules between mods (issue #1): `loadAfter` / `loadBefore` in the manifest (soft: fine when the other
+      mod isn't installed), dependencies always first, otherwise by id, so the same mods always load in the same
+      order; event handlers run in load order. Rules that form a cycle are set aside with a message.
+      `ribosome-check --order <mod.luau>...` prints the order the game would use
+- [x] Exclusive claims: `claims = { "combat.damage" }`; two mods that would load with the same claim both stay out,
+      and the log names both, until the player turns one off
+- [x] Event hooks install when the first handler appears, also when it is added after startup (from a task)
+- [ ] Ownership of game hooks between mods: mods can't patch the game themselves (Ribosome owns every hook and mods
+      register handlers); a patch registry for native plugins waits for milestone 4
 - [x] Address tables per build, generated from the decompilation: `tools/gen_addresses.py` writes
       `data/functions.tsv` (17,641 named functions, 17,551 with a Galactic Adventures address); every fingerprint
       checked against both GOG executables
@@ -116,8 +124,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] "Mod options" page in the options menu: a "Mods" tab in the settings screen turns each mod on or off and
       sets each mod's own options, saved to settings.luau, applied on the next start (seen working 2026-11-27).
       Still to do: applying changes without a restart
-- [ ] Conflict handling between mods: hook ownership, ordering, shared services, claims, a patch registry
-      (issue #1)
+- [~] Conflict handling between mods (issue #1): ordering and claims done (milestone 2); shared services and a
+      patch registry wait for native plugins
 
 ## Milestone 4: native plugins
 

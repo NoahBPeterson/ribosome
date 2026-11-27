@@ -488,7 +488,7 @@ namespace {
 
 bool Exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
-// Every mod folder whose manifest is clean, in load order (each after the mods it depends on).
+// Every mod folder whose manifest is clean, in load order (PlanLoad: dependencies, loadAfter / loadBefore, claims).
 std::vector<Mod> FindMods()
 {
     std::wstring root = HomeDir() + L"mods\\";
@@ -535,55 +535,24 @@ std::vector<Mod> FindMods()
     }
 
     ApplySettings(ok);
-    std::map<std::string, bool> off;  // id -> turned off in settings.luau
-    for (const Mod& m : ok)
-        if (!m.settings.enabled) {
-            off[m.manifest.id] = true;
+    std::vector<const Manifest*> manifests;
+    std::vector<std::string> names;
+    std::vector<bool> off;
+    for (const Mod& m : ok) {
+        manifests.push_back(&m.manifest);
+        names.push_back(m.name);
+        off.push_back(!m.settings.enabled);
+        if (!m.settings.enabled)
             Log("mods: %s is turned off (settings.luau)", m.name.c_str());
-        }
-
-    // Load order: dependencies first. A mod whose dependency is missing, too old, cyclic or failed doesn't load.
-    std::vector<int> state(ok.size(), 0);  // 0 new, 1 visiting, 2 placed, 3 failed
+    }
+    // Load order and what doesn't load (manifest.cpp, shared with ribosome-check --order)
+    std::vector<std::string> messages;
+    std::vector<size_t> plan = PlanLoad(manifests, names, off, messages);
+    for (const std::string& m : messages)
+        Log("mods: %s", m.c_str());
     std::vector<Mod> order;
-    std::function<bool(size_t)> visit = [&](size_t i) -> bool {
-        if (state[i] == 2)
-            return true;
-        if (state[i] == 3)
-            return false;
-        if (state[i] == 1) {
-            Log("mods: %s is part of a dependency cycle; mods in a cycle don't load", ok[i].name.c_str());
-            state[i] = 3;
-            return false;
-        }
-        if (off.count(ok[i].manifest.id)) {
-            state[i] = 3;
-            return false;
-        }
-        state[i] = 1;
-        for (const auto& [dep, need] : ok[i].manifest.dependencies) {
-            auto it = byId.find(dep);
-            std::string why;
-            if (off.count(dep))
-                why = "it needs " + dep + ", which is turned off (settings.luau)";
-            else if (it == byId.end())
-                why = "it needs " + dep + ", which isn't installed (or didn't load)";
-            else if (!VersionAtLeast(ok[it->second].manifest.version, need))
-                why = "it needs " + dep + " " + need + " or newer, and " + ok[it->second].manifest.version + " is installed";
-            else if (!visit(it->second))
-                why = "it needs " + dep + ", which didn't load";
-            if (!why.empty()) {
-                if (state[i] != 3)
-                    Log("mods: %s not loaded: %s", ok[i].name.c_str(), why.c_str());
-                state[i] = 3;
-                return false;
-            }
-        }
-        state[i] = 2;
+    for (size_t i : plan)
         order.push_back(ok[i]);
-        return true;
-    };
-    for (size_t i = 0; i < ok.size(); ++i)
-        visit(i);
     return order;
 }
 

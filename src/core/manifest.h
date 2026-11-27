@@ -20,6 +20,8 @@ struct Manifest {
     std::string id, name, version, description, ribosome;
     std::vector<std::string> authors, permissions;
     std::map<std::string, std::string> dependencies;  // id -> oldest version that works
+    std::vector<std::string> loadAfter, loadBefore;  // ids: soft ordering, fine when not installed
+    std::vector<std::string> claims;                 // what the mod takes over entirely ("combat.damage")
     std::vector<Option> options;
 };
 
@@ -53,6 +55,15 @@ std::string WriteSettings(const std::map<std::string, ModSettings>& settings,
 // "<file>:<line>: <what is wrong>". Returns true when there is nothing wrong.
 bool ReadManifest(const std::string& file, const std::string& source, const char* ribosomeVersion, Manifest& out,
                   std::vector<std::string>& errors);
+
+// Which mods load, and in what order. mods[i] is a clean manifest, names[i] its folder (for messages), off[i] true
+// when the player turned it off. A mod doesn't load when it is off, when a dependency is missing, too old, off,
+// failed or in a cycle with it, or when it claims something another mod that would load also claims. The rest
+// load with each mod after its dependencies and as loadAfter / loadBefore ask (rules that form a cycle are set
+// aside, with a message), and otherwise in order of id. Returns the indices in load order; `messages` says why
+// each mod that doesn't load doesn't (but not for mods that are off), and which ordering rules were set aside.
+std::vector<size_t> PlanLoad(const std::vector<const Manifest*>& mods, const std::vector<std::string>& names,
+                             const std::vector<bool>& off, std::vector<std::string>& messages);
 
 // "1.2.0" or "1.2" -> true and the numbers (a missing patch is 0). `parts` is how many numbers are allowed:
 // 3 means exactly major.minor.patch, 0 means two or three.

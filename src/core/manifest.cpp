@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 
 #include "Luau/Ast.h"
 #include "Luau/Parser.h"
@@ -514,7 +515,12 @@ bool ReadManifest(const std::string& file, const std::string& source, const char
         } else if (field->kind == kOptionList) {
             ReadOptions(L, file, lines, out.options, errors);
         } else {
-            std::vector<std::string>* list = key == "authors" ? &out.authors : key == "permissions" ? &out.permissions : nullptr;
+            std::vector<std::string>* list = key == "authors"       ? &out.authors
+                                             : key == "permissions" ? &out.permissions
+                                             : key == "loadAfter"   ? &out.loadAfter
+                                             : key == "loadBefore"  ? &out.loadBefore
+                                             : key == "claims"      ? &out.claims
+                                                                    : nullptr;
             lua_pushnil(L);
             while (lua_next(L, -2)) {
                 bool entryOk = lua_type(L, -1) == LUA_TSTRING &&
@@ -566,8 +572,160 @@ bool ReadManifest(const std::string& file, const std::string& source, const char
             errors.push_back(at("dependencies") + "the version for \"" + dep + "\" must look like \"1.0\" or \"1.0.2\"; got \"" +
                              version + "\"");
     }
+    for (const char* key : {"loadAfter", "loadBefore"}) {
+        const std::vector<std::string>& ids = std::string(key) == "loadAfter" ? out.loadAfter : out.loadBefore;
+        for (const std::string& id : ids) {
+            if (!ValidId(id))
+                errors.push_back(at(key) + "\"" + id + "\" in `" + key + "` is not a mod id (like \"someone.mod-name\")");
+            else if (id == out.id)
+                errors.push_back(at(key) + "`" + key + "` names this mod itself, \"" + id + "\"");
+        }
+    }
+    for (const std::string& id : out.loadAfter)
+        if (std::find(out.loadBefore.begin(), out.loadBefore.end(), id) != out.loadBefore.end())
+            errors.push_back(at("loadBefore") + "\"" + id + "\" is in both `loadAfter` and `loadBefore`");
+    for (const std::string& c : out.claims)
+        if (!ValidId(c))
+            errors.push_back(at("claims") + "\"" + c + "\" in `claims` must be lowercase names joined by dots, like "
+                                            "\"combat.damage\"");
     SortByLine(file, errors, before);
     return errors.size() == before;
+}
+
+std::vector<size_t> PlanLoad(const std::vector<const Manifest*>& mods, const std::vector<std::string>& names,
+                             const std::vector<bool>& off, std::vector<std::string>& messages)
+{
+    const size_t n = mods.size();
+    std::map<std::string, size_t> byId;
+    for (size_t i = 0; i < n; ++i)
+        byId[mods[i]->id] = i;
+
+    // Claims: two mods that would load and claim the same thing both stay out, until the player turns one off.
+    std::vector<bool> blocked(n, false);
+    std::map<std::string, std::vector<size_t>> claimers;
+    for (size_t i = 0; i < n; ++i)
+        if (!off[i])
+            for (const std::string& c : mods[i]->claims)
+                if (claimers[c].empty() || claimers[c].back() != i)
+                    claimers[c].push_back(i);
+    for (const auto& [claim, who] : claimers) {
+        if (who.size() < 2)
+            continue;
+        std::string list;
+        for (size_t k = 0; k < who.size(); ++k)
+            list += (k ? (k + 1 == who.size() ? " and " : ", ") : "") + names[who[k]] + " (" + mods[who[k]]->id + ")";
+        for (size_t i : who)
+            if (!blocked[i]) {
+                blocked[i] = true;
+                messages.push_back(names[i] + " not loaded: " + list + (who.size() == 2 ? " both" : " all") + " claim \"" + claim +
+                                   "\", so none of them loads; turn all but one off in the Mods tab");
+            }
+    }
+
+    // Which mods load: dependencies present, new enough, loading, and not in a cycle.
+    std::vector<int> state(n, 0);  // 0 new, 1 visiting, 2 loads, 3 doesn't
+    std::function<bool(size_t)> visit = [&](size_t i) -> bool {
+        if (state[i] == 2)
+            return true;
+        if (state[i] == 3)
+            return false;
+        if (state[i] == 1) {
+            messages.push_back(names[i] + " is part of a dependency cycle; mods in a cycle don't load");
+            state[i] = 3;
+            return false;
+        }
+        if (off[i] || blocked[i]) {
+            state[i] = 3;
+            return false;
+        }
+        state[i] = 1;
+        for (const auto& [dep, need] : mods[i]->dependencies) {
+            auto it = byId.find(dep);
+            std::string why;
+            if (it != byId.end() && off[it->second])
+                why = "it needs " + dep + ", which is turned off";
+            else if (it == byId.end())
+                why = "it needs " + dep + ", which isn't installed (or didn't load)";
+            else if (!VersionAtLeast(mods[it->second]->version, need))
+                why = "it needs " + dep + " " + need + " or newer, and " + mods[it->second]->version + " is installed";
+            else if (!visit(it->second))
+                why = "it needs " + dep + ", which didn't load";
+            if (!why.empty()) {
+                if (state[i] != 3)
+                    messages.push_back(names[i] + " not loaded: " + why);
+                state[i] = 3;
+                return false;
+            }
+        }
+        state[i] = 2;
+        return true;
+    };
+    for (size_t i = 0; i < n; ++i)
+        visit(i);
+
+    // The order: a mod after its dependencies (always) and its loadAfter / loadBefore rules (when they don't form
+    // a cycle); otherwise by id, so the same mods always load in the same order.
+    std::vector<std::vector<size_t>> after(n);  // after[i]: the mods i must follow
+    std::vector<std::vector<bool>> hard(n);     // whether that rule is a dependency
+    auto rule = [&](size_t later, const std::string& earlierId, bool isDependency) {
+        auto it = byId.find(earlierId);
+        if (it == byId.end() || state[it->second] != 2 || state[later] != 2 || it->second == later)
+            return;
+        after[later].push_back(it->second);
+        hard[later].push_back(isDependency);
+    };
+    for (size_t i = 0; i < n; ++i) {
+        for (const auto& [dep, need] : mods[i]->dependencies)
+            rule(i, dep, true);
+        for (const std::string& id : mods[i]->loadAfter)
+            rule(i, id, false);
+        for (const std::string& id : mods[i]->loadBefore) {
+            auto it = byId.find(id);
+            if (it != byId.end())
+                rule(it->second, mods[i]->id, false);
+        }
+    }
+    std::vector<size_t> order;
+    std::vector<bool> placed(n, false);
+    auto byIdLess = [&](size_t a, size_t b) { return mods[a]->id < mods[b]->id; };
+    for (;;) {
+        std::vector<size_t> ready, hardReady;
+        for (size_t i = 0; i < n; ++i) {
+            if (state[i] != 2 || placed[i])
+                continue;
+            bool all = true, allHard = true;
+            for (size_t k = 0; k < after[i].size(); ++k)
+                if (!placed[after[i][k]]) {
+                    all = false;
+                    allHard = allHard && !hard[i][k];
+                }
+            if (all)
+                ready.push_back(i);
+            else if (allHard)
+                hardReady.push_back(i);
+        }
+        if (ready.empty() && hardReady.empty())
+            break;  // everything placed (dependency cycles were found above)
+        if (ready.empty()) {
+            // only loadAfter / loadBefore rules hold the rest back: they form a cycle; set the first mod's aside
+            std::vector<size_t> stuck;
+            for (size_t i = 0; i < n; ++i)
+                if (state[i] == 2 && !placed[i])
+                    stuck.push_back(i);
+            std::sort(stuck.begin(), stuck.end(), byIdLess);
+            std::sort(hardReady.begin(), hardReady.end(), byIdLess);
+            std::string list;
+            for (size_t k = 0; k < stuck.size(); ++k)
+                list += (k ? ", " : "") + names[stuck[k]];
+            messages.push_back("the loadAfter / loadBefore rules of " + list + " form a cycle, so " +
+                               names[hardReady[0]] + " loads first among them, against some of those rules");
+            ready.push_back(hardReady[0]);
+        }
+        size_t next = *std::min_element(ready.begin(), ready.end(), byIdLess);
+        placed[next] = true;
+        order.push_back(next);
+    }
+    return order;
 }
 
 namespace {

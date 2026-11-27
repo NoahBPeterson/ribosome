@@ -4,6 +4,7 @@
 // type checks and the game's settings checks, against the manifests given in the same run.
 // Usage: ribosome-check <ribosome.d.luau> <file.luau>...   Exit code 0 when every file is clean.
 // ribosome-check --write-settings <mod.luau>... prints the settings.luau the game would write for those mods.
+// ribosome-check --order <mod.luau>... prints the order the game would load those mods in, and why any wouldn't load.
 #include "Luau/BuiltinDefinitions.h"
 #include "Luau/ConfigResolver.h"
 #include "Luau/Error.h"
@@ -65,6 +66,37 @@ int main(int argc, char** argv)
         }
         fputs(ribosome::WriteSettings({}, installed).c_str(), stdout);
         return 0;
+    }
+    if (argc >= 2 && std::string(argv[1]) == "--order") {
+        // the load order the game would use for these mods (all on), and why any of them wouldn't load
+        std::vector<ribosome::Manifest> ms(argc - 2);
+        std::vector<const ribosome::Manifest*> mods;
+        std::vector<std::string> names;
+        int problems = 0;
+        for (int i = 2; i < argc; ++i) {
+            std::vector<std::string> errors;
+            std::string path = argv[i];
+            size_t slash = path.find_last_of("/\\");
+            std::string dir = slash == std::string::npos ? "." : path.substr(0, slash);
+            size_t up = dir.find_last_of("/\\");
+            if (ribosome::ReadManifest(path, ReadFile(path).value_or(""), kRibosomeVersion, ms[i - 2], errors)) {
+                mods.push_back(&ms[i - 2]);
+                names.push_back(up == std::string::npos ? dir : dir.substr(up + 1));
+            }
+            for (const std::string& e : errors)
+                printf("%s\n", e.c_str());
+            problems += (int)errors.size();
+        }
+        std::vector<std::string> messages;
+        std::vector<size_t> order = ribosome::PlanLoad(mods, names, std::vector<bool>(mods.size(), false), messages);
+        for (const std::string& m : messages)
+            printf("%s\n", m.c_str());
+        problems += (int)messages.size();
+        printf("load order:");
+        for (size_t i : order)
+            printf(" %s", mods[i]->id.c_str());
+        printf("\n");
+        return problems ? 1 : 0;
     }
     if (argc < 3) {
         fprintf(stderr, "usage: %s <ribosome.d.luau> <file.luau>...\n", argv[0]);

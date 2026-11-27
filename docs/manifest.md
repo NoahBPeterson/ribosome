@@ -43,6 +43,9 @@ Only `id`, `name` and `version` are required. Ribosome loads a mod only when its
 | `ribosome` | `string?` | no | Optional. The oldest Ribosome version the mod works with, major.minor or major.minor.patch; Ribosome refuses to load the mod when it is older. Example: "0.2". |
 | `permissions` | `{ string }?` | no | Optional. What the mod may do beyond the sandbox (files, network, ...); the player is asked to allow each. Ribosome 0.1 has no permissions yet, so this list must be empty. |
 | `dependencies` | `{ [string]: string }?` | no | Optional. Mods this one needs, by id, each with the oldest version that works (major.minor or major.minor.patch). They load first; if one is missing or too old, this mod doesn't load. Example: { ["someone.ui-kit"] = "1.0" }. |
+| `loadAfter` | `{ string }?` | no | Optional. Mods this one loads after when they are installed, by id, so their event handlers run before this mod's. Unlike `dependencies`, a mod named here that isn't installed is fine. Example: { "someone.ui-kit" }. |
+| `loadBefore` | `{ string }?` | no | Optional. Mods this one loads before when they are installed, by id, so this mod's event handlers run before theirs. A mod named here that isn't installed is fine. Example: { "someone.old-combat" }. |
+| `claims` | `{ string }?` | no | Optional. What this mod takes over entirely, so that no other mod may: lowercase names joined by dots, like "combat.damage". When two mods that would load claim the same name, neither loads, and ribosome.log names both; the player turns one off in the Mods tab. Example: { "combat.damage" }. |
 | `options` | `{ RibosomeOption }?` | no | Optional. Settings players can change in the Mods tab of the options screen, in the order shown there; the mod reads them with settings.get. Each is a toggle or a choice (RibosomeToggle, RibosomeChoice). Example: { { kind = "toggle", id = "show_hits", label = "Show hits", default = true } }. |
 
 ## Checking a manifest
