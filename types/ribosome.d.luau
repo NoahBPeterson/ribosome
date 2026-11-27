@@ -122,3 +122,13 @@ declare task: {
     --- Run `fn` as a new task after `seconds`.
     delay: <A...>(seconds: number, fn: (A...) -> (), A...) -> (),
 }
+
+declare input: {
+    --- Call `handler` (as a task, so it can wait) each time the player presses `keys` while Spore is the active
+    --- window. `keys` is a key, after any modifiers: "Ctrl+Shift+H", "Alt+F5", "F9". Modifiers are Ctrl, Shift
+    --- and Alt, and must match exactly ("Ctrl+H" doesn't fire on Ctrl+Shift+H). Keys are A-Z, 0-9, F1-F12,
+    --- Numpad0-Numpad9, Space, Enter, Tab, Escape, Backspace, Insert, Delete, Home, End, PageUp, PageDown, Up,
+    --- Down, Left and Right. The game sees the key too. A key name that doesn't exist is an error. Returns
+    --- false, and says why in ribosome.log, when Ribosome or another mod already uses the combination.
+    bind: (keys: string, handler: () -> ()) -> boolean,
+}

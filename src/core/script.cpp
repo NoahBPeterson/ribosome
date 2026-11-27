@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -164,6 +165,160 @@ int TaskDelay(lua_State* L)
     luaL_checktype(L, 2, LUA_TFUNCTION);
     NewTask(L, 2, Now() + seconds * 1000.0);
     return 0;
+}
+
+// input.bind(keys, handler): hotkeys. Polled once per frame in RunScheduler while Spore is the active window;
+// a press (not a held key) starts the handler as a task. Modifiers must match exactly, so "Ctrl+H" doesn't fire
+// on Ctrl+Shift+H. The game sees the key as well: a binding adds to what the key does, it can't take it away.
+struct Hotkey {
+    std::string keys;  // canonical, e.g. "Ctrl+Shift+H"
+    std::string mod;   // the mod's folder, for conflict messages
+    int vk;
+    bool ctrl, shift, alt;
+    int fn;  // registry reference
+    bool wasDown;
+};
+std::vector<Hotkey> g_hotkeys;
+
+const char* const kReservedKeys[][2] = {  // Ribosome's own
+    {"Ctrl+Shift+A", "FXAA"},
+    {"Ctrl+Shift+D", "FXAA's measurement"},
+    {"Ctrl+Shift+S", "screenshots"},
+};
+
+const char kKeyNames[] = "A-Z, 0-9, F1-F12, Numpad0-Numpad9, Space, Enter, Tab, Escape, Backspace, Insert, Delete, "
+                         "Home, End, PageUp, PageDown, Up, Down, Left, Right";
+
+bool SameText(const std::string& a, const char* b)
+{
+    return _stricmp(a.c_str(), b) == 0;
+}
+
+// "Ctrl+Shift+H" -> the key and modifiers, and the canonical spelling. On a bad name, `error` says why.
+bool ParseKeys(const std::string& text, Hotkey& k, std::string& error)
+{
+    std::vector<std::string> parts;
+    size_t start = 0;
+    for (;;) {
+        size_t plus = text.find('+', start);
+        std::string part = text.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
+        while (!part.empty() && part.front() == ' ')
+            part.erase(part.begin());
+        while (!part.empty() && part.back() == ' ')
+            part.pop_back();
+        parts.push_back(part);
+        if (plus == std::string::npos)
+            break;
+        start = plus + 1;
+    }
+    k.ctrl = k.shift = k.alt = false;
+    for (size_t i = 0; i + 1 < parts.size(); ++i) {
+        bool* flag = SameText(parts[i], "Ctrl") ? &k.ctrl : SameText(parts[i], "Shift") ? &k.shift
+                     : SameText(parts[i], "Alt") ? &k.alt : nullptr;
+        if (!flag) {
+            error = "\"" + parts[i] + "\" is not a modifier; the modifiers are Ctrl, Shift and Alt, written before the "
+                    "key: \"Ctrl+Shift+H\"";
+            return false;
+        }
+        if (*flag) {
+            error = parts[i] + " is written twice";
+            return false;
+        }
+        *flag = true;
+    }
+    const std::string& key = parts.back();
+    static const struct { const char* name; int vk; } kNamed[] = {
+        {"Space", VK_SPACE}, {"Enter", VK_RETURN}, {"Tab", VK_TAB}, {"Escape", VK_ESCAPE},
+        {"Backspace", VK_BACK}, {"Insert", VK_INSERT}, {"Delete", VK_DELETE}, {"Home", VK_HOME}, {"End", VK_END},
+        {"PageUp", VK_PRIOR}, {"PageDown", VK_NEXT}, {"Up", VK_UP}, {"Down", VK_DOWN}, {"Left", VK_LEFT},
+        {"Right", VK_RIGHT},
+    };
+    std::string name;
+    k.vk = 0;
+    if (key.size() == 1 && isalnum((unsigned char)key[0])) {
+        k.vk = toupper((unsigned char)key[0]);  // 'A'-'Z' and '0'-'9' are their own key codes
+        name = std::string(1, (char)k.vk);
+    } else if ((key[0] == 'F' || key[0] == 'f') && key.size() <= 3 && atoi(key.c_str() + 1) >= 1 &&
+               atoi(key.c_str() + 1) <= 12 && std::to_string(atoi(key.c_str() + 1)) == key.substr(1)) {
+        k.vk = VK_F1 + atoi(key.c_str() + 1) - 1;
+        name = "F" + key.substr(1);
+    } else if (key.size() == 7 && _strnicmp(key.c_str(), "Numpad", 6) == 0 && isdigit((unsigned char)key[6])) {
+        k.vk = VK_NUMPAD0 + (key[6] - '0');
+        name = "Numpad" + key.substr(6);
+    } else {
+        for (const auto& n : kNamed)
+            if (SameText(key, n.name)) {
+                k.vk = n.vk;
+                name = n.name;
+            }
+    }
+    if (!k.vk) {
+        error = key.empty() ? std::string("there is no key after the last \"+\"")
+                            : "\"" + key + "\" is not a key name; the keys are " + kKeyNames;
+        return false;
+    }
+    k.keys = std::string(k.ctrl ? "Ctrl+" : "") + (k.shift ? "Shift+" : "") + (k.alt ? "Alt+" : "") + name;
+    return true;
+}
+
+// The running script's mod: its chunk is named "<folder>/init.luau".
+std::string CallerMod(lua_State* L)
+{
+    lua_Debug ar;
+    std::string src = lua_getinfo(L, 1, "s", &ar) ? ar.short_src : "?";
+    return src.substr(0, src.find('/'));
+}
+
+int InputBind(lua_State* L)
+{
+    std::string text = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    Hotkey k;
+    std::string error;
+    if (!ParseKeys(text, k, error))
+        luaL_error(L, "input.bind(\"%s\"): %s", text.c_str(), error.c_str());
+    k.mod = CallerMod(L);
+    for (const auto& r : kReservedKeys)
+        if (k.keys == r[0]) {
+            Log("[%s] input.bind: %s is Ribosome's key for %s; this binding is ignored", k.mod.c_str(), r[0], r[1]);
+            lua_pushboolean(L, false);
+            return 1;
+        }
+    for (const Hotkey& h : g_hotkeys)
+        if (h.keys == k.keys) {
+            Log("[%s] input.bind: %s is already bound by %s; this binding is ignored", k.mod.c_str(),
+                k.keys.c_str(), h.mod == k.mod ? "this mod" : ("the mod " + h.mod).c_str());
+            lua_pushboolean(L, false);
+            return 1;
+        }
+    lua_pushvalue(L, 2);
+    k.fn = lua_ref(L, -1);
+    lua_pop(L, 1);
+    k.wasDown = true;  // a key already held when the binding is made doesn't count as a press
+    g_hotkeys.push_back(k);
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// Once per frame: start the handlers of the hotkeys pressed since the last frame.
+void PollHotkeys()
+{
+    if (g_hotkeys.empty())
+        return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    bool active = pid == GetCurrentProcessId();
+    auto held = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    bool ctrl = held(VK_CONTROL), shift = held(VK_SHIFT), alt = held(VK_MENU);
+    for (Hotkey& h : g_hotkeys) {
+        bool down = active && held(h.vk) && h.ctrl == ctrl && h.shift == shift && h.alt == alt;
+        if (down && !h.wasDown) {
+            lua_getref(g_L, h.fn);
+            NewTask(g_L, lua_gettop(g_L), 0);
+            lua_pop(g_L, 1);
+        }
+        h.wasDown = down;
+    }
 }
 
 // ribosome.on(event, handler)
@@ -339,6 +494,10 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, TaskDelay, "delay");
     lua_setfield(L, -2, "delay");
     lua_setglobal(L, "task");
+    lua_newtable(L);
+    lua_pushcfunction(L, InputBind, "bind");
+    lua_setfield(L, -2, "bind");
+    lua_setglobal(L, "input");
     luaL_sandbox(L);  // globals and libraries become read-only
 
     for (const Mod& mod : mods) {
@@ -369,9 +528,10 @@ void RunScripts(const GameBuild& build)
 
 void RunScheduler()
 {
-    if (!g_L || g_tasks.empty())
+    if (!g_L || (g_tasks.empty() && g_hotkeys.empty()))
         return;
     EnterCriticalSection(&g_vm);
+    PollHotkeys();  // first, so a handler starts this frame
     double now = Now();
     std::vector<Task> due;
     for (size_t i = 0; i < g_tasks.size();)

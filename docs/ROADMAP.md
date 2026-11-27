@@ -104,7 +104,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [ ] Events API (subscribe, unsubscribe, order)
 - [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
       generalised)
-- [ ] Hotkeys API (the Ctrl+Shift+key helper, generalised; conflicts between mods)
+- [x] Hotkeys: `input.bind("Ctrl+Shift+H", fn)`; the handler runs as a task. Exact modifiers, Spore must be the
+      active window, Ribosome's own keys are reserved, a second binding of a taken combination is refused with
+      the owner's name, and a bad key name is an error that says what the names are (`examples/hotkey-test`,
+      all seen working 2026-11-26). Still to do: unbinding, and letting the player change a mod's keys
+- [ ] "Mod options" page in the options menu: turn each mod on or off, and set each mod's own options when it has
+      any (needs the settings API below)
 - [ ] Conflict handling between mods: hook ownership, ordering, shared services, claims, a patch registry
       (issue #1)
 
