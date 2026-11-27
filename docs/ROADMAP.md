@@ -97,9 +97,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [ ] More kinds of handles: creatures as a whole, buildings, vehicles, planets
 - [x] Scheduler: `task.wait`, `task.spawn`, `task.delay` (Roblox's names); script top levels are tasks; run once
       per frame after Present, on the game's main thread (the same thread as combat, checked in the log)
-- [~] Time limit on every run of script code (100 ms; 2 s for a script's first run), counted in the thread's CPU
+- [x] Time limit on every run of script code (100 ms; 2 s for a script's first run), counted in the thread's CPU
       time. Wall time stopped one-line handlers during slow frames (17 times in a 35-minute fight); CPU time
-      stopped none in the next fight. Not yet triggered on purpose
+      stopped none in the next fight. `examples/limit-test` loops forever in a task, a spawned task and a top
+      level: each was stopped after 100 ms with its file and line, and the game and other tasks carried on
 - [ ] Events API (subscribe, unsubscribe, order)
 - [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
       generalised)
