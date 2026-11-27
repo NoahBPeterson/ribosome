@@ -14,7 +14,8 @@
 //   PurchaseBlock(cSPEditorBlock*) void, ret 4     its only caller is HandlePaletteItemTriggerMessage
 // Fields, each proven by a byte-exact function in the decompilation (the generated cAppModeEditorBase header is
 // wrong past 0x150; see docs/creature-editor.md):
-//   editor +0x1cc launch data (cEditorLaunchData*), launch data +0xc the editor config: SetCurrentConfig (0x00579720)
+//   editor +0x1cc launch data (cEditorLaunchData*), launch data +0xc the editor config: SetCurrentConfig (0x00579720);
+//     cleared before Deactivate, so leave reports the config remembered on Activate
 //   editor +0x31c editor mode, 0 parts / 1 paint / 2 play: ShowTutorial (0x00572260) switches on it
 // Not yet: parts removed, and parts added other than from the palette. They go through cSPEditorModel, whose
 // functions the decompilation can't place yet.
@@ -96,11 +97,20 @@ template <class T> T Field(uintptr_t obj, uintptr_t off, T fallback)
     return v;
 }
 
+// The config seen while the editor was open: by Deactivate the game has already cleared the launch data (seen in
+// the game: 0 on every leave), so leave reports the config the editor had.
+void* g_openEditor = nullptr;
+unsigned g_openConfig = 0;
+
 void FillEditor(lua_State* L, void* self)
 {
     uintptr_t editor = reinterpret_cast<uintptr_t>(self);
     uintptr_t launch = Field<uintptr_t>(editor, kLaunchData, 0);
     unsigned config = Field<unsigned>(launch, kLaunchConfig, 0);
+    if (config && self)
+        g_openEditor = self, g_openConfig = config;
+    else if (!config && self == g_openEditor)
+        config = g_openConfig;
     int mode = Field<int>(editor, kEditorMode, -1);
     const char* name = nullptr;
     for (const ConfigName& c : kConfigs)
@@ -125,6 +135,12 @@ void FillEditor(lua_State* L, void* self)
 bool __fastcall Activate(void* self, void* edx)
 {
     bool ok = g_activate(self, edx);
+    if (ok) {
+        unsigned config = Field<unsigned>(Field<uintptr_t>(reinterpret_cast<uintptr_t>(self), kLaunchData, 0),
+                                          kLaunchConfig, 0);
+        if (config)
+            g_openEditor = self, g_openConfig = config;
+    }
     if (ok && HasHandlers("editor.enter"))
         EmitEvent("editor.enter", [&](lua_State* L) { FillEditor(L, self); }, nullptr);
     return ok;
@@ -154,7 +170,7 @@ DWORD WINAPI Install(void*)
         Log("editor: no script handles editor events; the editor left alone");
         return 0;
     }
-    if (enter)
+    if (enter || leave)  // leave needs the config remembered on enter
         HookFunction("ribosome (editor events)", "SP::cAppModeEditorBase::Activate", nullptr,
                      reinterpret_cast<void*>(&Activate), reinterpret_cast<void**>(&g_activate));
     if (leave)

@@ -12,5 +12,5 @@ editor.on("partFromPalette", function(e)
 end)
 
 editor.on("leave", function(e)
-    print(`editor closing: {e.config}, {picked} parts picked`)
+    print(`editor closing: {e.config}, mode {e.mode}, {picked} parts picked`)
 end)

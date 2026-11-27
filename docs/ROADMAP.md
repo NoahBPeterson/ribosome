@@ -94,11 +94,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] `destroyed` turns true in the game: two held creatures (one dead, one alive) reported removed on exit to the
       main menu, with no crash. Corpses stay in the world until the planet is left, so killing one is not enough
 - [ ] More kinds of handles: creatures as a whole, buildings, vehicles, planets
-- [~] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
+- [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,
       `Deactivate` and `PurchaseBlock`; fields only where byte-exact decompiled code proves them
-      (`docs/creature-editor.md`). Built and type-checked (`examples/editor-test`); not yet run in the game. Needs the
-      function table regenerated with spore-decomp PR #682 (`Deactivate`'s name)
+      (`docs/creature-editor.md`). Seen in the creature editor (2026-11-27, `examples/editor-test`): enter, seven
+      parts, leave. Not covered: the Adventure editor (`cCommunityEditor` has its own Activate), parts added other
+      than from the palette, parts removed
 - [x] Scheduler: `task.wait`, `task.spawn`, `task.delay` (Roblox's names); script top levels are tasks; run once
       per frame after Present, on the game's main thread (the same thread as combat, checked in the log)
 - [x] Time limit on every run of script code (100 ms; 2 s for a script's first run), counted in the thread's CPU
