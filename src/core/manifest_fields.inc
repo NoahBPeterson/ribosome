@@ -8,3 +8,4 @@
 {"ribosome", kString, false},
 {"permissions", kStringList, false},
 {"dependencies", kStringMap, false},
+{"options", kOptionList, false},

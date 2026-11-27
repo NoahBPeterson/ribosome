@@ -5,6 +5,46 @@
 -- manifest's fields from it, and docs/manifest.md is generated from it. Each `---` comment documents the item
 -- under it.
 
+--- An on/off option: an Off / On pair of buttons on the mod's row in the Mods tab. Example:
+---     { kind = "toggle", id = "show_hits", label = "Show hits", default = true }
+export type RibosomeToggle = {
+    --- Required. "toggle".
+    kind: "toggle",
+    --- Required. The name the mod reads the option by, with settings.get: lowercase letters, digits and
+    --- underscores, starting with a letter. Example: "show_hits".
+    id: string,
+    --- Required. What players see in the Mods tab. Example: "Show hits".
+    label: string,
+    --- Optional. A sentence on what the option does.
+    description: string?,
+    --- Required. The setting until the player changes it: true (on) or false (off).
+    default: boolean,
+    --- There are no other fields.
+    [string]: never,
+}
+
+--- An option with a few named values: one button per value in the Mods tab. Example:
+---     { kind = "choice", id = "difficulty", label = "Difficulty", choices = { "Easy", "Hard" }, default = "Easy" }
+export type RibosomeChoice = {
+    --- Required. "choice".
+    kind: "choice",
+    --- Required. As for a toggle.
+    id: string,
+    --- Required. As for a toggle.
+    label: string,
+    --- Optional. A sentence on what the option does.
+    description: string?,
+    --- Required. The values, two or more, as players see them. Example: { "Easy", "Hard" }.
+    choices: { string },
+    --- Required. One of `choices`: the setting until the player changes it.
+    default: string,
+    --- There are no other fields.
+    [string]: never,
+}
+
+--- One of a mod's options: a toggle or a choice.
+export type RibosomeOption = RibosomeToggle | RibosomeChoice
+
 --- The manifest of a Ribosome mod: the table that `mod.luau`, in the mod's folder, returns.
 ---
 --- A mod is a folder in `ribosome\mods\` holding `mod.luau` (this manifest) and `init.luau` (the mod's code,
@@ -51,8 +91,26 @@ export type RibosomeManifest = {
     --- Example: { ["someone.ui-kit"] = "1.0" }.
     dependencies: { [string]: string }?,
 
+    --- Optional. Settings players can change in the Mods tab of the options screen, in the order shown there;
+    --- the mod reads them with settings.get. Each is a toggle or a choice (RibosomeToggle, RibosomeChoice).
+    --- Example: { { kind = "toggle", id = "show_hits", label = "Show hits", default = true } }.
+    options: { RibosomeOption }?,
+
     --- Any other field is a mistake (often a misspelling of one above): there are no other fields.
     [string]: never,
+}
+
+--- ribosome\settings.luau, which Ribosome writes: which mods are on, and the values of their options, by mod id.
+--- Mods that aren't listed are on, with their options at their defaults.
+export type RibosomeSettings = {
+    [string]: {
+        --- false turns the mod off: it doesn't load.
+        enabled: boolean?,
+        --- Option values by option id: true or false for a toggle, one of the choices for a choice.
+        options: { [string]: boolean | string }?,
+        --- There are no other fields.
+        [string]: never,
+    },
 }
 
 --- A combatant: the part of a creature (vehicle, building, ...) that fights. A handle keeps the object in
@@ -131,4 +189,10 @@ declare input: {
     --- Down, Left and Right. The game sees the key too. A key name that doesn't exist is an error. Returns
     --- false, and says why in ribosome.log, when Ribosome or another mod already uses the combination.
     bind: (keys: string, handler: () -> ()) -> boolean,
+}
+
+declare settings: {
+    --- The value of one of this mod's options (declared in its mod.luau): true or false for a toggle, the
+    --- chosen value for a choice. An id the mod doesn't declare is an error.
+    get: (id: string) -> boolean | string,
 }

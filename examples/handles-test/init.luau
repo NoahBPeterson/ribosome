@@ -1,5 +1,8 @@
--- Example: handles and the scheduler. Keeps hold of every creature you fight, checks every two seconds
--- whether the game has removed any of them, and never lets your health fall below 5.
+-- Example: handles, the scheduler and options. Keeps hold of every creature you fight, checks every two seconds
+-- whether the game has removed any of them, and never lets your health fall below the "Lowest health" option.
+local floor = tonumber(settings.get("floor") :: string) or 5
+local report = settings.get("report") == true
+print(`lowest health {floor}; reporting saves: {report}`)
 local held: { [string]: Combatant } = {}  -- name -> Combatant
 local downs: { [string]: boolean } = {}  -- names already reported as down
 local saves = 0  -- saves since the last report (reports come every two seconds, not every hit)
@@ -7,8 +10,8 @@ local lastType = ""
 
 ribosome.on("combat.afterHit", function(hit)
     local me = game.player()
-    if me and hit.target == me and (me.health or 0) < 5 then
-        me.health = 5
+    if me and hit.target == me and (me.health or 0) < floor then
+        me.health = floor
         saves += 1
         lastType = `{hit.type} ({hit.typeId}), {hit.amount} damage, attacker: {hit.hasAttacker}`
     end
@@ -28,7 +31,9 @@ end)
 while true do
     task.wait(2)
     if saves > 0 then
-        print(`you were saved {saves} time{if saves == 1 then "" else "s"}: health set back to 5 (last hit: {lastType})`)
+        if report then
+            print(`you were saved {saves} time{if saves == 1 then "" else "s"}: health set back to {floor} (last hit: {lastType})`)
+        end
         saves = 0
     end
     for name, c in held do

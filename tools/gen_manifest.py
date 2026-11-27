@@ -22,6 +22,7 @@ KINDS = {  # Luau type (without '?') -> the loader's kind
     "string": "kString",
     "{ string }": "kStringList",
     "{ [string]: string }": "kStringMap",
+    "{ RibosomeOption }": "kOptionList",
 }
 
 

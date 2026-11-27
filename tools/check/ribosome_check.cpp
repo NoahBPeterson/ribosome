@@ -1,7 +1,9 @@
 // ribosome-check: type-check Luau files against Ribosome's definitions (types/ribosome.d.luau), in strict mode,
 // with the same checker editors use (Luau's own). A file named mod.luau is also read as a manifest, with the
-// exact checks the game makes when it loads the mod (src/core/manifest.cpp).
+// exact checks the game makes when it loads the mod (src/core/manifest.cpp). A file named settings.luau gets the
+// type checks and the game's settings checks, against the manifests given in the same run.
 // Usage: ribosome-check <ribosome.d.luau> <file.luau>...   Exit code 0 when every file is clean.
+// ribosome-check --write-settings <mod.luau>... prints the settings.luau the game would write for those mods.
 #include "Luau/BuiltinDefinitions.h"
 #include "Luau/ConfigResolver.h"
 #include "Luau/Error.h"
@@ -9,6 +11,9 @@
 #include "manifest.h"
 
 #include <cstdio>
+#include <cstring>
+#include <map>
+#include <vector>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -40,8 +45,27 @@ struct FileResolver : Luau::FileResolver {
 
 }  // namespace
 
+bool EndsWith(const std::string& s, const char* tail)
+{
+    size_t n = strlen(tail);
+    return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc >= 2 && std::string(argv[1]) == "--write-settings") {
+        std::vector<ribosome::Manifest> ms(argc - 2);
+        std::map<std::string, const ribosome::Manifest*> installed;
+        for (int i = 2; i < argc; ++i) {
+            std::vector<std::string> errors;
+            if (ribosome::ReadManifest(argv[i], ReadFile(argv[i]).value_or(""), kRibosomeVersion, ms[i - 2], errors))
+                installed[ms[i - 2].id] = &ms[i - 2];
+            for (const std::string& e : errors)
+                fprintf(stderr, "%s\n", e.c_str());
+        }
+        fputs(ribosome::WriteSettings({}, installed).c_str(), stdout);
+        return 0;
+    }
     if (argc < 3) {
         fprintf(stderr, "usage: %s <ribosome.d.luau> <file.luau>...\n", argv[0]);
         return 2;
@@ -72,17 +96,28 @@ int main(int argc, char** argv)
     Luau::freeze(frontend.globals.globalTypes);
 
     int problems = 0;
+    std::vector<ribosome::Manifest> manifests(argc);
+    std::map<std::string, const ribosome::Manifest*> installed;
     for (int i = 2; i < argc; ++i) {
         std::string path = argv[i];
-        if (path.size() >= 8 && path.compare(path.size() - 8, 8, "mod.luau") == 0) {
+        if (EndsWith(path, "mod.luau")) {
             // a manifest: the game's own checks, which cover everything the type checker reports for it
-            ribosome::Manifest m;
+            ribosome::Manifest& m = manifests[i];
             std::vector<std::string> errors;
-            ribosome::ReadManifest(path, ReadFile(path).value_or(""), kRibosomeVersion, m, errors);
+            if (ribosome::ReadManifest(path, ReadFile(path).value_or(""), kRibosomeVersion, m, errors))
+                installed[m.id] = &m;
             for (const std::string& e : errors)
                 printf("%s\n", e.c_str());
             problems += (int)errors.size();
             continue;
+        }
+        if (EndsWith(path, "settings.luau")) {
+            std::map<std::string, ribosome::ModSettings> settings;
+            std::vector<std::string> errors;
+            ribosome::ReadSettings(path, ReadFile(path).value_or(""), installed, settings, errors);
+            for (const std::string& e : errors)
+                printf("%s\n", e.c_str());
+            problems += (int)errors.size();
         }
         Luau::CheckResult r = frontend.check(argv[i]);
         for (const Luau::TypeError& e : r.errors) {

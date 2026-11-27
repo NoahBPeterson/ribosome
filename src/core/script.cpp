@@ -56,6 +56,12 @@ CRITICAL_SECTION g_vm;
 std::map<std::string, std::vector<int>> g_handlers;  // event -> registry references of the handlers
 volatile LONG g_handlerCount = 0;
 
+struct LoadedMod {
+    Manifest manifest;
+    ModSettings settings;
+};
+std::map<std::string, LoadedMod> g_loaded;  // folder name -> the mods that run, for settings.get
+
 const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
 
 constexpr double kBudgetMs = 100, kStartupBudgetMs = 2000;
@@ -321,6 +327,34 @@ void PollHotkeys()
     }
 }
 
+// settings.get(id): the value of one of the calling mod's options.
+int SettingsGet(lua_State* L)
+{
+    std::string id = luaL_checkstring(L, 1);
+    auto mod = g_loaded.find(CallerMod(L));
+    if (mod == g_loaded.end())
+        luaL_error(L, "settings.get: can't tell which mod is asking");
+    const Manifest& m = mod->second.manifest;
+    for (const Option& o : m.options)
+        if (o.id == id) {
+            OptionValue v = DefaultValue(o);
+            auto it = mod->second.settings.values.find(id);
+            if (it != mod->second.settings.values.end())
+                v = it->second;
+            if (v.isToggle)
+                lua_pushboolean(L, v.on);
+            else
+                lua_pushstring(L, v.choice.c_str());
+            return 1;
+        }
+    std::string list;
+    for (const Option& o : m.options)
+        list += (list.empty() ? "" : ", ") + o.id;
+    luaL_error(L, "settings.get(\"%s\"): %s has no option \"%s\" (%s%s)", id.c_str(), m.id.c_str(), id.c_str(),
+               list.empty() ? "it declares no options in mod.luau" : "its options: ", list.c_str());
+    return 0;
+}
+
 // ribosome.on(event, handler)
 int LuaOn(lua_State* L)
 {
@@ -355,7 +389,45 @@ struct Mod {
     std::wstring folder;  // the mod's folder, with a trailing backslash
     std::string name;     // the folder's name, for messages
     Manifest manifest;
+    ModSettings settings;  // from settings.luau
 };
+
+// settings.luau: read it, check it against the installed mods, give each mod its settings, and write it back
+// with every installed mod and option listed. A file with mistakes is left as it is, for the player to fix.
+void ApplySettings(std::vector<Mod>& mods)
+{
+    std::wstring path = HomeDir() + L"settings.luau";
+    std::map<std::string, const Manifest*> installed;
+    for (const Mod& m : mods)
+        installed[m.manifest.id] = &m.manifest;
+    std::map<std::string, ModSettings> settings;
+    std::string old;
+    bool clean = true;
+    if (ReadFile(path, old)) {
+        std::vector<std::string> errors;
+        clean = ReadSettings("settings.luau", old, installed, settings, errors);
+        for (const std::string& e : errors)
+            Log("settings: %s", e.c_str());
+        if (!clean)
+            Log("settings: settings.luau has %u mistake(s); those entries keep their defaults, and Ribosome won't "
+                "rewrite the file until it is fixed", (unsigned)errors.size());
+    }
+    for (Mod& m : mods) {
+        auto it = settings.find(m.manifest.id);
+        if (it != settings.end())
+            m.settings = it->second;
+    }
+    std::string text = WriteSettings(settings, installed);
+    if (clean && text != old) {
+        FILE* f = _wfopen(path.c_str(), L"wb");
+        if (f) {
+            fwrite(text.data(), 1, text.size(), f);
+            fclose(f);
+        } else {
+            Log("settings: could not write settings.luau");
+        }
+    }
+}
 
 bool Exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
@@ -405,6 +477,14 @@ std::vector<Mod> FindMods()
         ok.push_back(m);
     }
 
+    ApplySettings(ok);
+    std::map<std::string, bool> off;  // id -> turned off in settings.luau
+    for (const Mod& m : ok)
+        if (!m.settings.enabled) {
+            off[m.manifest.id] = true;
+            Log("mods: %s is turned off (settings.luau)", m.name.c_str());
+        }
+
     // Load order: dependencies first. A mod whose dependency is missing, too old, cyclic or failed doesn't load.
     std::vector<int> state(ok.size(), 0);  // 0 new, 1 visiting, 2 placed, 3 failed
     std::vector<Mod> order;
@@ -418,11 +498,17 @@ std::vector<Mod> FindMods()
             state[i] = 3;
             return false;
         }
+        if (off.count(ok[i].manifest.id)) {
+            state[i] = 3;
+            return false;
+        }
         state[i] = 1;
         for (const auto& [dep, need] : ok[i].manifest.dependencies) {
             auto it = byId.find(dep);
             std::string why;
-            if (it == byId.end())
+            if (off.count(dep))
+                why = "it needs " + dep + ", which is turned off (settings.luau)";
+            else if (it == byId.end())
                 why = "it needs " + dep + ", which isn't installed (or didn't load)";
             else if (!VersionAtLeast(ok[it->second].manifest.version, need))
                 why = "it needs " + dep + " " + need + " or newer, and " + ok[it->second].manifest.version + " is installed";
@@ -498,8 +584,14 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, InputBind, "bind");
     lua_setfield(L, -2, "bind");
     lua_setglobal(L, "input");
+    lua_newtable(L);
+    lua_pushcfunction(L, SettingsGet, "get");
+    lua_setfield(L, -2, "get");
+    lua_setglobal(L, "settings");
     luaL_sandbox(L);  // globals and libraries become read-only
 
+    for (const Mod& mod : mods)
+        g_loaded[mod.name] = {mod.manifest, mod.settings};
     for (const Mod& mod : mods) {
         std::string src;
         std::string chunk = "=" + mod.name + "/init.luau";
