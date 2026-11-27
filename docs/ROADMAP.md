@@ -116,7 +116,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       time. Wall time stopped one-line handlers during slow frames (17 times in a 35-minute fight); CPU time
       stopped none in the next fight. `examples/limit-test` loops forever in a task, a spawned task and a top
       level: each was stopped after 100 ms with its file and line, and the game and other tasks carried on
-- [ ] Events API (subscribe, unsubscribe, order)
+- [~] Events API: `on` (ribosome, editor, settings) and `input.bind` return a `Connection` with `disconnect()` and
+      `connected`; handlers run in load order (milestone 2). Built; not yet run in the game
 - [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
       generalised)
 - [x] Hotkeys: `input.bind("Ctrl+Shift+H", fn)`; the handler runs as a task. Exact modifiers, Spore must be the

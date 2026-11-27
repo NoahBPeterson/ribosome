@@ -126,6 +126,15 @@ export type RibosomeSettings = {
     },
 }
 
+--- What `on` and `input.bind` return: `disconnect()` removes the handler or key binding (it doesn't run again,
+--- even later in the same event), and `connected` says whether it is still there. Turning a mod off in the Mods
+--- tab disconnects all of its connections.
+declare extern type Connection with
+    --- True until disconnected.
+    connected: boolean
+    function disconnect(self): ()
+end
+
 --- A combatant: the part of a creature (vehicle, building, ...) that fights. A handle keeps the object in
 --- memory while a script holds it; when the game removes the object, `destroyed` becomes true and the other
 --- fields read as nil.
@@ -192,12 +201,12 @@ declare ribosome: {
     --- The executable's build id, e.g. "ga-2024".
     build: string,
     --- Call `handler` on each game event of this name. Handlers can't wait; use task.spawn for that.
-    on: (event: RibosomeEvent, handler: (hit: CombatHit) -> ()) -> (),
+    on: (event: RibosomeEvent, handler: (hit: CombatHit) -> ()) -> Connection,
 }
 
 declare editor: {
     --- Call `handler` on each editor event of this name (every editor: creature, cell, building, vehicle, ...).
-    on: (event: EditorEventName, handler: (e: EditorEvent) -> ()) -> (),
+    on: (event: EditorEventName, handler: (e: EditorEvent) -> ()) -> Connection,
 }
 
 declare game: {
@@ -219,9 +228,10 @@ declare input: {
     --- window. `keys` is a key, after any modifiers: "Ctrl+Shift+H", "Alt+F5", "F9". Modifiers are Ctrl, Shift
     --- and Alt, and must match exactly ("Ctrl+H" doesn't fire on Ctrl+Shift+H). Keys are A-Z, 0-9, F1-F12,
     --- Numpad0-Numpad9, Space, Enter, Tab, Escape, Backspace, Insert, Delete, Home, End, PageUp, PageDown, Up,
-    --- Down, Left and Right. The game sees the key too. A key name that doesn't exist is an error. Returns
-    --- false, and says why in ribosome.log, when Ribosome or another mod already uses the combination.
-    bind: (keys: string, handler: () -> ()) -> boolean,
+    --- Down, Left and Right. The game sees the key too. A key name that doesn't exist is an error. Returns the
+    --- binding's Connection, or nil (and says why in ribosome.log) when Ribosome or another mod already uses the
+    --- combination.
+    bind: (keys: string, handler: () -> ()) -> Connection?,
 }
 
 --- One of a mod's options, changed by the player in the Mods tab while the game runs.
@@ -240,5 +250,5 @@ declare settings: {
     --- "changed": `handler` runs when the player changes one of this mod's options in the Mods tab (only this
     --- mod's). Turning a mod off in the Mods tab stops it at once (its handlers, tasks and hotkeys go), and
     --- turning it on runs its init.luau.
-    on: (event: "changed", handler: (change: SettingChange) -> ()) -> (),
+    on: (event: "changed", handler: (change: SettingChange) -> ()) -> Connection,
 }

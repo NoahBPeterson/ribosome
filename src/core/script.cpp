@@ -56,7 +56,9 @@ CRITICAL_SECTION g_vm;
 struct Handler {
     int ref;          // registry reference of the function
     std::string mod;  // the mod's folder: its handlers go when it is turned off, and run in load order
+    uint64_t id;      // its connection's id (Connection:disconnect)
 };
+uint64_t g_nextConnection = 1;
 std::map<std::string, std::vector<Handler>> g_handlers;  // event -> handlers, in load order
 volatile LONG g_handlerCount = 0;
 std::map<std::string, size_t> g_rank;  // loaded mod's folder -> its place in the load order
@@ -75,12 +77,26 @@ std::string CallerMod(lua_State* L)
     return src.substr(0, src.find('/'));
 }
 
-void AddHandler(lua_State* L, const std::string& event, int fnIndex)
+const char* const kConnection = "RibosomeConnection";
+
+// A Connection for scripts: a userdata holding the id of a handler or hotkey (Disconnect, below).
+void PushConnection(lua_State* L, uint64_t id)
+{
+    *static_cast<uint64_t*>(lua_newuserdata(L, sizeof(uint64_t))) = id;
+    luaL_getmetatable(L, kConnection);
+    lua_setmetatable(L, -2);
+}
+
+// Adds a handler and returns its Connection, on the stack.
+int AddHandler(lua_State* L, const std::string& event, int fnIndex)
 {
     lua_pushvalue(L, fnIndex);
-    g_handlers[event].push_back({lua_ref(L, -1), CallerMod(L)});
+    uint64_t id = g_nextConnection++;
+    g_handlers[event].push_back({lua_ref(L, -1), CallerMod(L), id});
     lua_pop(L, 1);
     InterlockedIncrement(&g_handlerCount);
+    PushConnection(L, id);
+    return 1;
 }
 
 const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
@@ -207,8 +223,60 @@ struct Hotkey {
     bool ctrl, shift, alt;
     int fn;  // registry reference
     bool wasDown;
+    uint64_t id;  // its connection's id
 };
 std::vector<Hotkey> g_hotkeys;
+
+// Removes the handler or hotkey with this connection id; false when it is already gone.
+bool Disconnect(lua_State* L, uint64_t id, bool remove)
+{
+    for (auto& [event, hs] : g_handlers)
+        for (size_t i = 0; i < hs.size(); ++i)
+            if (hs[i].id == id) {
+                if (remove) {
+                    lua_unref(L, hs[i].ref);
+                    hs.erase(hs.begin() + i);
+                    InterlockedDecrement(&g_handlerCount);
+                }
+                return true;
+            }
+    for (size_t i = 0; i < g_hotkeys.size(); ++i)
+        if (g_hotkeys[i].id == id) {
+            if (remove) {
+                lua_unref(L, g_hotkeys[i].fn);
+                g_hotkeys.erase(g_hotkeys.begin() + i);
+            }
+            return true;
+        }
+    return false;
+}
+
+int ConnectionDisconnect(lua_State* L)
+{
+    Disconnect(L, *static_cast<uint64_t*>(luaL_checkudata(L, 1, kConnection)), true);
+    return 0;
+}
+
+// connection.connected, connection:disconnect()
+int ConnectionIndex(lua_State* L)
+{
+    uint64_t id = *static_cast<uint64_t*>(luaL_checkudata(L, 1, kConnection));
+    const char* key = luaL_checkstring(L, 2);
+    if (strcmp(key, "connected") == 0)
+        lua_pushboolean(L, Disconnect(L, id, false));
+    else if (strcmp(key, "disconnect") == 0)
+        lua_pushcfunction(L, ConnectionDisconnect, "disconnect");
+    else
+        luaL_error(L, "a Connection has no field '%s' (it has connected and disconnect)", key);
+    return 1;
+}
+
+int ConnectionToString(lua_State* L)
+{
+    uint64_t id = *static_cast<uint64_t*>(luaL_checkudata(L, 1, kConnection));
+    lua_pushstring(L, Disconnect(L, id, false) ? "Connection (connected)" : "Connection (disconnected)");
+    return 1;
+}
 
 const char* const kReservedKeys[][2] = {  // Ribosome's own
     {"Ctrl+Shift+A", "FXAA"},
@@ -303,22 +371,23 @@ int InputBind(lua_State* L)
     for (const auto& r : kReservedKeys)
         if (k.keys == r[0]) {
             Log("[%s] input.bind: %s is Ribosome's key for %s; this binding is ignored", k.mod.c_str(), r[0], r[1]);
-            lua_pushboolean(L, false);
+            lua_pushnil(L);
             return 1;
         }
     for (const Hotkey& h : g_hotkeys)
         if (h.keys == k.keys) {
             Log("[%s] input.bind: %s is already bound by %s; this binding is ignored", k.mod.c_str(),
                 k.keys.c_str(), h.mod == k.mod ? "this mod" : ("the mod " + h.mod).c_str());
-            lua_pushboolean(L, false);
+            lua_pushnil(L);
             return 1;
         }
     lua_pushvalue(L, 2);
     k.fn = lua_ref(L, -1);
     lua_pop(L, 1);
     k.wasDown = true;  // a key already held when the binding is made doesn't count as a press
+    k.id = g_nextConnection++;
     g_hotkeys.push_back(k);
-    lua_pushboolean(L, true);
+    PushConnection(L, k.id);
     return 1;
 }
 
@@ -381,8 +450,7 @@ int LuaOn(lua_State* L)
         known = known || strcmp(e, event) == 0;
     if (!known)
         luaL_error(L, "unknown event '%s'", event);
-    AddHandler(L, event, 2);
-    return 0;
+    return AddHandler(L, event, 2);
 }
 
 // editor.on(name, handler): its own entry point so each handler's argument has one type (an EditorEvent) for the checker
@@ -395,8 +463,7 @@ int EditorOn(lua_State* L)
         known = known || strcmp(e, name) == 0;
     if (!known)
         luaL_error(L, "unknown editor event '%s' (editor events: enter, leave, partFromPalette)", name);
-    AddHandler(L, std::string("editor.") + name, 2);
-    return 0;
+    return AddHandler(L, std::string("editor.") + name, 2);
 }
 
 // settings.on("changed", handler): the mod's own options, changed in the Mods tab while the game runs
@@ -406,8 +473,7 @@ int SettingsOn(lua_State* L)
     luaL_checktype(L, 2, LUA_TFUNCTION);
     if (strcmp(name, "changed") != 0)
         luaL_error(L, "unknown settings event '%s' (settings events: changed)", name);
-    AddHandler(L, "settings.changed", 2);
-    return 0;
+    return AddHandler(L, "settings.changed", 2);
 }
 
 bool ReadFile(const std::wstring& path, std::string& out)
@@ -784,6 +850,14 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, SettingsOn, "on");
     lua_setfield(L, -2, "on");
     lua_setglobal(L, "settings");
+    luaL_newmetatable(L, kConnection);
+    lua_pushcfunction(L, ConnectionIndex, "__index");
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, ConnectionToString, "__tostring");
+    lua_setfield(L, -2, "__tostring");
+    lua_pushstring(L, "Connection");
+    lua_setfield(L, -2, "__type");
+    lua_pop(L, 1);
     luaL_sandbox(L);  // globals and libraries become read-only
 
     g_L = L;  // kept: the handlers live in it
@@ -850,6 +924,8 @@ void EmitTo(const char* event, const std::string* onlyMod, const std::function<v
         std::vector<Handler> hs = it->second;  // a handler may register more
         for (const Handler& h : hs) {
             if (onlyMod && h.mod != *onlyMod)
+                continue;
+            if (!Disconnect(L, h.id, false))  // disconnected by an earlier handler of this event
                 continue;
             lua_getref(L, h.ref);
             lua_pushvalue(L, top + 1);  // every handler gets the same table: changes pass along
