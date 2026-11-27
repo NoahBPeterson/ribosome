@@ -44,7 +44,9 @@ int Setting(const wchar_t* key, int fallback)
 void LogOpen()
 {
     InitializeCriticalSection(&g_logLock);
-    g_log = _wfopen((HomeDir() + L"ribosome.log").c_str(), L"wb");
+    std::wstring log = HomeDir() + L"ribosome.log";
+    MoveFileExW(log.c_str(), (log + L".1").c_str(), MOVEFILE_REPLACE_EXISTING);  // the previous run's, kept once
+    g_log = _wfopen(log.c_str(), L"wb");
 }
 
 void Log(const char* fmt, ...)

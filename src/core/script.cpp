@@ -33,6 +33,8 @@ namespace ribosome {
 
 namespace {
 
+std::string CallerMod(lua_State* L);
+
 // print(...) writes to ribosome.log, prefixed with the script's name.
 int LuaPrint(lua_State* L)
 {
@@ -46,9 +48,7 @@ int LuaPrint(lua_State* L)
         line.append(s, len);
         lua_pop(L, 1);
     }
-    lua_Debug ar;
-    const char* src = lua_getinfo(L, 1, "s", &ar) ? ar.short_src : "?";
-    Log("[%s] %s", src, line.c_str());
+    Log("[%s/init.luau] %s", CallerMod(L).c_str(), line.c_str());
     return 0;
 }
 
@@ -70,12 +70,18 @@ struct LoadedMod {
 };
 std::map<std::string, LoadedMod> g_loaded;  // folder name -> the mods that run, for settings.get
 
-// The running script's mod: its chunk is named "<folder>/init.luau".
+// The running script's mod: the nearest Lua function on the stack whose chunk is "<folder>/init.luau" (not
+// just the caller, which is pcall when a script writes pcall(storage.set, ...)).
 std::string CallerMod(lua_State* L)
 {
     lua_Debug ar;
-    std::string src = lua_getinfo(L, 1, "s", &ar) ? ar.short_src : "?";
-    return src.substr(0, src.find('/'));
+    for (int level = 1; lua_getinfo(L, level, "s", &ar); ++level) {
+        std::string src = ar.short_src ? ar.short_src : "";
+        size_t slash = src.find('/');
+        if (slash != std::string::npos && src.compare(slash, std::string::npos, "/init.luau") == 0)
+            return src.substr(0, slash);
+    }
+    return "?";
 }
 
 const char* const kConnection = "RibosomeConnection";

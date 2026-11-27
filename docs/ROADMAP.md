@@ -98,10 +98,11 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Editor support through luau-lsp and `types/ribosome.d.luau` (checked with ribosome-check, which uses the
       same checker; not yet tried in an editor)
 - [ ] Permissions: a mod asks, the player allows (files, network, ...)
-- [~] Storage: `storage.get(key)` / `storage.set(key, value)`, each mod's saved data in
+- [x] Storage: `storage.get(key)` / `storage.set(key, value)`, each mod's saved data in
       `ribosome\storage\<mod id>.luau` (a Luau table literal, written about a second after a change; a file that
       doesn't read is kept as .bak). Data only (no functions), 1 MB per value, 4 MB per mod. No permission needed:
-      it can only reach its own file. Built (`examples/storage-test`); not yet run in the game
+      it can only reach its own file. Seen in the game (2026-11-27, `examples/storage-test`): a start count and the
+      editors opened survived a restart
 - [x] Object handles, first kind: `Combatant` (health, which scripts can set; damage state; `isPlayer`;
       `destroyed`), from `game.player()` and the combat events' `hit.target` / `hit.attacker`. A handle holds a
       game reference, so it is always safe to use. Seen working: health set, creatures held, deaths seen
