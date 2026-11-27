@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <string>
@@ -489,6 +490,300 @@ bool ReadFile(const std::wstring& path, std::string& out)
     return true;
 }
 
+// ---- storage: each mod's saved data, ribosome\storage\<mod id>.luau ----
+// storage.get(key) / storage.set(key, value). Values are nil, booleans, finite numbers, strings and tables of
+// them (keys strings or numbers, no cycles, at most 32 deep). get returns a copy, so a table changes only through
+// set. The file is a Luau table literal Ribosome writes (sorted keys, so it diffs well) about a second after the
+// last change, and reads back on the mod's first get or set with the scripts' time limit.
+constexpr size_t kMaxStoredValue = 1u << 20, kMaxStore = 4u << 20;
+constexpr int kMaxDepth = 32;
+constexpr double kFlushDelayMs = 1000;
+
+struct Store {
+    int table = 0;                          // registry reference: key -> value
+    std::map<std::string, size_t> sizes;    // key -> its value's size in the file
+    bool dirty = false, broken = false;     // broken: the file didn't read; it is kept as .bak before a write
+    double changedAt = 0;
+};
+std::map<std::string, Store> g_stores;  // mod id -> its store
+
+std::wstring StorePath(const std::string& id)
+{
+    std::wstring w(id.begin(), id.end());  // ids are lowercase ASCII (ValidId)
+    return HomeDir() + L"storage\\" + w + L".luau";
+}
+
+void Quote(std::string& out, const char* p, size_t n)
+{
+    out += '"';
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char c = (unsigned char)p[i];
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += (char)c;
+        } else if (c < 0x20 || c == 0x7f) {
+            char e[8];
+            snprintf(e, sizeof e, "\\x%02x", c);
+            out += e;
+        } else {
+            out += (char)c;
+        }
+    }
+    out += '"';
+}
+
+// The value at `idx` as Luau source, appended to `out`; false with `error` on something that can't be stored.
+bool Serialize(lua_State* L, int idx, std::string& out, int depth, std::string& error)
+{
+    idx = lua_absindex(L, idx);
+    switch (lua_type(L, idx)) {
+    case LUA_TNIL:
+        out += "nil";
+        return true;
+    case LUA_TBOOLEAN:
+        out += lua_toboolean(L, idx) ? "true" : "false";
+        return true;
+    case LUA_TNUMBER: {
+        double d = lua_tonumber(L, idx);
+        if (!std::isfinite(d)) {
+            error = "numbers must be finite (not NaN or infinity)";
+            return false;
+        }
+        char b[40];
+        snprintf(b, sizeof b, "%.17g", d);
+        out += b;
+        return true;
+    }
+    case LUA_TSTRING: {
+        size_t n;
+        const char* p = lua_tolstring(L, idx, &n);
+        Quote(out, p, n);
+        return true;
+    }
+    case LUA_TTABLE: {
+        if (depth >= kMaxDepth) {
+            error = "tables nest more than 32 deep (or contain themselves)";
+            return false;
+        }
+        // keys sorted: numbers first, by value, then strings
+        std::vector<std::pair<double, std::string>> numKeys;
+        std::vector<std::string> strKeys;
+        lua_pushnil(L);
+        while (lua_next(L, idx)) {
+            lua_pop(L, 1);
+            if (lua_type(L, -1) == LUA_TNUMBER && std::isfinite(lua_tonumber(L, -1))) {
+                numKeys.push_back({lua_tonumber(L, -1), ""});
+            } else if (lua_type(L, -1) == LUA_TSTRING) {
+                size_t n;
+                const char* p = lua_tolstring(L, -1, &n);
+                strKeys.emplace_back(p, n);
+            } else {
+                lua_pop(L, 1);
+                error = "table keys must be strings or finite numbers";
+                return false;
+            }
+        }
+        std::sort(numKeys.begin(), numKeys.end());
+        std::sort(strKeys.begin(), strKeys.end());
+        out += "{";
+        bool first = true;
+        auto entry = [&](bool isNum, double d, const std::string& k) -> bool {
+            out += first ? "" : ", ";
+            first = false;
+            out += "[";
+            if (isNum) {
+                char b[40];
+                snprintf(b, sizeof b, "%.17g", d);
+                out += b;
+                lua_pushnumber(L, d);
+            } else {
+                Quote(out, k.data(), k.size());
+                lua_pushlstring(L, k.data(), k.size());
+            }
+            out += "] = ";
+            lua_rawget(L, idx);
+            bool ok = Serialize(L, -1, out, depth + 1, error);
+            lua_pop(L, 1);
+            return ok;
+        };
+        for (const auto& k : numKeys)
+            if (!entry(true, k.first, ""))
+                return false;
+        for (const std::string& k : strKeys)
+            if (!entry(false, 0, k))
+                return false;
+        out += "}";
+        return true;
+    }
+    default:
+        error = std::string("a ") + luaL_typename(L, idx) + " can't be stored (only nil, booleans, numbers, strings and tables)";
+        return false;
+    }
+}
+
+// Loads `text` (Luau source of a value) into a fresh copy on the stack; false (and nothing pushed) on failure.
+bool Deserialize(lua_State* L, const std::string& text, const std::string& name, std::string& error)
+{
+    std::string src = "return " + text;
+    size_t size = 0;
+    char* bytecode = luau_compile(src.data(), src.size(), nullptr, &size);
+    lua_State* T = lua_newthread(L);
+    luaL_sandboxthread(T);
+    int rc = luau_load(T, ("=" + name).c_str(), bytecode, size, 0);
+    free(bytecode);
+    if (rc == 0) {
+        StartLimit(kBudgetMs);
+        rc = lua_pcall(T, 0, 1, 0);
+        g_deadline = 0;
+    }
+    if (rc != 0) {
+        error = lua_tostring(T, -1) ? lua_tostring(T, -1) : "unreadable";
+        lua_pop(L, 1);
+        return false;
+    }
+    lua_xmove(T, L, 1);
+    lua_remove(L, -2);  // the thread
+    return true;
+}
+
+Store& OpenStore(lua_State* L, const std::string& id)
+{
+    Store& st = g_stores[id];
+    if (st.table)
+        return st;
+    std::string text, error;
+    bool read = false;
+    if (ReadFile(StorePath(id), text)) {
+        // the file is "return <table>"; strip the comment and the "return"
+        size_t at = text.find("return");
+        bool pushed = at != std::string::npos && Deserialize(L, text.substr(at + 6), "storage/" + id + ".luau", error);
+        if (pushed && lua_type(L, -1) == LUA_TTABLE) {
+            read = true;
+        } else {
+            if (pushed)
+                lua_pop(L, 1);
+            if (at == std::string::npos)
+                error = "it has no \"return\"";
+            Log("storage: storage\\%s.luau can't be read (%s); %s starts empty, and the file is kept as .bak before "
+                "it is next written", id.c_str(), error.empty() ? "it isn't a table" : error.c_str(), id.c_str());
+            st.broken = true;
+        }
+    }
+    if (!read)
+        lua_newtable(L);
+    int t = lua_gettop(L);
+    lua_pushnil(L);
+    while (lua_next(L, t)) {
+        std::string out, err;
+        Serialize(L, -1, out, 1, err);
+        if (lua_type(L, -2) == LUA_TSTRING)
+            st.sizes[lua_tostring(L, -2)] = out.size();
+        lua_pop(L, 1);
+    }
+    st.table = lua_ref(L, t);
+    lua_pop(L, 1);
+    return st;
+}
+
+std::string CallerModId(lua_State* L, const char* fn)
+{
+    auto mod = g_loaded.find(CallerMod(L));
+    if (mod == g_loaded.end())
+        luaL_error(L, "%s: can't tell which mod is asking", fn);
+    return mod->second.manifest.id;
+}
+
+int StorageGet(lua_State* L)
+{
+    std::string key = luaL_checkstring(L, 1);
+    Store& st = OpenStore(L, CallerModId(L, "storage.get"));
+    lua_getref(L, st.table);
+    lua_getfield(L, -1, key.c_str());
+    if (lua_type(L, -1) == LUA_TTABLE) {  // a copy: the stored table changes only through storage.set
+        std::string text, error;
+        Serialize(L, -1, text, 1, error);
+        lua_pop(L, 2);
+        if (!Deserialize(L, text, "storage", error))
+            luaL_error(L, "storage.get(\"%s\"): %s", key.c_str(), error.c_str());
+        return 1;
+    }
+    lua_remove(L, -2);
+    return 1;
+}
+
+int StorageSet(lua_State* L)
+{
+    std::string key = luaL_checkstring(L, 1);
+    luaL_checkany(L, 2);
+    std::string id = CallerModId(L, "storage.set");
+    std::string text, error;
+    if (!Serialize(L, 2, text, 1, error))
+        luaL_error(L, "storage.set(\"%s\"): %s", key.c_str(), error.c_str());
+    if (text.size() > kMaxStoredValue)
+        luaL_error(L, "storage.set(\"%s\"): the value is %u KB; one value can be at most 1024 KB", key.c_str(),
+                   (unsigned)(text.size() / 1024));
+    Store& st = OpenStore(L, id);
+    size_t total = text.size();
+    for (const auto& [k, n] : st.sizes)
+        if (k != key)
+            total += n;
+    if (total > kMaxStore)
+        luaL_error(L, "storage.set(\"%s\"): this mod's storage would be %u KB; it can be at most 4096 KB", key.c_str(),
+                   (unsigned)(total / 1024));
+    lua_getref(L, st.table);
+    if (lua_isnil(L, 2)) {
+        lua_pushnil(L);
+        st.sizes.erase(key);
+    } else {
+        if (!Deserialize(L, text, "storage", error))  // a copy, so later changes to the script's table don't leak in
+            luaL_error(L, "storage.set(\"%s\"): %s", key.c_str(), error.c_str());
+        st.sizes[key] = text.size();
+    }
+    lua_setfield(L, -2, key.c_str());
+    lua_pop(L, 1);
+    st.dirty = true;
+    st.changedAt = Now();
+    return 0;
+}
+
+// Writes the stores changed at least a second ago (all of them when `all`).
+void FlushStores(bool all)
+{
+    double now = Now();
+    for (auto& [id, st] : g_stores) {
+        if (!st.dirty || (!all && now - st.changedAt < kFlushDelayMs))
+            continue;
+        st.dirty = false;
+        lua_getref(g_L, st.table);
+        std::string text = "-- " + id + "'s saved data (storage.set). Ribosome rewrites this file; keep it as Luau.\nreturn ";
+        std::string error;
+        bool ok = Serialize(g_L, -1, text, 0, error);
+        lua_pop(g_L, 1);
+        if (!ok) {
+            Log("storage: %s can't be saved: %s", id.c_str(), error.c_str());
+            continue;
+        }
+        text += "\n";
+        std::wstring dir = HomeDir() + L"storage", path = StorePath(id), temp = path + L".new";
+        CreateDirectoryW(dir.c_str(), nullptr);
+        if (st.broken) {
+            CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE);
+            st.broken = false;
+        }
+        FILE* f = _wfopen(temp.c_str(), L"wb");
+        if (!f || fwrite(text.data(), 1, text.size(), f) != text.size()) {
+            if (f)
+                fclose(f);
+            Log("storage: could not write storage\\%s.luau", id.c_str());
+            continue;
+        }
+        fclose(f);
+        if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            Log("storage: could not replace storage\\%s.luau (error %lu)", id.c_str(), GetLastError());
+    }
+}
+
+
 struct Mod {
     std::wstring folder;  // the mod's folder, with a trailing backslash
     std::string name;     // the folder's name, for messages
@@ -850,6 +1145,12 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, SettingsOn, "on");
     lua_setfield(L, -2, "on");
     lua_setglobal(L, "settings");
+    lua_newtable(L);
+    lua_pushcfunction(L, StorageGet, "get");
+    lua_setfield(L, -2, "get");
+    lua_pushcfunction(L, StorageSet, "set");
+    lua_setfield(L, -2, "set");
+    lua_setglobal(L, "storage");
     luaL_newmetatable(L, kConnection);
     lua_pushcfunction(L, ConnectionIndex, "__index");
     lua_setfield(L, -2, "__index");
@@ -867,9 +1168,10 @@ void RunScripts(const GameBuild& build)
 
 void RunScheduler()
 {
-    if (!g_L || (g_tasks.empty() && g_hotkeys.empty()))
+    if (!g_L || (g_tasks.empty() && g_hotkeys.empty() && g_stores.empty()))
         return;
     EnterCriticalSection(&g_vm);
+    FlushStores(false);
     PollHotkeys();  // first, so a handler starts this frame
     double now = Now();
     std::vector<Task> due;

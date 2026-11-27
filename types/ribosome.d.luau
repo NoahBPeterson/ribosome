@@ -126,6 +126,20 @@ export type RibosomeSettings = {
     },
 }
 
+--- A value storage can keep: nil, a boolean, a finite number, a string, or a table of them (keys strings or
+--- numbers, no cycles, at most 32 deep).
+export type StorageValue = nil | boolean | number | string | { [string | number]: StorageValue }
+
+declare storage: {
+    --- This mod's saved value for `key`, or nil. A table comes back as a copy: change it, then `set` it again.
+    get: (key: string) -> StorageValue,
+    --- Saves `value` under `key` (nil removes it). It is written to ribosome\storage\<mod id>.luau about a second
+    --- later, and is there the next time the game starts. One value can be at most 1 MB as text, and a mod's
+    --- storage at most 4 MB. Storing a function or anything else outside StorageValue is an error when it runs
+    --- (the type is `unknown` because Luau's table types are invariant: `{ string }` isn't a `StorageValue` table).
+    set: (key: string, value: unknown) -> (),
+}
+
 --- What `on` and `input.bind` return: `disconnect()` removes the handler or key binding (it doesn't run again,
 --- even later in the same event), and `connected` says whether it is still there. Turning a mod off in the Mods
 --- tab disconnects all of its connections.
