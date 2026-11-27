@@ -121,6 +121,9 @@ export type RibosomeSettings = {
         enabled: boolean?,
         --- Option values by option id: true or false for a toggle, one of the choices for a choice.
         options: { [string]: boolean | string }?,
+        --- Hotkeys, the key the mod binds = the key you want instead, like { ["F9"] = "Ctrl+F9" }. Ribosome lists
+        --- each key a mod binds here, as itself, the first time the mod binds it.
+        keys: { [string]: string }?,
         --- There are no other fields.
         [string]: never,
     },

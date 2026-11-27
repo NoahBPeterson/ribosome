@@ -38,6 +38,7 @@ OptionValue DefaultValue(const Option& o);
 struct ModSettings {
     bool enabled = true;
     std::map<std::string, OptionValue> values;  // option id -> value; options not listed have their default
+    std::map<std::string, std::string> keys;    // hotkeys: the key the mod binds -> the key the player wants
 };
 
 // Reads settings.luau (types/ribosome.d.luau: RibosomeSettings). `installed` maps mod ids to their manifests, to

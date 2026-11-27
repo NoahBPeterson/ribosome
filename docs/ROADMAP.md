@@ -128,7 +128,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Hotkeys: `input.bind("Ctrl+Shift+H", fn)`; the handler runs as a task. Exact modifiers, Spore must be the
       active window, Ribosome's own keys are reserved, a second binding of a taken combination is refused with
       the owner's name, and a bad key name is an error that says what the names are (`examples/hotkey-test`,
-      all seen working 2026-11-26). Still to do: unbinding, and letting the player change a mod's keys
+      all seen working 2026-11-26). Unbinding: the returned Connection. The player changes a mod's keys in
+      settings.luau's `keys` (each key a mod binds is listed there, as itself, the first time); built, not yet run
+      in the game. Still to do: changing keys in the Mods tab
 - [x] "Mod options" page in the options menu: a "Mods" tab in the settings screen turns each mod on or off and
       sets each mod's own options, saved to settings.luau (seen working 2026-11-27)
 - [x] Mods tab changes apply at once: a mod turned off is unloaded (its handlers, tasks and hotkeys), one turned on

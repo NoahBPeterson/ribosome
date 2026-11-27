@@ -835,11 +835,26 @@ bool ReadSettings(const std::string& file, const std::string& source,
                         lua_pop(L, 1);
                     }
                 }
+            } else if (key == "keys") {
+                if (!lua_istable(L, -1)) {
+                    errors.push_back(at(key) + "`keys` must be a table of hotkeys, the mod's key = the key you want, like "
+                                               "{ [\"F9\"] = \"Ctrl+F9\" }");
+                } else {
+                    lua_pushnil(L);
+                    while (lua_next(L, -2)) {
+                        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING || !*lua_tostring(L, -1))
+                            errors.push_back(at("keys") + "each hotkey is [\"the mod's key\"] = \"the key you want\", "
+                                                          "both strings, like [\"F9\"] = \"Ctrl+F9\"");
+                        else
+                            ms.keys[lua_tostring(L, -2)] = lua_tostring(L, -1);
+                        lua_pop(L, 1);
+                    }
+                }
             } else {
-                std::string near = key.empty() ? "" : Nearest(key, {"enabled", "options"});
+                std::string near = key.empty() ? "" : Nearest(key, {"enabled", "options", "keys"});
                 errors.push_back(at(key) + (key.empty() ? std::string("an entry without a name") : "`" + key + "`") +
                                  " is not a settings field" + (near.empty() ? "" : "; did you mean `" + near + "`?") +
-                                 " (a mod's entry has `enabled` and `options`)");
+                                  " (a mod's entry has `enabled`, `options` and `keys`)");
             }
             lua_pop(L, 1);
         }
@@ -855,10 +870,11 @@ std::string WriteSettings(const std::map<std::string, ModSettings>& settings,
                           const std::map<std::string, const Manifest*>& installed)
 {
     std::string t =
-        "-- Ribosome's settings: which mods are on, and each mod's options. Ribosome writes this file when the game\n"
-        "-- starts and when you change something in the Mods tab of the options screen. You can also edit it while\n"
-        "-- the game is closed: it is checked when the game starts, a mistake is written to ribosome.log with its\n"
-        "-- line, and that entry keeps its default. The format is RibosomeSettings in types/ribosome.d.luau.\n"
+        "-- Ribosome's settings: which mods are on, each mod's options and its hotkeys. Ribosome writes this file\n"
+        "-- when the game starts and when you change something in the Mods tab of the options screen. You can also\n"
+        "-- edit it while the game is closed: it is checked when the game starts, a mistake is written to\n"
+        "-- ribosome.log with its line, and that entry keeps its default. The format is RibosomeSettings in\n"
+        "-- types/ribosome.d.luau.\n"
         "local settings: RibosomeSettings = {\n";
     auto entry = [&](const std::string& id, const ModSettings* s, const Manifest* m) {
         t += "    [" + Quote(id) + "] = {" + (m ? "  -- " + m->name + " " + m->version : std::string("  -- not installed")) + "\n";
@@ -890,6 +906,12 @@ std::string WriteSettings(const std::map<std::string, ModSettings>& settings,
             t += "        options = {\n";
             for (const auto& [line, note] : rows)
                 t += "            " + line + (note.empty() ? "" : "  -- " + note) + "\n";
+            t += "        },\n";
+        }
+        if (s && !s->keys.empty()) {
+            t += "        keys = {  -- hotkeys: the mod's key = the key you want (Ctrl, Shift, Alt + a key)\n";
+            for (const auto& [from, to] : s->keys)
+                t += "            [" + Quote(from) + "] = " + Quote(to) + ",\n";
             t += "        },\n";
         }
         t += "    },\n";

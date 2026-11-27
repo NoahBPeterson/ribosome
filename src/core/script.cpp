@@ -366,6 +366,8 @@ bool ParseKeys(const std::string& text, Hotkey& k, std::string& error)
     return true;
 }
 
+void RememberKey(const std::string& id, const std::string& keys);
+
 int InputBind(lua_State* L)
 {
     std::string text = luaL_checkstring(L, 1);
@@ -375,6 +377,34 @@ int InputBind(lua_State* L)
     if (!ParseKeys(text, k, error))
         luaL_error(L, "input.bind(\"%s\"): %s", text.c_str(), error.c_str());
     k.mod = CallerMod(L);
+    // the player's own key for it, from settings.luau's `keys` (an unknown key is listed there, as itself)
+    auto lm = g_loaded.find(k.mod);
+    if (lm != g_loaded.end()) {
+        std::string chosen, wrong;
+        for (const auto& [from, to] : lm->second.settings.keys) {
+            Hotkey f;
+            if (ParseKeys(from, f, wrong) && f.keys == k.keys)
+                chosen = to;
+        }
+        wrong.clear();
+        if (chosen.empty()) {
+            RememberKey(lm->second.manifest.id, k.keys);
+        } else if (chosen != k.keys) {
+            Hotkey c;
+            if (ParseKeys(chosen, c, wrong)) {
+                Log("[%s] input.bind: %s is %s, the player's choice (settings.luau)", k.mod.c_str(), k.keys.c_str(),
+                    c.keys.c_str());
+                k.keys = c.keys;
+                k.vk = c.vk;
+                k.ctrl = c.ctrl;
+                k.shift = c.shift;
+                k.alt = c.alt;
+            } else {
+                Log("settings: %s's key for %s, \"%s\": %s; the mod's own key is used", lm->second.manifest.id.c_str(),
+                    k.keys.c_str(), chosen.c_str(), wrong.c_str());
+            }
+        }
+    }
     for (const auto& r : kReservedKeys)
         if (k.keys == r[0]) {
             Log("[%s] input.bind: %s is Ribosome's key for %s; this binding is ignored", k.mod.c_str(), r[0], r[1]);
@@ -850,6 +880,35 @@ void ApplySettings(std::vector<Mod>& mods)
 
 }  // namespace
 
+namespace {
+bool g_keysAdded = false;  // a mod bound a key settings.luau doesn't list yet
+
+// Lists a key a mod binds in settings.luau's `keys` (as itself, for the player to change), written once the
+// mods have run (WriteNewKeys).
+void RememberKey(const std::string& id, const std::string& keys)
+{
+    for (InstalledMod& m : g_installed)
+        if (m.manifest.id == id)
+            m.settings.keys[keys] = keys;
+    for (auto& [folder, loaded] : g_loaded)
+        if (loaded.manifest.id == id)
+            loaded.settings.keys[keys] = keys;
+    g_fileSettings[id].keys[keys] = keys;
+    g_keysAdded = true;
+}
+
+void WriteNewKeys()
+{
+    if (!g_keysAdded || !g_settingsClean)
+        return;
+    g_keysAdded = false;
+    std::map<std::string, const Manifest*> installed;
+    for (const InstalledMod& m : g_installed)
+        installed[m.manifest.id] = &m.manifest;
+    WriteText(HomeDir() + L"settings.luau", WriteSettings(g_fileSettings, installed));
+}
+}  // namespace
+
 std::vector<InstalledMod> InstalledMods() { return g_installed; }
 
 namespace {
@@ -1083,6 +1142,7 @@ void Replan(bool startup)
             Log("mods: %s turned on", m->name.c_str());
         RunInit(*m);
     }
+    WriteNewKeys();
     for (auto& [event, hs] : g_handlers)
         std::stable_sort(hs.begin(), hs.end(), [](const Handler& a, const Handler& b) {
             auto ra = g_rank.find(a.mod), rb = g_rank.find(b.mod);
