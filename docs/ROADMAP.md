@@ -62,8 +62,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] SMAA 1x (high preset), from the reference shaders (`third_party/smaa`, MIT). `antialiasing=0/1/2` (off,
       FXAA, SMAA); Ctrl+Shift+A cycles them
 - [x] Sharpening with FSR 1's RCAS filter, after anti-aliasing: off, low, medium, high (`sharpening=0..3`)
-- [ ] Base Spore (`SporeBin`): its addresses are in the tables, but only Galactic Adventures has been run
-      with the graphics features
+- [x] Base Spore (`SporeBin`): played into the cell stage (Steam, CrossOver) with 4x supersampling, SMAA and
+      sharpening 3 switched on in the game, 2026-11-28
 
 ## Milestone 2: hooks by name
 

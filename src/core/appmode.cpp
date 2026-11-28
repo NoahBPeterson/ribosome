@@ -38,6 +38,9 @@ const ModeName kModes[] = {
     {0x02ccd1d2u, "galaxy"},         // the galaxy screen with the saved games, first after start
     {0x01654c08u, "loading"},        // briefly, between the galaxy and a game (seen 2026-11-27)
     {0x01654c01u, "game"},           // a saved game, creature stage (seen 2026-11-27)
+    {0x8916f92du, "new game"},       // base Spore: after picking a planet for a new game, before the cell stage
+    {0x01654c00u, "cell"},           // base Spore: the cell stage (seen 2026-11-28)
+    {0x00dbdba1u, "cell editor"},    // base Spore: after mating in the cell stage (seen 2026-11-28)
 };
 
 using SwitchModeFn = void(__fastcall*)(void* app, void* edx, int index);
