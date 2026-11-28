@@ -12,6 +12,17 @@
 //   +0x34 damage state, +0x38 health       GetDamageState; TakeHit's subtraction
 //   SP::NounManager() +0x54 the player's creature; its combatant at +0x5a8   GetAvatar; measured in a fight
 //
+// The second kind is the creature (SP::cCreatureAnimal), from a combatant whose owner (vtable +0x0c) is one: the
+// player's combatant's owner is the player's creature itself (seen in the game). Galactic Adventures only, for
+// now: the creature's vtable is known there (link-time 0x0146a080). Held through its combatant's reference.
+//   +0xc0 the spatial part (SP::cSpatialObject): the creature vtable's thunks into it start with
+//     `sub ecx, 0xc0`; its vtable (0x01469ec0) slot 11 is `lea eax, [ecx + 4]; ret` (the position) and slot 12
+//     `lea eax, [ecx + 0x10]; ret` (the orientation), as the decompilation's header has them (mPosition +0x4,
+//     mOrientation +0x10). Seen in the game: the position moved 10.9 units in 2.5 s of walking, 503.6 units
+//     from the planet's centre, and +0x10 holds a unit quaternion.
+//
+//   local c = game.player().creature  -- a Creature, or nil
+//   c.position (a vector), c.combatant, c.isPlayer, c.destroyed
 //   local me = game.player()          -- a Combatant, or nil outside a game with a player creature
 //   me.health, me.state, me.isPlayer, me.destroyed
 //   me.health = 10                    -- set the health
@@ -33,6 +44,10 @@ namespace {
 constexpr const char* kCombatant = "Combatant";
 constexpr uintptr_t kAddRef = 0x60, kRelease = 0x64, kOwner = 0x0c, kOwnerDestroyed = 0x2c;
 constexpr uintptr_t kDamageState = 0x34, kHealth = 0x38, kAvatar = 0x54, kAvatarCombatant = 0x5a8;
+constexpr const char* kCreature = "Creature";
+constexpr uintptr_t kCreatureVtblGA = 0x0146a080;  // SP::cCreatureAnimal, Galactic Adventures (link-time)
+constexpr uintptr_t kSpatial = 0xc0, kPosition = 0x4;
+uintptr_t g_creatureVtbl = 0;  // live; 0 where unknown (base Spore)
 
 uintptr_t g_nounManager = 0;  // SP::NounManager, live address; 0 until found and verified
 bool g_nounManagerTried = false;
@@ -73,6 +88,8 @@ void ReleaseHandle(lua_State*, void* p)
     h->object = nullptr;
 }
 
+void PushCreature(lua_State* L, void* combatant);
+
 Handle* Check(lua_State* L, int idx) { return static_cast<Handle*>(luaL_checkudata(L, idx, kCombatant)); }
 
 int Index(lua_State* L)
@@ -91,12 +108,14 @@ int Index(lua_State* L)
         float v = 0;
         ReadMem(reinterpret_cast<uintptr_t>(h->object) + kHealth, &v, sizeof v);
         lua_pushnumber(L, v);
+    } else if (strcmp(key, "creature") == 0) {
+        PushCreature(L, h->object);
     } else if (strcmp(key, "state") == 0) {
         int v = 0;
         ReadMem(reinterpret_cast<uintptr_t>(h->object) + kDamageState, &v, sizeof v);
         lua_pushinteger(L, v);
     } else {
-        luaL_error(L, "a Combatant has no field '%s'", key);
+        luaL_error(L, "a Combatant has no field '%s' (it has health, state, creature, isPlayer and destroyed)", key);
     }
     return 1;
 }
@@ -125,6 +144,69 @@ int ToString(lua_State* L)
 {
     Handle* h = Check(L, 1);
     lua_pushfstring(L, "Combatant(%p)", h->object);
+    return 1;
+}
+
+// The creature a combatant belongs to, or 0 (a building, a vehicle, or a game without the creature's vtable).
+uintptr_t CreatureOf(void* combatant)
+{
+    if (!g_creatureVtbl || !combatant)
+        return 0;
+    uintptr_t owner = reinterpret_cast<uintptr_t>(CallThis<void*>(combatant, kOwner, nullptr)), vt = 0;
+    if (!owner || owner + kAvatarCombatant != reinterpret_cast<uintptr_t>(combatant) || !ReadMem(owner, &vt, 4) ||
+        vt != g_creatureVtbl)
+        return 0;
+    return owner;
+}
+
+void PushCreature(lua_State* L, void* combatant)
+{
+    if (!CreatureOf(combatant)) {
+        lua_pushnil(L);
+        return;
+    }
+    Handle* h = static_cast<Handle*>(lua_newuserdatadtor(L, sizeof(Handle), ReleaseHandle));
+    h->object = combatant;
+    CallThis<int>(combatant, kAddRef, 0);
+    luaL_getmetatable(L, kCreature);
+    lua_setmetatable(L, -2);
+}
+
+int CreatureIndex(lua_State* L)
+{
+    Handle* h = static_cast<Handle*>(luaL_checkudata(L, 1, kCreature));
+    const char* key = luaL_checkstring(L, 2);
+    bool destroyed = Destroyed(h->object);
+    if (strcmp(key, "destroyed") == 0) {
+        lua_pushboolean(L, destroyed);
+    } else if (strcmp(key, "isPlayer") == 0) {
+        uintptr_t player = PlayerCombatant();
+        lua_pushboolean(L, player && player == reinterpret_cast<uintptr_t>(h->object));
+    } else if (strcmp(key, "combatant") == 0) {
+        PushCombatant(L, h->object);
+    } else if (destroyed) {
+        lua_pushnil(L);
+    } else if (strcmp(key, "position") == 0) {
+        float p[3] = {};
+        ReadMem(reinterpret_cast<uintptr_t>(h->object) - kAvatarCombatant + kSpatial + kPosition, p, sizeof p);
+        lua_pushvector(L, p[0], p[1], p[2]);
+    } else {
+        luaL_error(L, "a Creature has no field '%s' (it has position, combatant, isPlayer and destroyed)", key);
+    }
+    return 1;
+}
+
+int CreatureNewIndex(lua_State* L)
+{
+    luaL_checkudata(L, 1, kCreature);
+    luaL_error(L, "a Creature's '%s' can't be set", luaL_checkstring(L, 2));
+    return 0;
+}
+
+int CreatureToString(lua_State* L)
+{
+    Handle* h = static_cast<Handle*>(luaL_checkudata(L, 1, kCreature));
+    lua_pushfstring(L, "Creature(%p)", reinterpret_cast<char*>(h->object) - kAvatarCombatant);
     return 1;
 }
 
@@ -172,8 +254,25 @@ void PushCombatant(lua_State* L, void* combatant)
     lua_setmetatable(L, -2);
 }
 
-void RegisterHandles(lua_State* L)
+void RegisterHandles(lua_State* L, const GameBuild& build)
 {
+    if (strcmp(build.game, "Galactic Adventures") == 0)
+        g_creatureVtbl = Live(kCreatureVtblGA);
+    luaL_newmetatable(L, kCreature);
+    lua_pushcfunction(L, CreatureIndex, "__index");
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, CreatureNewIndex, "__newindex");
+    lua_setfield(L, -2, "__newindex");
+    lua_pushcfunction(L, Eq, "__eq");
+    lua_setfield(L, -2, "__eq");
+    lua_pushcfunction(L, CreatureToString, "__tostring");
+    lua_setfield(L, -2, "__tostring");
+    lua_pushstring(L, kCreature);
+    lua_setfield(L, -2, "__type");
+    lua_pushstring(L, "locked");
+    lua_setfield(L, -2, "__metatable");
+    lua_pop(L, 1);
+
     luaL_newmetatable(L, kCombatant);
     lua_pushcfunction(L, Index, "__index");
     lua_setfield(L, -2, "__index");

@@ -80,7 +80,7 @@ void RunScheduler();
 void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
                const std::function<void(lua_State*)>& read);
 // Handles (handles.cpp): the `game` table and the Combatant type, registered before the sandbox is sealed.
-void RegisterHandles(lua_State* L);
+void RegisterHandles(lua_State* L, const GameBuild& build);
 // Pushes a Combatant handle (holding one reference), or nil for nullptr. Game thread, inside an event.
 void PushCombatant(lua_State* L, void* combatant);
 // The player creature's combatant (live address), or 0.

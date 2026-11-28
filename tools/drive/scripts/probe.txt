@@ -8,9 +8,9 @@ sleep 4
 click 0.6215 0.4995
 wait mode game
 sleep 25
-dump player 1000
+dump player 200
 key W 2500
 sleep 1
-dump player 1000
+dump player 200
 shot walked
 quit

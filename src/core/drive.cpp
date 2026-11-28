@@ -188,7 +188,13 @@ bool Run(const Step& s, std::string& why)
         uintptr_t base = what == "player" ? PlayerCreature() : 0;
         if (!base || !size || size > 0x4000)
             return why = "dump player <hex size>: no player creature, or a bad size", false;
-        Log("drive: dump of the player creature at %p, 0x%x bytes", (void*)base, size);
+        uintptr_t combatant = PlayerCombatant(), cvt = 0, ownerFn = 0, owner = 0, ovt = 0;
+        if (ReadMem(combatant, &cvt, 4) && ReadMem(cvt + 0x0c, &ownerFn, 4) && ownerFn)
+            owner = reinterpret_cast<uintptr_t(__fastcall*)(uintptr_t, void*)>(ownerFn)(combatant, nullptr);
+        ReadMem(owner, &ovt, 4);
+        Log("drive: dump of the player creature at %p, 0x%x bytes; its combatant %p (vtable %p) has the owner %p "
+            "(vtable %p); the game is at %p (linked at 0x400000)", (void*)base, size, (void*)combatant, (void*)cvt,
+            (void*)owner, (void*)ovt, (void*)GetModuleHandleW(nullptr));
         for (unsigned off = 0; off < size; off += 16) {
             uint32_t v[4] = {};
             ReadMem(base + off, v, sizeof v);

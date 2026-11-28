@@ -1,0 +1,14 @@
+# Creature handles (examples/creature-test): the position printed every 2 s, then walking forward (W) moves it.
+ini startup intro 0
+timeout 120
+wait mode galaxy
+sleep 13
+click 0.334 0.528
+sleep 4
+click 0.6215 0.4995
+wait mode game
+sleep 25
+wait log creature: at
+key W 3000
+sleep 4.5
+quit

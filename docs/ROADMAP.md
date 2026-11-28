@@ -108,7 +108,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       game reference, so it is always safe to use. Seen working: health set, creatures held, deaths seen
 - [x] `destroyed` turns true in the game: two held creatures (one dead, one alive) reported removed on exit to the
       main menu, with no crash. Corpses stay in the world until the planet is left, so killing one is not enough
-- [ ] More kinds of handles: creatures as a whole, buildings, vehicles, planets
+- [~] Creature handles: `combatant.creature` (and `creature.combatant`), with `position`, a vector from the
+      planet's centre, from the creature's spatial part (+0xc0; the shipped getter `lea eax, [ecx + 4]`). Seen in
+      the game (2026-11-27, `examples/creature-test`): the player's creature walked 13 units, at 503.6 from the
+      planet's centre. Galactic Adventures only (the creature's vtable identifies it); other creatures than the
+      player's and the orientation (+0x10, a unit quaternion) are not tried yet
+- [ ] More kinds of handles: buildings, vehicles, planets
 - [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,
       `Deactivate` and `PurchaseBlock`; fields only where byte-exact decompiled code proves them

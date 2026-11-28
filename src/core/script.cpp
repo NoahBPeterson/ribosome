@@ -1227,7 +1227,7 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, LuaOn, "on");
     lua_setfield(L, -2, "on");
     lua_setglobal(L, "ribosome");
-    RegisterHandles(L);
+    RegisterHandles(L, build);
     lua_newtable(L);
     lua_pushcfunction(L, TaskWait, "wait");
     lua_setfield(L, -2, "wait");
