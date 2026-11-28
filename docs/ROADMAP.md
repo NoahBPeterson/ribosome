@@ -164,7 +164,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       step saves `failed.png`; `absent <text>` checks that something didn't happen.
 - [x] `ribosome.ini` `[startup] intro=0` stops the opening movie as it starts, so the galaxy menu is up about 10 s
       sooner (src/core/appmode.cpp). Seen working 2026-11-27.
-- [ ] CI on GitHub Actions: build the DLLs on Windows
+- [x] CI on GitHub Actions (`.github/workflows/build.yml`): on every push and pull request, the DLLs built with
+      MinGW-w64 (kept as the run's artifact) and with MSVC, `ribosome-check` on every example mod, and the
+      manifest's generated files checked; all green 2026-11-27
 - [ ] CI check of every shipped address against the decompilation's fingerprints
 - [ ] Generated script API documentation
 - [ ] Example mods
