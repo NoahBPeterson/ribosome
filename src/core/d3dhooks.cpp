@@ -124,7 +124,7 @@ struct BigTexture {
     IDirect3DTexture9* big;      // the game's (identity only)
     IDirect3DSurface9* level;    // its level 0, as the game binds it as a render target (identity only)
     UINT w, h;                   // the size the game asked for
-    IDirect3DTexture9* small;    // ours: default pool, released before Reset
+    IDirect3DTexture9* copy;     // ours: default pool, released before Reset
     bool dirty;                  // drawn into since the last resolve
 };
 std::vector<BigTexture> g_bigs;
@@ -356,8 +356,8 @@ H(HRESULT, HReset, D3DPRESENT_PARAMETERS* pp)
         }
         g_bigRT = false;
         for (BigTexture& b : g_bigs)
-            if (b.small)
-                b.small->Release();
+            if (b.copy)
+                b.copy->Release();
         g_bigs.clear();  // the game releases and recreates its textures around a Reset
         if (g_resolveState) {
             g_resolveState->Release();
@@ -570,8 +570,8 @@ H(HRESULT, HCreateTexture, UINT w, UINT h, UINT levels, DWORD usage, D3DFORMAT f
             Lock l;
             for (auto it = g_bigs.begin(); it != g_bigs.end();)  // an old entry at a reused address
                 if (it->big == *out || it->level == level) {
-                    if (it->small)
-                        it->small->Release();
+                    if (it->copy)
+                        it->copy->Release();
                     it = g_bigs.erase(it);
                 } else {
                     ++it;
@@ -767,7 +767,7 @@ bool ResolveFail(const char* what, HRESULT hr)
     return false;
 }
 
-// Average each NxN block of b.big into b.small. Every state it changes is restored.
+// Average each NxN block of b.big into b.copy. Every state it changes is restored.
 bool Resolve(IDirect3DDevice9* dev, BigTexture& b)
 {
     HRESULT hr;
@@ -785,14 +785,14 @@ bool Resolve(IDirect3DDevice9* dev, BigTexture& b)
     }
     if (!g_resolveState && FAILED(hr = dev->CreateStateBlock(D3DSBT_ALL, &g_resolveState)))
         return ResolveFail("CreateStateBlock", hr);
-    if (!b.small) {
+    if (!b.copy) {
         D3DSURFACE_DESC d;
         if (FAILED(hr = b.big->GetLevelDesc(0, &d)))
             return ResolveFail("GetLevelDesc", hr);
         if (FAILED(hr = REAL(kCreateTexture, HRESULT, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DTexture9**,
-                             HANDLE*)(dev, b.w, b.h, 1, D3DUSAGE_RENDERTARGET, d.Format, D3DPOOL_DEFAULT, &b.small, nullptr)))
+                             HANDLE*)(dev, b.w, b.h, 1, D3DUSAGE_RENDERTARGET, d.Format, D3DPOOL_DEFAULT, &b.copy, nullptr)))
             return ResolveFail("CreateTexture", hr);
-        Log("supersample: resolving %p (%ux%u) into %p (%ux%u)", (void*)b.big, b.w * g_scale, b.h * g_scale, (void*)b.small,
+        Log("supersample: resolving %p (%ux%u) into %p (%ux%u)", (void*)b.big, b.w * g_scale, b.h * g_scale, (void*)b.copy,
             b.w, b.h);
         b.dirty = true;
     }
@@ -800,7 +800,7 @@ bool Resolve(IDirect3DDevice9* dev, BigTexture& b)
         return true;
 
     IDirect3DSurface9 *target = nullptr, *savedRT = nullptr, *savedDS = nullptr;
-    if (FAILED(hr = b.small->GetSurfaceLevel(0, &target)))
+    if (FAILED(hr = b.copy->GetSurfaceLevel(0, &target)))
         return ResolveFail("GetSurfaceLevel", hr);
     t_internal = true;
     REAL(kGetRenderTarget, HRESULT, DWORD, IDirect3DSurface9**)(dev, 0, &savedRT);
@@ -878,7 +878,7 @@ H(HRESULT, HSetTexture, DWORD stage, IDirect3DBaseTexture9* t)
         for (BigTexture& b : g_bigs)
             if (b.big == t) {
                 if (Resolve(dev, b)) {
-                    t = b.small;
+                    t = b.copy;
                     ++g_texSubs;
                 }
                 break;
