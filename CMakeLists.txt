@@ -9,6 +9,11 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# MSVC: the static runtime (/MT) for everything, the submodules too: no runtime DLL to ship. MinHook's
+# cmake_minimum_required predates policy CMP0091, so the policy's default is set for it.
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Luau: git submodule at third_party/luau, pinned to tag 0.743 (git submodule update --init)
 if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/luau/CMakeLists.txt)
   message(FATAL_ERROR "third_party/luau is empty: run `git submodule update --init`")
@@ -22,7 +27,7 @@ add_subdirectory(third_party/luau EXCLUDE_FROM_ALL)
 add_subdirectory(third_party/minhook EXCLUDE_FROM_ALL)
 
 if(MSVC)
-  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  # set above, before the submodules, so they link the same static runtime
 else()
   # MinGW: no runtime DLLs to ship alongside ours
   add_link_options(-static -static-libgcc -static-libstdc++)
