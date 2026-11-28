@@ -1,0 +1,8 @@
+ini startup intro 0
+timeout 120
+wait log app mode:
+sleep 13
+click 0.334 0.528
+sleep 4
+shot star-c
+quit

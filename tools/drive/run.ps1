@@ -61,9 +61,11 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 1
     $text = ''
     try { $text = [System.IO.File]::ReadAllText($log) } catch {}
+    $exited = $game.HasExited
+    if ($exited) { Start-Sleep -Milliseconds 500; try { $text = [System.IO.File]::ReadAllText($log) } catch {} }
     if ($text -match 'drive: FAILED') { $end = 'failed'; break }
     if ($text -match 'drive: done') { $end = 'done'; break }
-    if ($game.HasExited) { $end = 'exited'; break }
+    if ($exited) { $end = 'exited'; break }
 }
 Start-Sleep -Seconds 2
 if (-not $game.HasExited) {

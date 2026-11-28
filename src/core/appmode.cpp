@@ -35,7 +35,9 @@ struct ModeName {
 };
 // Named as they are seen in the game; the rest are logged by id.
 const ModeName kModes[] = {
-    {0, nullptr},
+    {0x02ccd1d2u, "galaxy"},         // the galaxy screen with the saved games, first after start
+    {0x01654c08u, "loading"},        // briefly, between the galaxy and a game (seen 2026-11-27)
+    {0x01654c01u, "game"},           // a saved game, creature stage (seen 2026-11-27)
 };
 
 using SwitchModeFn = void(__fastcall*)(void* app, void* edx, int index);

@@ -1,0 +1,12 @@
+# Into the creature stage: the saved game on the highlighted star (Rachades on the test laptop), then Play.
+ini startup intro 0
+timeout 120
+wait mode galaxy
+sleep 13
+click 0.334 0.528
+sleep 4
+click 0.6215 0.4995
+wait mode game
+sleep 25
+shot creature
+quit
