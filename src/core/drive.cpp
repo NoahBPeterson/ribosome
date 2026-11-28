@@ -7,7 +7,9 @@
 //   timeout 120            how many seconds each later wait may take (120 to start with)
 //   sleep 2.5              wait that long
 //   wait mode <name|0xid>  until the game is in that app mode (appmode.cpp logs each switch as "app mode: ...")
-//   wait log <text>        until a log line written after the previous step contains the text
+//   wait log <text>        until a log line written since the previous step began contains the text
+//   dump player <hex size> log the player creature's memory (research: finding fields)
+//   absent <text>          fails if a log line written since the drive began contains the text
 //   move <fx> <fy>         put the mouse there: fractions of the game window's inside, 0.5 0.5 is the centre
 //   click <fx> <fy>        move there and click the left button
 //   key <keys> [ms]        press and release keys as input.bind names them ("F9", "Ctrl+F9"), held ms (80)
@@ -15,8 +17,8 @@
 //   quit                   save the mods' storage and end the game
 //   ini <section> <key> <value>  set in ribosome.ini by tools/drive.sh before the game starts (skipped here)
 //
-// Each step is logged ("drive: 3/9 click 0.5 0.62"). A wait that runs out logs "drive: FAILED ..." and ends the
-// game; the last line is "drive: done" or "drive: FAILED ...", which tools/drive.sh waits for. Input goes through
+// Each step is logged ("drive: 3/9 click 0.5 0.62"). A wait that runs out logs "drive: FAILED ...", saves the
+// screen as <home>\drive\failed.png and ends the game; the last line is "drive: done" or "drive: FAILED ...", which tools/drive.sh waits for. Input goes through
 // SendInput, as if from the mouse and keyboard, so the game must be the foreground window in the signed-in
 // session (tools/drive.sh starts it there).
 #define WIN32_LEAN_AND_MEAN
@@ -24,6 +26,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -42,7 +45,8 @@ struct Step {
 };
 
 double g_timeout = 120;
-uint64_t g_stepFrom = 0;  // the log's line count when the previous step ended
+uint64_t g_driveFrom = 0;  // the log's line count when the drive began
+uint64_t g_stepFrom = 0;  // the log's line count when the previous step began (its click may log at once)
 
 struct FindWindow {
     HWND best = nullptr;
@@ -177,6 +181,32 @@ bool Run(const Step& s, std::string& why)
         }
         return why = "wait takes mode or log", false;
     }
+    if (s.verb == "dump") {  // dump player <bytes>: research, the player creature's memory as hex and floats
+        std::string what;
+        unsigned size = 0;
+        in >> what >> std::hex >> size;
+        uintptr_t base = what == "player" ? PlayerCreature() : 0;
+        if (!base || !size || size > 0x4000)
+            return why = "dump player <hex size>: no player creature, or a bad size", false;
+        Log("drive: dump of the player creature at %p, 0x%x bytes", (void*)base, size);
+        for (unsigned off = 0; off < size; off += 16) {
+            uint32_t v[4] = {};
+            ReadMem(base + off, v, sizeof v);
+            float f[4];
+            memcpy(f, v, sizeof f);
+            Log("drive: +%04x  %08x %08x %08x %08x  %g %g %g %g", off, v[0], v[1], v[2], v[3], f[0], f[1], f[2], f[3]);
+        }
+        return true;
+    }
+    if (s.verb == "absent") {
+        std::string text;
+        std::getline(in >> std::ws, text);
+        if (text.empty())
+            return why = "absent needs text", false;
+        if (LogHasSince(g_driveFrom, text.c_str()))
+            return why = "a log line has \"" + text + "\"", false;
+        return true;
+    }
     if (s.verb == "move" || s.verb == "click") {
         double fx = -1, fy = -1;
         if (!(in >> fx >> fy) || fx < 0 || fx > 1 || fy < 0 || fy > 1)
@@ -246,18 +276,22 @@ DWORD WINAPI Drive(void* p)
     std::vector<Step>* steps = static_cast<std::vector<Step>*>(p);
     while (!GameWindow() || !Renderer())
         Sleep(250);
-    g_stepFrom = LogLineCount();
+    g_driveFrom = g_stepFrom = LogLineCount();
     for (size_t i = 0; i < steps->size(); ++i) {
         const Step& s = (*steps)[i];
+        uint64_t began = LogLineCount();
         Log("drive: %u/%u %s", unsigned(i + 1), unsigned(steps->size()), s.text.c_str());
         std::string why;
         bool ok = Run(s, why);
         if (!ok) {
             Log("drive: FAILED at line %d (%s): %s", s.line, s.text.c_str(), why.c_str());
+            g_timeout = 10;  // the screen as it was, for whoever reads the log
+            std::string ignored;
+            Run(Step{s.line, "shot failed", "shot", "failed"}, ignored);
             Quit();
             return 0;
         }
-        g_stepFrom = LogLineCount();
+        g_stepFrom = began;
     }
     Log("drive: done");
     delete steps;

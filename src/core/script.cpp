@@ -224,7 +224,8 @@ int TaskDelay(lua_State* L)
 // a press (not a held key) starts the handler as a task. Modifiers must match exactly, so "Ctrl+H" doesn't fire
 // on Ctrl+Shift+H. The game sees the key as well: a binding adds to what the key does, it can't take it away.
 struct Hotkey {
-    std::string keys;  // canonical, e.g. "Ctrl+Shift+H"
+    std::string keys;  // canonical, e.g. "Ctrl+Shift+H": what the player presses
+    std::string own;   // the key as the mod bound it (canonical); `keys` differs when the player chose another
     std::string mod;   // the mod's folder, for conflict messages
     int vk;
     bool ctrl, shift, alt;
@@ -233,6 +234,7 @@ struct Hotkey {
     uint64_t id;  // its connection's id
 };
 std::vector<Hotkey> g_hotkeys;
+bool g_hotkeysPaused = false;  // while the Mods tab waits for a new key (options.cpp)
 
 // Removes the handler or hotkey with this connection id; false when it is already gone.
 bool Disconnect(lua_State* L, uint64_t id, bool remove)
@@ -294,6 +296,13 @@ const char* const kReservedKeys[][2] = {  // Ribosome's own
 const char kKeyNames[] = "A-Z, 0-9, F1-F12, Numpad0-Numpad9, Space, Enter, Tab, Escape, Backspace, Insert, Delete, "
                          "Home, End, PageUp, PageDown, Up, Down, Left, Right";
 
+const struct { const char* name; int vk; } kNamed[] = {
+    {"Space", VK_SPACE}, {"Enter", VK_RETURN}, {"Tab", VK_TAB}, {"Escape", VK_ESCAPE},
+    {"Backspace", VK_BACK}, {"Insert", VK_INSERT}, {"Delete", VK_DELETE}, {"Home", VK_HOME}, {"End", VK_END},
+    {"PageUp", VK_PRIOR}, {"PageDown", VK_NEXT}, {"Up", VK_UP}, {"Down", VK_DOWN}, {"Left", VK_LEFT},
+    {"Right", VK_RIGHT},
+};
+
 bool SameText(const std::string& a, const char* b)
 {
     return _stricmp(a.c_str(), b) == 0;
@@ -332,12 +341,6 @@ bool ParseKeys(const std::string& text, Hotkey& k, std::string& error)
         *flag = true;
     }
     const std::string& key = parts.back();
-    static const struct { const char* name; int vk; } kNamed[] = {
-        {"Space", VK_SPACE}, {"Enter", VK_RETURN}, {"Tab", VK_TAB}, {"Escape", VK_ESCAPE},
-        {"Backspace", VK_BACK}, {"Insert", VK_INSERT}, {"Delete", VK_DELETE}, {"Home", VK_HOME}, {"End", VK_END},
-        {"PageUp", VK_PRIOR}, {"PageDown", VK_NEXT}, {"Up", VK_UP}, {"Down", VK_DOWN}, {"Left", VK_LEFT},
-        {"Right", VK_RIGHT},
-    };
     std::string name;
     k.vk = 0;
     if (key.size() == 1 && isalnum((unsigned char)key[0])) {
@@ -376,6 +379,7 @@ int InputBind(lua_State* L)
     std::string error;
     if (!ParseKeys(text, k, error))
         luaL_error(L, "input.bind(\"%s\"): %s", text.c_str(), error.c_str());
+    k.own = k.keys;
     k.mod = CallerMod(L);
     // the player's own key for it, from settings.luau's `keys` (an unknown key is listed there, as itself)
     auto lm = g_loaded.find(k.mod);
@@ -433,6 +437,11 @@ void PollHotkeys()
 {
     if (g_hotkeys.empty())
         return;
+    if (g_hotkeysPaused) {  // and a key still held afterwards doesn't count as a press
+        for (Hotkey& h : g_hotkeys)
+            h.wasDown = true;
+        return;
+    }
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     bool active = pid == GetCurrentProcessId();
@@ -913,6 +922,35 @@ std::vector<InstalledMod> InstalledMods() { return g_installed; }
 
 namespace {
 void Replan(bool startup);
+
+// The mod's live hotkeys, to the keys `s` chooses for them (a key the player changed in the Mods tab).
+void RebindKeys(const std::string& folder, const ModSettings& s)
+{
+    for (Hotkey& h : g_hotkeys) {
+        if (h.mod != folder)
+            continue;
+        std::string want = h.own, wrong;
+        for (const auto& [from, to] : s.keys) {
+            Hotkey f;
+            if (ParseKeys(from, f, wrong) && f.keys == h.own)
+                want = to;
+        }
+        Hotkey c;
+        if (!ParseKeys(want, c, wrong) || c.keys == h.keys)
+            continue;
+        if (c.keys == h.own)
+            Log("[%s] input.bind: %s is back to the mod's own key (Mods tab)", folder.c_str(), h.own.c_str());
+        else
+            Log("[%s] input.bind: %s is now %s, the player's choice (Mods tab)", folder.c_str(), h.own.c_str(),
+                c.keys.c_str());
+        h.keys = c.keys;
+        h.vk = c.vk;
+        h.ctrl = c.ctrl;
+        h.shift = c.shift;
+        h.alt = c.alt;
+        h.wasDown = true;
+    }
+}
 void EmitTo(const char* event, const std::string* onlyMod, const std::function<void(lua_State*)>& fill,
             const std::function<void(lua_State*)>& read);
 
@@ -931,6 +969,7 @@ void ApplyLive(const std::string& id, const ModSettings& before, const ModSettin
             if (loaded.manifest.id != id)
                 continue;
             loaded.settings = after;
+            RebindKeys(folder, after);
             for (const Option& o : loaded.manifest.options) {
                 auto value = [&](const ModSettings& st) {
                     auto it = st.values.find(o.id);
@@ -1338,6 +1377,51 @@ bool ParseKeyName(const std::string& text, KeyCombo& out, std::string& error)
     out.alt = k.alt;
     out.name = k.keys;
     return true;
+}
+
+}  // namespace ribosome
+
+namespace ribosome {
+
+void PauseHotkeys(bool paused)
+{
+    EnterCriticalSection(&g_vm);
+    g_hotkeysPaused = paused;
+    LeaveCriticalSection(&g_vm);
+}
+
+bool HotkeysPaused() { return g_hotkeysPaused; }
+
+std::string KeyName(int vk)
+{
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
+        return std::string(1, (char)vk);
+    if (vk >= VK_F1 && vk <= VK_F12)
+        return "F" + std::to_string(vk - VK_F1 + 1);
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
+        return "Numpad" + std::to_string(vk - VK_NUMPAD0);
+    for (const auto& n : kNamed)
+        if (n.vk == vk)
+            return n.name;
+    return "";
+}
+
+std::string KeyTaken(const std::string& modId, const std::string& from, const std::string& keys)
+{
+    for (const auto& r : kReservedKeys)
+        if (keys == r[0])
+            return std::string("Ribosome's key for ") + r[1];
+    std::string folder;
+    for (const auto& [f, loaded] : g_loaded)
+        if (loaded.manifest.id == modId)
+            folder = f;
+    std::string taken;
+    EnterCriticalSection(&g_vm);
+    for (const Hotkey& h : g_hotkeys)
+        if (h.keys == keys && !(h.mod == folder && h.own == from))
+            taken = h.mod == folder ? "this mod's key for " + h.own : "the mod " + h.mod + "'s key";
+    LeaveCriticalSection(&g_vm);
+    return taken;
 }
 
 }  // namespace ribosome

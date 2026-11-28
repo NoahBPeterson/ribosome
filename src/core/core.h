@@ -109,8 +109,20 @@ struct KeyCombo {
     std::string name;  // canonical spelling
 };
 bool ParseKeyName(const std::string& text, KeyCombo& out, std::string& error);
+// The name input.bind uses for a key code ("F9", "Numpad3", "Space"), or "" for a key it doesn't take.
+std::string KeyName(int vk);
+// Who already has `keys` ("the mod x's key", "Ribosome's key for screenshots"), or "" when the mod `modId` may
+// move its key `from` there.
+std::string KeyTaken(const std::string& modId, const std::string& from, const std::string& keys);
+// While true, no hotkey fires (the Mods tab is waiting for the player's new key).
+void PauseHotkeys(bool paused);  // Ribosome's own keys too (HotkeysPaused)
+bool HotkeysPaused();
+// Once per frame on the game's thread (d3dhooks.cpp): the Mods tab's key rows (options.cpp).
+void PollOptions();
 // Writes every mod's changed storage now (script.cpp), e.g. before the process ends.
 void FlushStorage();
+// The player's creature (SP::NounManager()->avatar), or 0 (handles.cpp).
+uintptr_t PlayerCreature();
 
 // ---- the game's app modes (appmode.cpp): the galaxy screen, each editor, space, ... ----
 // Hooks SP::cApp::SwitchMode (each switch is logged as "app mode: ...") and the movie system: with

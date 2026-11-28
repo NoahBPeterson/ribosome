@@ -124,14 +124,16 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Events API: `on` (ribosome, editor, settings) and `input.bind` return a `Connection` with `disconnect()` and
       `connected`; handlers run in load order (milestone 2). Seen working 2026-11-27 (hotkey-test's F10
       disconnects itself after three presses)
-- [ ] Settings API: a mod adds its own rows to the options screen (the Render scale row's machinery,
-      generalised)
+- [x] Settings API: folded into the Mods tab, which shows each mod's options (`options` in mod.luau) and
+      hotkeys; a mod doesn't build rows of its own
 - [x] Hotkeys: `input.bind("Ctrl+Shift+H", fn)`; the handler runs as a task. Exact modifiers, Spore must be the
       active window, Ribosome's own keys are reserved, a second binding of a taken combination is refused with
       the owner's name, and a bad key name is an error that says what the names are (`examples/hotkey-test`,
       all seen working 2026-11-26). Unbinding: the returned Connection. The player changes a mod's keys in
       settings.luau's `keys` (each key a mod binds is listed there, as itself, the first time); seen working
-      2026-11-27 (F9 mapped to Ctrl+F9 by a test drive). Still to do: changing keys in the Mods tab
+      2026-11-27 (F9 mapped to Ctrl+F9 by a test drive). The Mods tab changes them too: a row per key, "Change..."
+      then the new key; it works at once, a taken key is refused with its owner, "Default" puts the mod's key
+      back (seen working 2026-11-27, `tools/drive/scripts/keys.txt`)
 - [x] "Mod options" page in the options menu: a "Mods" tab in the settings screen turns each mod on or off and
       sets each mod's own options, saved to settings.luau (seen working 2026-11-27)
 - [x] Mods tab changes apply at once: a mod turned off is unloaded (its handlers, tasks and hotkeys), one turned on
@@ -153,7 +155,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       press keys, save screenshots, quit; src/core/drive.cpp), and `tools/drive.sh` deploys, runs a drive on the
       test machine and collects the log and screenshots. Every app mode switch is logged. On the test
       laptop (2026-11-27) `tools/drive/scripts/creature.txt` goes from launch to the creature stage of the saved
-      game in about 45 s, and `hotkeys.txt` runs the hotkey test there.
+      game in about 45 s, and `hotkeys.txt` runs the hotkey test there, `keys.txt` the Mods tab's key rows. A failed
+      step saves `failed.png`; `absent <text>` checks that something didn't happen.
 - [x] `ribosome.ini` `[startup] intro=0` stops the opening movie as it starts, so the galaxy menu is up about 10 s
       sooner (src/core/appmode.cpp). Seen working 2026-11-27.
 - [ ] CI on GitHub Actions: build the DLLs on Windows

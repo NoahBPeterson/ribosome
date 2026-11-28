@@ -136,7 +136,7 @@ int GamePlayer(lua_State* L)
 
 }  // namespace
 
-uintptr_t PlayerCombatant()
+uintptr_t PlayerCreature()
 {
     if (!g_nounManagerTried) {  // on first use, on a game thread: the code is in place by then
         g_nounManagerTried = true;
@@ -148,9 +148,15 @@ uintptr_t PlayerCombatant()
         return 0;
     uintptr_t nm = reinterpret_cast<uintptr_t(__cdecl*)()>(g_nounManager)();
     uintptr_t avatar = 0;
-    if (!nm || !ReadMem(nm + kAvatar, &avatar, sizeof avatar) || !avatar)
+    if (!nm || !ReadMem(nm + kAvatar, &avatar, sizeof avatar))
         return 0;
-    return avatar + kAvatarCombatant;
+    return avatar;
+}
+
+uintptr_t PlayerCombatant()
+{
+    uintptr_t avatar = PlayerCreature();
+    return avatar ? avatar + kAvatarCombatant : 0;
 }
 
 void PushCombatant(lua_State* L, void* combatant)

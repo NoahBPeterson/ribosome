@@ -144,7 +144,7 @@ bool HotkeyPressed(int key, bool& wasDown)
                 (GetAsyncKeyState(key) & 0x8000);
     bool edge = down && !wasDown;
     wasDown = down;
-    if (!edge)
+    if (!edge || HotkeysPaused())  // the Mods tab is waiting for a mod's new key: the press is for it
         return false;
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);

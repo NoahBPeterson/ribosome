@@ -1,0 +1,61 @@
+# Changing a mod's key in the Mods tab (examples/hotkey-test, whose F9 settings.luau maps to Ctrl+F9 or F9):
+# Escape menu > Ajustes > Mods, then the "Tecla F9" row: a new key (Ctrl+F8) works at once, a key Ribosome
+# owns (Ctrl+Shift+S) is refused (and takes no screenshot), "Default" puts F9 back, Escape cancels (and the game closes the
+# settings screen: it sees Escape too). Positions: 1720x967, Spanish.
+ini startup intro 0
+timeout 120
+wait mode galaxy
+sleep 13
+click 0.334 0.528
+sleep 4
+click 0.6215 0.4995
+wait mode game
+sleep 25
+key Escape
+sleep 2
+click 0.456 0.543
+wait log Mods tab added
+sleep 2
+click 0.3663 0.6484
+sleep 2
+# a new key
+click 0.625 0.6629
+sleep 1
+click 0.5872 0.6815
+wait log waiting for ribosome.hotkey-test's new key for F9
+sleep 0.5
+shot waiting
+key Ctrl+F8
+wait log key F9 set to Ctrl+F8
+sleep 1
+shot ctrl-f8
+key Ctrl+F8
+wait log F9: done
+# a key that is taken
+click 0.625 0.6629
+sleep 1
+click 0.5872 0.6815
+wait log waiting for
+key Ctrl+Shift+S
+wait log stays Ctrl+F8
+sleep 1
+# Ribosome's own screenshot key didn't fire as well
+absent screenshot: requested
+# back to the mod's own key
+sleep 1
+click 0.625 0.6629
+sleep 1
+click 0.5872 0.7032
+wait log back to the mod's own key
+sleep 1
+shot default
+# cancelled
+click 0.625 0.6629
+sleep 1
+click 0.5872 0.6815
+wait log waiting for
+key Escape
+wait log no new key
+sleep 1
+shot cancelled
+quit

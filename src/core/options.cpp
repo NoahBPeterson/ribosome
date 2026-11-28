@@ -214,25 +214,35 @@ constexpr float kNoteExtra = 8.0f;
 struct ModWords {
     const char* locale;
     const wchar_t *tab, *on, *off, *none;
+    const wchar_t *key, *change, *waiting, *reset;  // key rows: "Hotkey F9", its drop-down's "Change...", ...
 };
 const ModWords kModWords[] = {
-    {"en-us", L"Mods", L"On", L"Off", L"No mods are installed."},
+    {"en-us", L"Mods", L"On", L"Off", L"No mods are installed.",
+     L"Hotkey", L"Change\u2026", L"Press a key\u2026", L"Default: "},
     {"es-es", L"Mods", L"Activado", L"Desactivado",
-     L"No hay mods instalados."},
+     L"No hay mods instalados.",
+     L"Tecla", L"Cambiar\u2026", L"Pulsa una tecla\u2026", L"Predeterminada: "},
     {"fr-fr", L"Mods", L"Activ\u00e9", L"D\u00e9sactiv\u00e9",
-     L"Aucun mod n'est install\u00e9."},
+     L"Aucun mod n'est install\u00e9.",
+     L"Touche", L"Changer\u2026", L"Appuyez sur une touche\u2026", L"Par d\u00e9faut : "},
     {"de-de", L"Mods", L"An", L"Aus",
-     L"Keine Mods installiert."},
+     L"Keine Mods installiert.",
+     L"Taste", L"\u00c4ndern\u2026", L"Taste dr\u00fccken\u2026", L"Standard: "},
     {"it-it", L"Mod", L"Attivata", L"Disattivata",
-     L"Nessuna mod installata."},
+     L"Nessuna mod installata.",
+     L"Tasto", L"Cambia\u2026", L"Premi un tasto\u2026", L"Predefinito: "},
     {"nl-nl", L"Mods", L"Aan", L"Uit",
-     L"Er zijn geen mods ge\u00efnstalleerd."},
+     L"Er zijn geen mods ge\u00efnstalleerd.",
+     L"Toets", L"Wijzigen\u2026", L"Druk op een toets\u2026", L"Standaard: "},
     {"pt-pt", L"Mods", L"Ativado", L"Desativado",
-     L"N\u00e3o h\u00e1 mods instalados."},
+     L"N\u00e3o h\u00e1 mods instalados.",
+     L"Tecla", L"Alterar\u2026", L"Prima uma tecla\u2026", L"Predefinida: "},
     {"pl-pl", L"Mody", L"W\u0142.", L"Wy\u0142.",
-     L"Brak zainstalowanych mod\u00f3w."},
+     L"Brak zainstalowanych mod\u00f3w.",
+     L"Klawisz", L"Zmie\u0144\u2026", L"Naci\u015bnij klawisz\u2026", L"Domy\u015blny: "},
     {"ru-ru", L"\u041c\u043e\u0434\u044b", L"\u0412\u043a\u043b.", L"\u0412\u044b\u043a\u043b.",
-     L"\u041c\u043e\u0434\u044b \u043d\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b."},
+     L"\u041c\u043e\u0434\u044b \u043d\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b.",
+     L"\u041a\u043b\u0430\u0432\u0438\u0448\u0430", L"\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c\u2026", L"\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043b\u0430\u0432\u0438\u0448\u0443\u2026", L"\u041f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e: "},
 };
 const ModWords& ModWordsFor(const std::string& locale)
 {
@@ -292,10 +302,11 @@ bool MoveWindow(void* win, void* to)
 
 void SetFlagOn(void* w, uint32_t flag, bool on) { Virtual<void>(w, 31, flag, on); }
 
-enum class RowKind { Mod, Option, Note };
+enum class RowKind { Mod, Option, Key, Note };
 struct ModRow {
     RowKind kind;
     size_t mod = 0, option = 0;
+    std::string from;  // a key row: the key as the mod binds it (settings.luau's `keys`)
 };
 std::vector<ModRow> g_modRows;
 std::vector<InstalledMod> g_tabMods;
@@ -305,6 +316,22 @@ void* g_modsProc = nullptr;   // the cSPUISettings (as IWinProc) added to it
 void* g_imagePanel = nullptr;  // the Image quality tab's root window
 void* g_imageRows = nullptr;   // the panel holding its rows
 void* g_imageProc = nullptr;   // the cSPUISettings added to it
+
+// "Change...": the next key pressed (with Ctrl, Shift or Alt) becomes the row's key; Escape cancels. Polled each
+// frame (PollOptions), as is refilling a drop-down: never inside its own selection message.
+size_t g_capturing = ~size_t(0);  // the key row waiting for a key
+bool g_captureFresh = false;      // the keys held when it started aren't presses
+bool g_held[256] = {};
+std::vector<size_t> g_refill;     // key rows whose drop-down shows something old
+
+bool g_resume = false;            // hotkeys resume next frame: this frame's checks of Ribosome's keys come later
+
+void StopCapture()
+{
+    if (g_capturing != ~size_t(0))
+        g_resume = true;
+    g_capturing = ~size_t(0);
+}
 
 // A window procedure (IWinProc: Object's AddRef 0, Release 1, Cast 2, then 3; GetPriority 4, GetEventFlags 5,
 // HandleUIMessage 6) on each row and its drop-down: when the pointer enters one or presses it, that row goes to
@@ -455,6 +482,8 @@ void GiveBack(size_t movedMark, size_t copiesMark)
 
 void ForgetModsTab()
 {
+    StopCapture();
+    g_refill.clear();
     if (g_modsPanel && g_modsProc)
         Virtual<void>(g_modsPanel, 66, g_modsProc);  // RemoveProc
     g_modRows.clear();
@@ -692,6 +721,20 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         CurrentScale(), CurrentAntiAliasing(), CurrentSharpening(), locale.c_str(), words.locale);
 }
 
+// A key row's drop-down: the key now, "Change...", and "Default: <the mod's key>" once the player chose another.
+std::string KeyNow(const InstalledMod& m, const std::string& from)
+{
+    auto it = m.settings.keys.find(from);
+    return it != m.settings.keys.end() ? it->second : from;
+}
+std::vector<std::wstring> KeyItems(const InstalledMod& m, const std::string& from)
+{
+    std::vector<std::wstring> items = {Wide(KeyNow(m, from)), g_modWords->change};
+    if (KeyNow(m, from) != from)
+        items.push_back(g_modWords->reset + Wide(from));
+    return items;
+}
+
 void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
 {
     g_modsMovedMark = g_moved.size();
@@ -722,6 +765,8 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         rows.push_back({RowKind::Mod, i, 0});
         for (size_t j = 0; j < g_tabMods[i].manifest.options.size(); ++j)
             rows.push_back({RowKind::Option, i, j});
+        for (const auto& [from, to] : g_tabMods[i].settings.keys)
+            rows.push_back({RowKind::Key, i, 0, from});
     }
     size_t hidden = 0;
     if ((int)rows.size() + 1 > maxRows) {
@@ -761,6 +806,10 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
                         selected = (int)k;
                 }
             }
+        } else if (r.kind == RowKind::Key) {
+            label = std::wstring(words.key) + L" " + Wide(r.from);
+            indent = 16.0f;
+            items = KeyItems(g_tabMods[r.mod], r.from);
         } else {
             label = words.none;
             if (hidden) {
@@ -822,6 +871,30 @@ void ImageSelection(const Message* m, uint32_t pick)
     }
 }
 
+// A key row's new key: saved to settings.luau and the mod's hotkey moves to it at once (script.cpp), unless
+// another binding has it.
+void SetKey(size_t index, const std::string& keys)
+{
+    const ModRow& r = g_modRows[index];
+    InstalledMod& mod = g_tabMods[r.mod];
+    if (KeyNow(mod, r.from) == keys) {
+        Log("options: Mods tab: %s, key %s set to %s (it already was)", mod.manifest.id.c_str(), r.from.c_str(),
+            keys.c_str());
+        return;
+    }
+    std::string taken = KeyTaken(mod.manifest.id, r.from, keys);
+    if (!taken.empty()) {
+        Log("options: Mods tab: %s is %s; %s's %s stays %s", keys.c_str(), taken.c_str(), mod.manifest.id.c_str(),
+            r.from.c_str(), KeyNow(mod, r.from).c_str());
+        return;
+    }
+    ModSettings s = mod.settings;
+    s.keys[r.from] = keys;
+    mod.settings = s;
+    Log("options: Mods tab: %s, key %s set to %s", mod.manifest.id.c_str(), r.from.c_str(), keys.c_str());
+    SaveModSettings(mod.manifest.id, s);
+}
+
 void ModsSelection(const Message* m, uint32_t pick)
 {
     uint32_t index = ~0u;
@@ -840,6 +913,20 @@ void ModsSelection(const Message* m, uint32_t pick)
     InstalledMod& mod = g_tabMods[r.mod];
     ModSettings s = mod.settings;
     std::string what, value;
+    if (r.kind == RowKind::Key) {
+        if (pick == 1) {
+            StopCapture();
+            g_capturing = index;
+            g_captureFresh = true;
+            PauseHotkeys(true);
+            Log("options: Mods tab: waiting for %s's new key for %s (Escape: cancel)", mod.manifest.id.c_str(),
+                r.from.c_str());
+        } else if (pick == 2) {
+            SetKey(index, r.from);
+        }
+        g_refill.push_back(index);
+        return;
+    }
     if (r.kind == RowKind::Mod) {
         if (pick > 1 || s.enabled == (pick == 0))
             return;
@@ -924,6 +1011,67 @@ bool Hook(void** slot, uintptr_t expectedFn, void* hook, void** real, const char
 }
 
 }  // namespace
+
+void PollOptions()
+{
+    if (g_resume && g_capturing == ~size_t(0)) {
+        g_resume = false;
+        PauseHotkeys(false);
+    }
+    if (g_capturing != ~size_t(0) && g_capturing < g_modRows.size()) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        auto held = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+        int pressed = 0;
+        for (int vk = 1; vk < 256; ++vk) {
+            bool down = held(vk);
+            if (down && !g_held[vk] && !g_captureFresh && (vk == VK_ESCAPE || !KeyName(vk).empty()) && !pressed)
+                pressed = vk;
+            g_held[vk] = down;
+        }
+        g_captureFresh = false;
+        if (pressed && pid == GetCurrentProcessId()) {
+            size_t index = g_capturing;
+            StopCapture();
+            if (pressed == VK_ESCAPE) {
+                Log("options: Mods tab: no new key (Escape)");
+            } else {
+                std::string keys = std::string(held(VK_CONTROL) ? "Ctrl+" : "") + (held(VK_SHIFT) ? "Shift+" : "") +
+                                   (held(VK_MENU) ? "Alt+" : "") + KeyName(pressed);
+                SetKey(index, keys);
+            }
+            g_refill.push_back(index);
+        }
+    }
+    if (g_refill.empty() || !g_modsRows)
+        return;
+    std::vector<size_t> refill;
+    refill.swap(g_refill);
+    g_building = true;  // the drop-downs' own selection messages aren't the player's
+    for (size_t index : refill) {
+        if (index >= g_modRows.size() || g_modRows[index].kind != RowKind::Key)
+            continue;
+        void* row = Virtual<void*>(g_modsRows, 60, kModsRow + (uint32_t)index, false);
+        void* menuWin = row ? Virtual<void*>(row, 60, kModsMenu + (uint32_t)index, false) : nullptr;
+        void* menu = menuWin ? Virtual<void*>(menuWin, 3, kMenuInterface) : nullptr;
+        if (!menu) {
+            Log("options: Mods tab: key row %u's drop-down not found", (unsigned)index);
+            continue;
+        }
+        std::vector<std::wstring> items = index == g_capturing ? std::vector<std::wstring>{g_modWords->waiting}
+                                                               : KeyItems(g_tabMods[g_modRows[index].mod],
+                                                                          g_modRows[index].from);
+        Method<void>(g_at.menuReset, menu);
+        const uint32_t itemLayout[3] = {0xa10d844a, 0x510a95b, 0x40464100};
+        for (size_t i = 0; i < items.size(); ++i) {
+            void* item = Method<void*>(g_at.menuAddItem, menu, itemLayout, 0, items[i].c_str(), true);
+            if (item && i == 0)
+                Method<void>(g_at.menuSelect, menu, (void*)nullptr, item);
+        }
+        Virtual<void>(menuWin, 36);  // Invalidate
+    }
+    g_building = false;
+}
 
 void StartOptionsMenu(const GameBuild& build)
 {

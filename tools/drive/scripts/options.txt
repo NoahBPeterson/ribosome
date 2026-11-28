@@ -1,0 +1,24 @@
+# Exploring: Escape in the creature stage.
+ini startup intro 0
+timeout 120
+wait mode galaxy
+sleep 13
+click 0.334 0.528
+sleep 4
+click 0.6215 0.4995
+wait mode game
+sleep 25
+key Escape
+sleep 2
+shot p1
+click 0.456 0.543
+wait log Mods tab added
+sleep 2
+shot s1
+click 0.3663 0.6484
+sleep 2
+shot m1
+click 0.625 0.6629
+sleep 1
+shot d1
+quit

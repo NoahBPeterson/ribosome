@@ -1,0 +1,16 @@
+# Research: the player creature's memory before and after walking forward (W, 2 s), to find its position.
+ini startup intro 0
+timeout 120
+wait mode galaxy
+sleep 13
+click 0.334 0.528
+sleep 4
+click 0.6215 0.4995
+wait mode game
+sleep 25
+dump player 1000
+key W 2500
+sleep 1
+dump player 1000
+shot walked
+quit
