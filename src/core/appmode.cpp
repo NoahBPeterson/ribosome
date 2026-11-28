@@ -74,6 +74,8 @@ void __fastcall SwitchMode(void* app, void* edx, int index)
     InterlockedExchange(&g_mode, (LONG)id);
     InterlockedIncrement(&g_switches);
     Log("app mode: %s (0x%08x, index %d)", AppModeName(id).c_str(), id, index);
+    if (InterlockedCompareExchange(&g_switches, 0, 0) == 1)
+        LogRegistryFix();  // the game has read its install keys by now
 }
 
 bool __fastcall PlayMovie(void* self, void* edx, const unsigned* key, void* options)

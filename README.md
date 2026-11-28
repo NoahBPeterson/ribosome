@@ -13,7 +13,8 @@ Ribosome loads into the game, recognises which executable it is in, and runs the
 setting in the game's own options screen, and high-resolution screenshots. Hooks into game functions for
 scripts come next. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
-Tested: Galactic Adventures (GOG) on Windows 11, and Spore (GOG) under Wine 11.16 on macOS.
+Tested: Galactic Adventures (GOG) on Windows 11, Spore (GOG) under Wine 11.16 on macOS, and Spore (Steam) under
+CrossOver 26.3 on macOS.
 
 Supported executables (the 2024 PC release, Steam or GOG): `SporeBin/SporeApp.exe` (Spore) and
 `SporebinEP1/SporeApp.exe` (Galactic Adventures).
@@ -66,7 +67,15 @@ This installs `version.dll` next to `SporeApp.exe`, and `ribosome/` (the extende
 
 Wine prefers its own built-in `version.dll`. Tell it to load the one in the game folder:
 `WINEDLLOVERRIDES="version=n,b"` (in CrossOver: Wine configuration → Libraries → add `version`, set it to
-"native, then builtin").
+"native, then builtin"). CrossOver ignores `WINEDLLOVERRIDES`; to set it for Spore alone from a terminal:
+`wine --bottle <bottle> reg add 'HKCU\Software\Wine\AppDefaults\SporeApp.exe\DllOverrides' /v version /d native,builtin /f`.
+
+The Steam executables need the Steam client running and signed in in the same bottle or prefix.
+
+Under Wine, unmodded Spore often stops at start with "Could not find the Data directory, we cannot run.
+[1004]": the game reads its registry strings with a length bug that Windows happens to survive. Ribosome fixes
+it as it loads (the game's registry reads are padded with nulls, as Windows leaves them), so with Ribosome
+installed that error is gone.
 
 ## License
 

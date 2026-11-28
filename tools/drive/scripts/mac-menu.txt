@@ -1,0 +1,15 @@
+# The galaxy screen under CrossOver (tools/drive-cx.sh). Supersampling off, so shots show the interface. A game
+# never registered shows Spore's registration dialog: its X (top right), then OK in "Quit registration?", closes it
+# ("Don't prompt me again" stays unticked: the player's choice).
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+sleep 25
+shot g25
+click 0.805 0.1925
+sleep 5
+click 0.689 0.556
+sleep 3
+shot closed
+quit

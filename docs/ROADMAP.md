@@ -24,12 +24,16 @@ needs in turn tell the decompilation which classes to verify first.
 
 - [x] `version.dll` proxy in the game folder; passes every real call through to the system's `version.dll`
 - [x] Build detection by SHA-256: Spore and Galactic Adventures, 2024 release, Steam and GOG
-- [~] Steam executables: recognised by hash, never booted with Ribosome
+- [x] Steam executables: they're wrapped in SteamStub, which decrypts the game's code just before it starts;
+      Ribosome waits for that before it verifies or hooks anything (seen working 2026-11-28, Spore under CrossOver)
 - [x] Luau 0.743 (git submodule), each script in its own sandboxed thread; no file, process or network access
 - [x] `ribosome.log` with timestamps
 - [x] `ribosome.version`, `.game`, `.store`, `.build`, and `print` for scripts
 - [x] Windows 11 (GOG Galactic Adventures), Wine 11.16 (GOG Spore)
-- [ ] CrossOver and Proton
+- [x] CrossOver 26.3 (Steam Spore, 2026-11-28): boots to the galaxy menu with every hook, the Image quality and
+      Mods tabs, hotkeys, clicks. The game's own "[1004] Data directory" failure under Wine is fixed by the proxy
+      (registry strings padded before the game starts)
+- [ ] Proton
 - [ ] Install instructions tested by someone else
 
 ## Graphics: the first mod (native, built into Ribosome for now)
@@ -161,7 +165,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       test machine and collects the log and screenshots. Every app mode switch is logged. On the test
       laptop (2026-11-27) `tools/drive/scripts/creature.txt` goes from launch to the creature stage of the saved
       game in about 45 s, and `hotkeys.txt` runs the hotkey test there, `keys.txt` the Mods tab's key rows. A failed
-      step saves `failed.png`; `absent <text>` checks that something didn't happen.
+      step saves `failed.png`; `absent <text>` checks that something didn't happen. `tools/drive-cx.sh` runs the same
+      drives on this Mac, in the Steam copy of Spore in a CrossOver bottle (`mac-menu.txt`, `mac-options.txt`,
+      `mac-keys.txt`; 2026-11-28). Shots while supersampling hold only the 3D scene (that is the high-resolution
+      screenshot), so drives that look at the interface set `ini graphics supersample 1`.
 - [x] `ribosome.ini` `[startup] intro=0` stops the opening movie as it starts, so the galaxy menu is up about 10 s
       sooner (src/core/appmode.cpp). Seen working 2026-11-27.
 - [x] CI on GitHub Actions (`.github/workflows/build.yml`): on every push and pull request, the DLLs built with

@@ -2,6 +2,17 @@
 // Every export forwards to the real system version.dll; on load it starts Ribosome's core
 // (ribosome\ribosome.dll next to the game executable) on a thread of its own, so nothing heavy
 // runs under the loader lock.
+//
+// One fix can't wait for that thread, because it must be in place before the game's entry point runs:
+// the registry strings. The game reads Spore's install keys (DataDir, Locale, PlayerDir, ...) with
+// RegQueryValueExW into a 0x402-wchar stack buffer, offering it 0x400 bytes, and then keeps "size - 1"
+// characters where size is the byte count it got back: about twice the characters that were written,
+// the rest whatever the stack held. When that tail holds a quote, the game's quote stripping cuts the drive
+// letter off DataDir and the game stops with "Could not find the Data directory, we cannot run. [1004]".
+// On Windows the stack there happens to be harmless; under Wine and CrossOver most launches die this way.
+// So DllMain points the game's import of RegQueryValueExW at RegQueryValueExW_Padded, which after a
+// successful string read zeroes the rest of the buffer the caller offered (never beyond it): the extra
+// characters are then nulls, as Windows leaves them.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -28,6 +39,60 @@ FARPROC Fn(const char* name)
 {
     HMODULE h = Real();
     return h ? GetProcAddress(h, name) : nullptr;
+}
+
+typedef LONG(WINAPI* RegQueryValueExWFn)(HKEY, LPCWSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
+RegQueryValueExWFn g_regQuery = nullptr;
+volatile LONG g_padded = 0;  // string reads padded, reported by the core (ribosome_registry_padded)
+
+LONG WINAPI RegQueryValueExW_Padded(HKEY key, LPCWSTR name, LPDWORD reserved, LPDWORD type, LPBYTE data,
+                                    LPDWORD size)
+{
+    DWORD offered = (data && size) ? *size : 0;
+    DWORD t = 0;
+    LONG r = g_regQuery(key, name, reserved, type ? type : &t, data, size);
+    DWORD got = (r == ERROR_SUCCESS && size) ? *size : 0;
+    DWORD kind = type ? *type : t;
+    if (r == ERROR_SUCCESS && data && (kind == REG_SZ || kind == REG_EXPAND_SZ) && got < offered) {
+        ZeroMemory(data + got, offered - got);
+        InterlockedIncrement(&g_padded);
+    }
+    return r;
+}
+
+// Points the game executable's import of advapi32!RegQueryValueExW at the wrapper. The imports are bound
+// before any DLL's DllMain runs, so this is in place before the game's own code starts.
+void PadRegistryStrings()
+{
+    BYTE* base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
+    IMAGE_DOS_HEADER* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    if (!base || dos->e_magic != IMAGE_DOS_SIGNATURE)
+        return;
+    IMAGE_NT_HEADERS* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress)
+        return;
+    for (IMAGE_IMPORT_DESCRIPTOR* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
+         d->Name; ++d) {
+        if (lstrcmpiA(reinterpret_cast<const char*>(base + d->Name), "advapi32.dll") != 0 || !d->OriginalFirstThunk)
+            continue;
+        IMAGE_THUNK_DATA* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->OriginalFirstThunk);
+        IMAGE_THUNK_DATA* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++slots) {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal))
+                continue;
+            IMAGE_IMPORT_BY_NAME* n = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
+            if (lstrcmpA(reinterpret_cast<const char*>(n->Name), "RegQueryValueExW") != 0)
+                continue;
+            DWORD old;
+            if (!VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, PAGE_READWRITE, &old))
+                return;
+            g_regQuery = reinterpret_cast<RegQueryValueExWFn>(slots->u1.Function);
+            slots->u1.Function = reinterpret_cast<ULONG_PTR>(&RegQueryValueExW_Padded);
+            VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, old, &old);
+            return;
+        }
+    }
 }
 
 DWORD WINAPI StartCore(void*)
@@ -58,11 +123,18 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(self);
+        PadRegistryStrings();
         HANDLE t = CreateThread(nullptr, 0, StartCore, nullptr, 0, nullptr);
         if (t)
             CloseHandle(t);
     }
     return TRUE;
+}
+
+// For the core's log: -1 when the game's RegQueryValueExW import wasn't found, else the string reads padded.
+extern "C" __declspec(dllexport) LONG ribosome_registry_padded()
+{
+    return g_regQuery ? InterlockedCompareExchange(&g_padded, 0, 0) : -1;
 }
 
 // Forwarders. Named Proxy_* so they don't collide with <winver.h>; version.def exports them under

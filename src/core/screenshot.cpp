@@ -140,15 +140,12 @@ int ShotsSaved()
 
 bool HotkeyPressed(int key, bool& wasDown)
 {
-    bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) &&
-                (GetAsyncKeyState(key) & 0x8000);
+    bool down = KeyHeld(VK_CONTROL) && KeyHeld(VK_SHIFT) && KeyHeld(key);
     bool edge = down && !wasDown;
     wasDown = down;
     if (!edge || HotkeysPaused())  // the Mods tab is waiting for a mod's new key: the press is for it
         return false;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    return pid == GetCurrentProcessId();
+    return GameInFront();
 }
 
 bool SaveRenderTarget(IDirect3DDevice9* dev, IDirect3DSurface9* rt, const char* what)

@@ -16,3 +16,4 @@ EXPORTS
     VerLanguageNameW=Proxy_VerLanguageNameW
     VerQueryValueA=Proxy_VerQueryValueA
     VerQueryValueW=Proxy_VerQueryValueW
+    ribosome_registry_padded

@@ -1019,9 +1019,8 @@ void PollOptions()
         PauseHotkeys(false);
     }
     if (g_capturing != ~size_t(0) && g_capturing < g_modRows.size()) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-        auto held = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+        bool front = GameInFront();
+        auto held = [](int vk) { return KeyHeld(vk); };
         int pressed = 0;
         for (int vk = 1; vk < 256; ++vk) {
             bool down = held(vk);
@@ -1030,7 +1029,7 @@ void PollOptions()
             g_held[vk] = down;
         }
         g_captureFresh = false;
-        if (pressed && pid == GetCurrentProcessId()) {
+        if (pressed && front) {
             size_t index = g_capturing;
             StopCapture();
             if (pressed == VK_ESCAPE) {

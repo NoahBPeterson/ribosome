@@ -55,7 +55,16 @@ bool LoadFunctionTable(const GameBuild& build);
 // The link-time address of the function with this name (and declaration, when overloads share the name), or 0.
 uintptr_t FindFunction(const char* name, const char* declaration = nullptr);
 // True when the bytes in memory match the decompilation's fingerprint of the function.
-bool VerifyFunction(const char* name, uintptr_t address);
+bool VerifyFunction(const char* name, uintptr_t address, bool quiet = false);
+// The Steam executables are wrapped in SteamStub, which decrypts the game's code just before the game starts: waits
+// (at most 30 s) until it has, so nothing reads or hooks encrypted code. Returns at once for the GOG ones.
+void WaitForSteamStub();
+// Whether a key is held: as the player holds it (GetAsyncKeyState), or as a test drive holds it (drive.cpp).
+bool KeyHeld(int vk);
+// Whether key presses are meant for the game: its window is in front, or a test drive is pressing keys in it.
+bool GameInFront();
+// Logs whether the version.dll proxy pads the game's registry string reads, and how many it has.
+void LogRegistryFix();
 // Hook a game function by name: verified first, chained with other hooks on it (the newest runs first).
 // `*original` receives what the detour must call to go on. `owner` names the hook in the log.
 bool HookFunction(const char* owner, const char* name, const char* declaration, void* detour, void** original);

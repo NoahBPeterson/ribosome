@@ -1,0 +1,12 @@
+# Input under Wine/CrossOver (tools/drive-cx.sh): the intro skipped, then examples/hotkey-test's keys on the
+# galaxy screen. F9 counts down from 3; Ctrl+Shift+H reports that there is no creature.
+ini startup intro 0
+timeout 120
+wait mode galaxy
+sleep 10
+shot galaxy
+key F9
+wait log F9: done
+key Ctrl+Shift+H
+wait log no creature to report on
+quit

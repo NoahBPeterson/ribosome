@@ -1,0 +1,23 @@
+# The options screen under CrossOver (tools/drive-cx.sh): past the registration dialog (see mac-menu.txt), the
+# Spore button (bottom left) of the galaxy screen, Settings, the Mods tab.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+sleep 25
+shot g25
+click 0.805 0.1925
+sleep 5
+click 0.689 0.556
+sleep 3
+shot closed
+click 0.021 0.966
+sleep 3
+shot spore-button
+click 0.437 0.527
+sleep 3
+shot settings
+click 0.265 0.697
+sleep 2
+shot mods
+quit

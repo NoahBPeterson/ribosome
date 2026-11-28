@@ -114,6 +114,23 @@ void Log(const char* fmt, ...)
     LeaveCriticalSection(&g_logLock);
 }
 
+void LogRegistryFix()
+{
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring dir(path, n);
+    size_t slash = dir.find_last_of(L"\\/");
+    HMODULE proxy = GetModuleHandleW((dir.substr(0, slash + 1) + L"version.dll").c_str());
+    using PaddedFn = LONG (*)();
+    PaddedFn padded = proxy ? reinterpret_cast<PaddedFn>(GetProcAddress(proxy, "ribosome_registry_padded")) : nullptr;
+    if (!padded)
+        Log("registry strings: not padded (an older version.dll?)");
+    else if (padded() < 0)
+        Log("registry strings: not padded (the game's RegQueryValueExW import wasn't found)");
+    else
+        Log("registry strings: padded (%ld read so far; the [1004] Data directory fix)", padded());
+}
+
 }  // namespace ribosome
 
 // Called by the version.dll proxy, on a thread of its own, once per process.
@@ -125,6 +142,8 @@ extern "C" __declspec(dllexport) void ribosome_start()
     GameBuild b = DetectBuild();
     Log("game: %s (%s), build %s, sha256 %s", b.game, b.store, b.id, b.sha256.c_str());
     LoadFunctionTable(b);
+    WaitForSteamStub();
+    LogRegistryFix();
     StartAppModes(b);  // first: the opening movie starts early
     RunScripts(b);
     Log("startup scripts finished");

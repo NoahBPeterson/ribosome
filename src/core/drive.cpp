@@ -20,6 +20,10 @@
 // Each step is logged ("drive: 3/9 click 0.5 0.62"). A wait that runs out logs "drive: FAILED ...", saves the
 // screen as <home>\drive\failed.png and ends the game; the last line is "drive: done" or "drive: FAILED ...", which tools/drive.sh waits for. Input goes through
 // SendInput, as if from the mouse and keyboard, so the game must be the foreground window in the signed-in
+// session (tools/drive.sh starts it there). Under Wine (tools/drive-cx.sh on a Mac) SendInput moves the real
+// cursor of whoever sits at the machine, so there the steps post mouse and key messages to the game's window
+// instead: nothing else on the screen is touched, and the window needn't be in front. Keys a drive holds count
+// as held for Ribosome's own hotkeys (KeyHeld, GameInFront).
 // session (tools/drive.sh starts it there).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -74,6 +78,17 @@ HWND GameWindow()
     return f.best;
 }
 
+bool OnWine()
+{
+    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+    return wine;
+}
+
+volatile LONG g_held[256];       // keys a drive holds down
+volatile LONG g_heldCount = 0;
+HWND g_inputWindow = nullptr;    // where posted input goes (Wine)
+LPARAM g_mouseAt = 0;            // the last posted mouse position, in client coordinates
+
 bool Until(const std::function<bool()>& done)
 {
     DWORD start = GetTickCount();
@@ -101,6 +116,15 @@ bool MoveTo(HWND w, double fx, double fy)
     if (!GetClientRect(w, &r))
         return false;
     POINT p = {LONG(r.left + fx * (r.right - r.left)), LONG(r.top + fy * (r.bottom - r.top))};
+    if (OnWine()) {
+        g_inputWindow = w;
+        PostMessageW(w, WM_MOUSEMOVE, 0, MAKELPARAM(p.x - 2, p.y - 2));
+        Sleep(30);
+        g_mouseAt = MAKELPARAM(p.x, p.y);
+        PostMessageW(w, WM_MOUSEMOVE, 0, g_mouseAt);
+        Sleep(150);
+        return true;
+    }
     ClientToScreen(w, &p);
     Foreground(w);
     // two moves, so the game sees motion onto the spot (rollovers)
@@ -119,6 +143,11 @@ bool MoveTo(HWND w, double fx, double fy)
 
 void Button(DWORD flag)
 {
+    if (OnWine() && g_inputWindow) {
+        bool down = flag == MOUSEEVENTF_LEFTDOWN;
+        PostMessageW(g_inputWindow, down ? WM_LBUTTONDOWN : WM_LBUTTONUP, down ? MK_LBUTTON : 0, g_mouseAt);
+        return;
+    }
     INPUT in = {};
     in.type = INPUT_MOUSE;
     in.mi.dwFlags = flag;
@@ -127,6 +156,17 @@ void Button(DWORD flag)
 
 void KeyEvent(int vk, bool up)
 {
+    if (OnWine()) {
+        if (vk > 0 && vk < 256 && (InterlockedExchange(&g_held[vk], up ? 0 : 1) != 0) == up)
+            InterlockedExchangeAdd(&g_heldCount, up ? -1 : 1);
+        HWND w = g_inputWindow ? g_inputWindow : GameWindow();
+        UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+        LPARAM lp = 1 | (scan << 16) | (up ? (3u << 30) : 0);
+        bool sys = g_held[VK_MENU] || vk == VK_MENU;
+        if (w)
+            PostMessageW(w, up ? (sys ? WM_SYSKEYUP : WM_KEYUP) : (sys ? WM_SYSKEYDOWN : WM_KEYDOWN), vk, lp);
+        return;
+    }
     INPUT in = {};
     in.type = INPUT_KEYBOARD;
     in.ki.wVk = (WORD)vk;
@@ -237,8 +277,9 @@ bool Run(const Step& s, std::string& why)
         if (!ParseKeyName(keys, k, error))
             return why = error, false;
         HWND w = GameWindow();
-        if (w)
+        if (w && !OnWine())
             Foreground(w);
+        g_inputWindow = w;
         if (k.ctrl)
             KeyEvent(VK_CONTROL, false);
         if (k.shift)
@@ -305,6 +346,20 @@ DWORD WINAPI Drive(void* p)
 }
 
 }  // namespace
+
+bool KeyHeld(int vk)
+{
+    return (GetAsyncKeyState(vk) & 0x8000) != 0 || (vk > 0 && vk < 256 && g_held[vk]);
+}
+
+bool GameInFront()
+{
+    if (InterlockedCompareExchange(&g_heldCount, 0, 0) > 0)
+        return true;  // a test drive is pressing keys in the game's window
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId();
+}
 
 void StartDrive(const GameBuild&)
 {

@@ -165,7 +165,7 @@ uintptr_t FindFunction(const char* name, const char* declaration)
     return 0;
 }
 
-bool VerifyFunction(const char* name, uintptr_t address)
+bool VerifyFunction(const char* name, uintptr_t address, bool quiet)
 {
     const Row* row = nullptr;
     auto range = g_table.equal_range(name);
@@ -195,12 +195,48 @@ bool VerifyFunction(const char* name, uintptr_t address)
     for (int i = 0; i < 8; ++i)
         snprintf(hex + 2 * i, 3, "%02x", digest[i]);
     if (row->sha16 != hex) {
-        Log("functions: %s at %08x does not have the expected bytes (fingerprint %s, found %s): a different build, "
+        if (!quiet)
+            Log("functions: %s at %08x does not have the expected bytes (fingerprint %s, found %s): a different build, "
             "or patched by another mod",
             name, (unsigned)address, row->sha16.c_str(), hex);
         return false;
     }
     return true;
+}
+
+void WaitForSteamStub()
+{
+    BYTE* base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
+    IMAGE_NT_HEADERS* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    bool stub = false;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+        stub = stub || memcmp(sec[i].Name, ".bind", 6) == 0;
+    if (!stub)
+        return;
+    // it decrypts from the lowest address up: the code is all there once the table's last function matches
+    const char* probe = nullptr;
+    uintptr_t address = 0;
+    {
+        Lock l;
+        for (const auto& kv : g_table)
+            if (kv.second.address > address) {
+                address = kv.second.address;
+                probe = kv.first.c_str();
+            }
+    }
+    if (!probe)
+        return;
+    DWORD start = GetTickCount();
+    while (!VerifyFunction(probe, address, true)) {
+        if (GetTickCount() - start > 30000) {
+            Log("SteamStub: the game's code is still encrypted after 30 s (%s at %08x); hooks will refuse it", probe,
+                (unsigned)address);
+            return;
+        }
+        Sleep(2);
+    }
+    Log("SteamStub: the game's code is decrypted (waited %lu ms)", GetTickCount() - start);
 }
 
 bool HookFunction(const char* owner, const char* name, const char* declaration, void* detour, void** original)

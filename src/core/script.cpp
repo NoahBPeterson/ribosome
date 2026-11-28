@@ -442,10 +442,8 @@ void PollHotkeys()
             h.wasDown = true;
         return;
     }
-    DWORD pid = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    bool active = pid == GetCurrentProcessId();
-    auto held = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    bool active = GameInFront();
+    auto held = [](int vk) { return KeyHeld(vk); };
     bool ctrl = held(VK_CONTROL), shift = held(VK_SHIFT), alt = held(VK_MENU);
     for (Hotkey& h : g_hotkeys) {
         bool down = active && held(h.vk) && h.ctrl == ctrl && h.shift == shift && h.alt == alt;
