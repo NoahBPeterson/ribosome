@@ -1,0 +1,77 @@
+# Builds Ribosome's DLLs on every push and pull request, and checks the example mods and generated files.
+#   mingw:  32-bit Windows DLLs cross-built with MinGW-w64 on Linux (the toolchain the releases use); the DLLs are
+#           kept as the run's artifact
+#   msvc:   the same with Visual Studio (32-bit), so both documented builds keep working
+#   check:  ribosome-check on every example mod, and the manifest's generated files up to date
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mingw:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install MinGW-w64 and Ninja
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends g++-mingw-w64-i686 ninja-build
+          # the posix thread model, as Homebrew's MinGW-w64 has (std::thread, std::mutex)
+          sudo update-alternatives --set i686-w64-mingw32-gcc /usr/bin/i686-w64-mingw32-gcc-posix
+          sudo update-alternatives --set i686-w64-mingw32-g++ /usr/bin/i686-w64-mingw32-g++-posix
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ribosome-dlls
+          path: |
+            build/version.dll
+            build/ribosome.dll
+          if-no-files-found: error
+
+  msvc:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          cmake -S . -B build -A Win32
+          cmake --build build --config Release
+
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Generated files up to date
+        run: python3 tools/gen_manifest.py --check
+      - name: Build ribosome-check
+        run: |
+          cmake -S tools/check -B build/check -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/check -j 4
+      - name: Check the example mods
+        run: |
+          status=0
+          for d in examples/*/ mods/*/; do
+            echo "::group::$d"
+            files="$d/mod.luau"
+            [ -f "$d/init.luau" ] && files="$files $d/init.luau"
+            build/check/ribosome-check types/ribosome.d.luau $files || status=1
+            echo "::endgroup::"
+          done
+          exit $status
