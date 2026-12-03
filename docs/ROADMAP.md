@@ -114,12 +114,14 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       main menu, with no crash. Corpses stay in the world until the planet is left, so killing one is not enough
 - [~] Creature handles: `combatant.creature` (and `creature.combatant`), with `position`, a vector from the
       planet's centre, from the creature's spatial part (+0xc0; the shipped getter `lea eax, [ecx + 4]`), and
-      `orientation`, a unit quaternion {x, y, z, w} (+0x10). Seen in the game (2026-11-27,
-      `examples/creature-test`): the player's creature walked 13 units, at 503.6 from the planet's centre, and +0x10
-      held a unit quaternion. Both games: the creature's vtable is 0x0146a080 in Galactic Adventures and 0x0146a0e0
-      in Spore (its 67 slots match Galactic Adventures' through spore-decomp's address map). Not yet seen in the
-      game: base Spore's creature stage (no saved game past the cell stage on the Mac), and creatures other than
-      the player's (the combat events' `hit.target`; the code is the same)
+      `orientation`, a unit quaternion {x, y, z, w} (+0x10). Seen in the game: Galactic Adventures
+      (2026-11-27, `examples/creature-test`): the player's creature walked 13 units, at 503.6 from the planet's
+      centre, and +0x10 held a unit quaternion; Spore (2026-12-03, Steam under CrossOver,
+      `tools/drive/scripts/mac-creature.txt`): `isPlayer` true, the same combatant as `game.player()`, 504.3 from
+      the centre, followed through 35 units of the opening walk, orientation of length 1.000. The creature's vtable
+      is 0x0146a080 in Galactic Adventures and 0x0146a0e0 in Spore (its 67 slots match Galactic Adventures' through
+      spore-decomp's address map). Not yet seen: creatures other than the player's (the combat events'
+      `hit.target`; the code is the same)
 - [ ] More kinds of handles: buildings, vehicles, planets
 - [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,
@@ -177,7 +179,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       game in about 45 s, and `hotkeys.txt` runs the hotkey test there, `keys.txt` the Mods tab's key rows. A failed
       step saves `failed.png`; `absent <text>` checks that something didn't happen. `tools/drive-cx.sh` runs the same
       drives on this Mac, in the Steam copy of Spore in a CrossOver bottle (`mac-menu.txt`, `mac-options.txt`,
-      `mac-keys.txt`; 2026-11-28). Shots while supersampling hold only the 3D scene (that is the high-resolution
+      `mac-keys.txt`; 2026-11-28; `mac-creature.txt` starts a new creature-stage game through the console's
+      `levels -unlock`, which opens every stage for new games, 2026-12-03). Shots while supersampling hold only the 3D scene (that is the high-resolution
       screenshot), so drives that look at the interface set `ini graphics supersample 1`.
 - [x] `ribosome.ini` `[startup] intro=0` stops the opening movie as it starts, so the galaxy menu is up about 10 s
       sooner (src/core/appmode.cpp). Seen working 2026-11-27.
