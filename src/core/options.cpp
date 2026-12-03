@@ -765,8 +765,9 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         rows.push_back({RowKind::Mod, i, 0});
         for (size_t j = 0; j < g_tabMods[i].manifest.options.size(); ++j)
             rows.push_back({RowKind::Option, i, j});
-        for (const auto& [from, to] : g_tabMods[i].settings.keys)
-            rows.push_back({RowKind::Key, i, 0, from});
+        for (const auto& [from, to] : g_tabMods[i].settings.keys)  // not a refused binding of Ribosome's own key
+            if (from != to || KeyTaken(g_tabMods[i].manifest.id, from, to).rfind("Ribosome's", 0) != 0)
+                rows.push_back({RowKind::Key, i, 0, from});
     }
     size_t hidden = 0;
     if ((int)rows.size() + 1 > maxRows) {

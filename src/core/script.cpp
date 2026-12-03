@@ -383,6 +383,7 @@ int InputBind(lua_State* L)
     k.mod = CallerMod(L);
     // the player's own key for it, from settings.luau's `keys` (an unknown key is listed there, as itself)
     auto lm = g_loaded.find(k.mod);
+    bool remember = false;
     if (lm != g_loaded.end()) {
         std::string chosen, wrong;
         for (const auto& [from, to] : lm->second.settings.keys) {
@@ -392,7 +393,7 @@ int InputBind(lua_State* L)
         }
         wrong.clear();
         if (chosen.empty()) {
-            RememberKey(lm->second.manifest.id, k.keys);
+            remember = true;  // once the binding is taken, below: a refused one gets no row in the Mods tab
         } else if (chosen != k.keys) {
             Hotkey c;
             if (ParseKeys(chosen, c, wrong)) {
@@ -422,6 +423,8 @@ int InputBind(lua_State* L)
             lua_pushnil(L);
             return 1;
         }
+    if (remember)
+        RememberKey(lm->second.manifest.id, k.keys);
     lua_pushvalue(L, 2);
     k.fn = lua_ref(L, -1);
     lua_pop(L, 1);
