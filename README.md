@@ -40,8 +40,8 @@ against the shipped game.
 
 A mod is a folder in `ribosome/mods/` with two files: `mod.luau`, the manifest, and `init.luau`, the mod's code.
 The manifest is Luau too; [`docs/manifest.md`](docs/manifest.md) describes it, and `mods/hello/` is a minimal
-mod. Everything scripts can use, and the manifest itself, is described as Luau types in
-[`types/ribosome.d.luau`](types/ribosome.d.luau):
+mod. [`docs/api.md`](docs/api.md) lists everything scripts can use. Both pages are generated from
+[`types/ribosome.d.luau`](types/ribosome.d.luau), which describes the API and the manifest as Luau types:
 
 - **In an editor:** install [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and add
   `types/ribosome.d.luau` to its `luau-lsp.types.definitionFiles` setting, for completion, descriptions and errors

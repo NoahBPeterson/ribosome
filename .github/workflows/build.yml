@@ -2,7 +2,7 @@
 #   mingw:  32-bit Windows DLLs cross-built with MinGW-w64 on Linux (the toolchain the releases use); the DLLs are
 #           kept as the run's artifact
 #   msvc:   the same with Visual Studio (32-bit), so both documented builds keep working
-#   check:  ribosome-check on every example mod, and the manifest's generated files up to date
+#   check:  ribosome-check on every example mod, and the generated files (manifest, API page) up to date
 name: build
 
 on:
@@ -59,7 +59,9 @@ jobs:
         with:
           submodules: recursive
       - name: Generated files up to date
-        run: python3 tools/gen_manifest.py --check
+        run: |
+          python3 tools/gen_manifest.py --check
+          python3 tools/gen_api_docs.py --check
       - name: Build ribosome-check
         run: |
           cmake -S tools/check -B build/check -DCMAKE_BUILD_TYPE=Release

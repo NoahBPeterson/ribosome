@@ -185,7 +185,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       MinGW-w64 (kept as the run's artifact) and with MSVC, `ribosome-check` on every example mod, and the
       manifest's generated files checked; all green 2026-11-27
 - [ ] CI check of every shipped address against the decompilation's fingerprints
-- [ ] Generated script API documentation
+- [x] Generated script API documentation: `docs/api.md`, from `types/ribosome.d.luau` by `tools/gen_api_docs.py`
+      (CI fails when it is out of date)
 - [ ] Example mods
 
 ## Milestone 6: ports of existing mods
