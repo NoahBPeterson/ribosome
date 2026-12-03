@@ -1,9 +1,11 @@
-/* hello-native: an example native plugin. It uses each part of the C interface once: the log, a function looked
-   up by name, a hook (on SP::cApp::SwitchMode, the app mode switches), the frame and reset callbacks, and two
-   script functions, which examples/plugin-test calls:
+/* hello-native: an example native plugin. It uses the basic parts of the C interface once each: the log, a
+   function looked up by name, a hook (on SP::cApp::SwitchMode, the app mode switches), the frame and reset
+   callbacks, and two script functions, which examples/plugin-test calls:
        plugins["hello-native"].add(2, 3)  --> 5
        plugins["hello-native"].stats()    --> "312 frames, 2 mode switches, 0 resets"
-   Build it with Ribosome (the hello_native target); put hello-native.dll in the game's ribosome\plugins\. */
+   Build it with Ribosome (the hello_native target); put hello-native.dll in the game's ribosome\plugins\.
+   The rendering services (render layers, device hooks, settings, keys, options-screen choices, screenshots)
+   are used by the graphics plugin, src/graphics/. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <windows.h>
