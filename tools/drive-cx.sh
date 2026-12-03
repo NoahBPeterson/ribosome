@@ -27,7 +27,8 @@ close_game() {  # a running Spore here is always an earlier test
   echo "closing the Spore already running (pid ${p//$'\n'/, })"; kill ${=p} 2>/dev/null
   for i in {1..20}; do [[ -z $(game_pids) ]] && return; sleep 0.5; done; kill -9 ${=$(game_pids)} 2>/dev/null; }
 steam_up() {  # start the bottle's Steam client if it isn't running, and wait for it to sign in
-  ps -axo command= | rg -q 'Steam\\steam\.exe' && return 0
+  # steam.exe itself (a leftover winewrapper line naming it stays after the client is gone)
+  ps -axo command= | rg -q '^C:\\Program Files \(x86\)\\Steam\\steam\.exe' && return 0
   echo "starting Steam in the bottle"
   local since=$(date '+%Y-%m-%d %H:%M:%S')
   ( "$W" --bottle $BOTTLE --cx-app 'C:\Program Files (x86)\Steam\steam.exe' </dev/null >/dev/null 2>&1 & )

@@ -13,8 +13,10 @@
 //   SP::NounManager() +0x54 the player's creature; its combatant at +0x5a8   GetAvatar; measured in a fight
 //
 // The second kind is the creature (SP::cCreatureAnimal), from a combatant whose owner (vtable +0x0c) is one: the
-// player's combatant's owner is the player's creature itself (seen in the game). Galactic Adventures only, for
-// now: the creature's vtable is known there (link-time 0x0146a080). Held through its combatant's reference.
+// player's combatant's owner is the player's creature itself (seen in the game), identified by its vtable:
+// link-time 0x0146a080 in Galactic Adventures, 0x0146a0e0 in Spore (its 67 slots line up with Galactic Adventures'
+// through spore-decomp's work/ga_map.json: 60 are the mapped functions, none differ, 7 are Galactic Adventures'
+// own). Held through its combatant's reference.
 //   +0xc0 the spatial part (SP::cSpatialObject): the creature vtable's thunks into it start with
 //     `sub ecx, 0xc0`; its vtable (0x01469ec0) slot 11 is `lea eax, [ecx + 4]; ret` (the position) and slot 12
 //     `lea eax, [ecx + 0x10]; ret` (the orientation), as the decompilation's header has them (mPosition +0x4,
@@ -45,9 +47,10 @@ constexpr const char* kCombatant = "Combatant";
 constexpr uintptr_t kAddRef = 0x60, kRelease = 0x64, kOwner = 0x0c, kOwnerDestroyed = 0x2c;
 constexpr uintptr_t kDamageState = 0x34, kHealth = 0x38, kAvatar = 0x54, kAvatarCombatant = 0x5a8;
 constexpr const char* kCreature = "Creature";
-constexpr uintptr_t kCreatureVtblGA = 0x0146a080;  // SP::cCreatureAnimal, Galactic Adventures (link-time)
+constexpr uintptr_t kCreatureVtblGA = 0x0146a080;    // SP::cCreatureAnimal, Galactic Adventures (link-time)
+constexpr uintptr_t kCreatureVtblSpore = 0x0146a0e0;  // the same, Spore (2024 Steam and GOG)
 constexpr uintptr_t kSpatial = 0xc0, kPosition = 0x4;
-uintptr_t g_creatureVtbl = 0;  // live; 0 where unknown (base Spore)
+uintptr_t g_creatureVtbl = 0;  // live; 0 where unknown (an older build)
 
 uintptr_t g_nounManager = 0;  // SP::NounManager, live address; 0 until found and verified
 bool g_nounManagerTried = false;
@@ -256,8 +259,10 @@ void PushCombatant(lua_State* L, void* combatant)
 
 void RegisterHandles(lua_State* L, const GameBuild& build)
 {
-    if (strcmp(build.game, "Galactic Adventures") == 0)
+    if (strcmp(build.id, "ga-2024") == 0)
         g_creatureVtbl = Live(kCreatureVtblGA);
+    else if (strcmp(build.id, "spore-2024") == 0)
+        g_creatureVtbl = Live(kCreatureVtblSpore);
     luaL_newmetatable(L, kCreature);
     lua_pushcfunction(L, CreatureIndex, "__index");
     lua_setfield(L, -2, "__index");

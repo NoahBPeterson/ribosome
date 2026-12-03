@@ -13,6 +13,7 @@
 //   move <fx> <fy>         put the mouse there: fractions of the game window's inside, 0.5 0.5 is the centre
 //   click <fx> <fy>        move there and click the left button
 //   key <keys> [ms]        press and release keys as input.bind names them ("F9", "Ctrl+F9"), held ms (80)
+//   type <text>            type the text's characters (ASCII), as into a text field; Enter is "key Enter"
 //   shot <name>            save the screen as <home>\drive\<name>.png, and wait until it is written
 //   quit                   save the mods' storage and end the game
 //   ini <section> <key> <value>  set in ribosome.ini by tools/drive.sh before the game starts (skipped here)
@@ -23,10 +24,11 @@
 // session (tools/drive.sh starts it there). Under Wine (tools/drive-cx.sh on a Mac) SendInput moves the real
 // cursor of whoever sits at the machine, so there the steps post mouse and key messages to the game's window
 // instead: nothing else on the screen is touched, and the window needn't be in front. Keys a drive holds count
-// as held for Ribosome's own hotkeys (KeyHeld, GameInFront).
-// session (tools/drive.sh starts it there).
+// as held for Ribosome's own hotkeys (KeyHeld, GameInFront), and the game's own polling of the cursor and keys
+// answers from the drive (PatchWineInput).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <windowsx.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -88,6 +90,7 @@ volatile LONG g_held[256];       // keys a drive holds down
 volatile LONG g_heldCount = 0;
 HWND g_inputWindow = nullptr;    // where posted input goes (Wine)
 LPARAM g_mouseAt = 0;            // the last posted mouse position, in client coordinates
+volatile LONG g_mouseDown = 0;   // the drive's left button (Wine)
 
 bool Until(const std::function<bool()>& done)
 {
@@ -145,6 +148,7 @@ void Button(DWORD flag)
 {
     if (OnWine() && g_inputWindow) {
         bool down = flag == MOUSEEVENTF_LEFTDOWN;
+        InterlockedExchange(&g_mouseDown, down ? 1 : 0);
         PostMessageW(g_inputWindow, down ? WM_LBUTTONDOWN : WM_LBUTTONUP, down ? MK_LBUTTON : 0, g_mouseAt);
         return;
     }
@@ -298,6 +302,29 @@ bool Run(const Step& s, std::string& why)
         Sleep(100);
         return true;
     }
+    if (s.verb == "type") {  // type <text>: characters, as typed into a text field (the cheat console)
+        HWND w = GameWindow();
+        if (!w)
+            return why = "no game window", false;
+        if (!OnWine())
+            Foreground(w);
+        g_inputWindow = w;
+        for (unsigned char c : s.rest) {
+            if (OnWine()) {
+                PostMessageW(w, WM_CHAR, c, 1);
+            } else {
+                INPUT in[2] = {};
+                in[0].type = in[1].type = INPUT_KEYBOARD;
+                in[0].ki.wScan = in[1].ki.wScan = c;
+                in[0].ki.dwFlags = KEYEVENTF_UNICODE;
+                in[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+                SendInput(2, in, sizeof in[0]);
+            }
+            Sleep(40);
+        }
+        Sleep(100);
+        return true;
+    }
     if (s.verb == "shot") {
         std::string name;
         in >> name;
@@ -361,6 +388,107 @@ bool GameInFront()
     return pid == GetCurrentProcessId();
 }
 
+// Under Wine the game also reads the mouse and keys by polling, not only from messages: the galaxy screen picks
+// stars with GetCursorPos, and buttons and keys can be read with GetAsyncKeyState / GetKeyState. A drive there
+// patches the game's imports of these, so they answer from the drive's posted input (its cursor, its held keys
+// and button), says the game is the active window, and keeps the game's own SetCursorPos (camera drags) off
+// the Mac's real cursor. Only for a drive under Wine: players never have drive.txt.
+using GetCursorPosFn = BOOL(WINAPI*)(LPPOINT);
+using KeyStateFn = SHORT(WINAPI*)(int);
+using SetCursorPosFn = BOOL(WINAPI*)(int, int);
+using WindowFn = HWND(WINAPI*)();
+GetCursorPosFn g_getCursorPos;
+KeyStateFn g_getAsyncKeyState, g_getKeyState;
+
+bool DriveHolds(int vk)
+{
+    if (vk == VK_LBUTTON)
+        return g_mouseDown != 0;
+    return vk > 0 && vk < 256 && g_held[vk];
+}
+
+BOOL WINAPI DriveGetCursorPos(LPPOINT p)
+{
+    if (!p || !g_inputWindow)
+        return g_getCursorPos(p);
+    p->x = GET_X_LPARAM(g_mouseAt);
+    p->y = GET_Y_LPARAM(g_mouseAt);
+    ClientToScreen(g_inputWindow, p);
+    return TRUE;
+}
+
+SHORT WINAPI DriveGetAsyncKeyState(int vk)
+{
+    return DriveHolds(vk) ? SHORT(0x8000) : g_getAsyncKeyState(vk);
+}
+
+SHORT WINAPI DriveGetKeyState(int vk)
+{
+    return DriveHolds(vk) ? SHORT(0x8000) : g_getKeyState(vk);
+}
+
+BOOL WINAPI DriveSetCursorPos(int, int)
+{
+    return TRUE;
+}
+
+HWND WINAPI DriveActiveWindow()
+{
+    return g_inputWindow ? g_inputWindow : GameWindow();
+}
+
+// Replace the exe's import of user32!name with fn; returns the original, or nullptr if it doesn't import it.
+void* PatchUser32Import(const char* name, void* fn)
+{
+    auto* base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress)
+        return nullptr;
+    for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); d->Name; ++d) {
+        if (lstrcmpiA(reinterpret_cast<const char*>(base + d->Name), "user32.dll") != 0 || !d->OriginalFirstThunk)
+            continue;
+        auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->OriginalFirstThunk);
+        auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++slots) {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal))
+                continue;
+            auto* by = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
+            if (strcmp(reinterpret_cast<const char*>(by->Name), name) != 0)
+                continue;
+            DWORD old;
+            if (!VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, PAGE_READWRITE, &old))
+                return nullptr;
+            void* was = reinterpret_cast<void*>(slots->u1.Function);
+            slots->u1.Function = reinterpret_cast<ULONG_PTR>(fn);
+            VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, old, &old);
+            return was;
+        }
+    }
+    return nullptr;
+}
+
+void PatchWineInput()
+{
+    int n = 0;
+    auto patch = [&n](const char* name, void* fn) {
+        void* was = PatchUser32Import(name, fn);
+        n += was != nullptr;
+        return was;
+    };
+    g_getCursorPos = reinterpret_cast<GetCursorPosFn>(patch("GetCursorPos", reinterpret_cast<void*>(DriveGetCursorPos)));
+    g_getAsyncKeyState =
+        reinterpret_cast<KeyStateFn>(patch("GetAsyncKeyState", reinterpret_cast<void*>(DriveGetAsyncKeyState)));
+    g_getKeyState = reinterpret_cast<KeyStateFn>(patch("GetKeyState", reinterpret_cast<void*>(DriveGetKeyState)));
+    patch("SetCursorPos", reinterpret_cast<void*>(DriveSetCursorPos));
+    patch("GetForegroundWindow", reinterpret_cast<void*>(DriveActiveWindow));
+    patch("GetActiveWindow", reinterpret_cast<void*>(DriveActiveWindow));
+    if (!g_getCursorPos) g_getCursorPos = GetCursorPos;
+    if (!g_getAsyncKeyState) g_getAsyncKeyState = GetAsyncKeyState;
+    if (!g_getKeyState) g_getKeyState = GetKeyState;
+    Log("drive: under Wine; %d of the game's cursor, key and window imports answer from the drive", n);
+}
+
 void StartDrive(const GameBuild&)
 {
     std::ifstream f((HomeDir() + L"drive.txt").c_str());
@@ -384,6 +512,8 @@ void StartDrive(const GameBuild&)
         steps->push_back(s);
     }
     Log("drive: %u steps from drive.txt", unsigned(steps->size()));
+    if (OnWine())
+        PatchWineInput();
     HANDLE t = CreateThread(nullptr, 0, Drive, steps, 0, nullptr);
     if (t)
         CloseHandle(t);

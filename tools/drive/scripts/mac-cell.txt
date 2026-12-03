@@ -1,0 +1,28 @@
+# Into the cell stage under CrossOver (tools/drive-cx.sh): the saved game on the galaxy screen's highlighted star,
+# then Play, then the cheat console (Ctrl+Shift+C) for DNA.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+sleep 25
+click 0.805 0.1925
+sleep 5
+click 0.689 0.556
+sleep 3
+click 0.485 0.699
+sleep 4
+click 0.678 0.504
+wait mode cell
+sleep 20
+shot cell
+key Ctrl+Shift+C
+sleep 2
+shot console
+type addDNA
+key Enter
+sleep 1
+type addDNA
+key Enter
+sleep 2
+shot dna
+quit
