@@ -68,6 +68,7 @@ jobs:
         run: |
           status=0
           for d in examples/*/ mods/*/; do
+            [ -f "$d/mod.luau" ] || continue  # examples/plugins/ holds native plugins, not mods
             echo "::group::$d"
             files="$d/mod.luau"
             [ -f "$d/init.luau" ] && files="$files $d/init.luau"
