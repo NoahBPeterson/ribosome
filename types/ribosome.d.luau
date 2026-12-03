@@ -170,6 +170,12 @@ declare extern type Combatant with
     isPlayer: boolean
     --- True once the game has removed the object.
     destroyed: boolean
+    --- What it belongs to: "creature", "vehicle", or "other" (a building, a ship, ...).
+    kind: "creature" | "vehicle" | "other"
+    --- Where its object is: a vector from the centre of the planet, or nil. Read only.
+    position: vector?
+    --- Which way its object faces: a unit quaternion (x, y, z, w), or nil. Read only.
+    orientation: {x: number, y: number, z: number, w: number}?
     --- The creature this combatant is part of, or nil (a building, a vehicle).
     creature: Creature?
 end

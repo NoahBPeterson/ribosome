@@ -71,6 +71,9 @@ A combatant: the part of a creature (vehicle, building, ...) that fights. A hand
 - **`state`** `number?`: 0 undamaged, 1 major damage, 2 incapacitated.
 - **`isPlayer`** `boolean`: True when this is the player's creature.
 - **`destroyed`** `boolean`: True once the game has removed the object.
+- **`kind`** `"creature" | "vehicle" | "other"`: What it belongs to: "creature", "vehicle", or "other" (a building, a ship, ...).
+- **`position`** `vector?`: Where its object is: a vector from the centre of the planet, or nil. Read only.
+- **`orientation`** `{x: number, y: number, z: number, w: number}?`: Which way its object faces: a unit quaternion (x, y, z, w), or nil. Read only.
 - **`creature`** `Creature?`: The creature this combatant is part of, or nil (a building, a vehicle).
 
 ### `Creature`

@@ -51,6 +51,16 @@ constexpr uintptr_t kCreatureVtblGA = 0x0146a080;    // SP::cCreatureAnimal, Gal
 constexpr uintptr_t kCreatureVtblSpore = 0x0146a0e0;  // the same, Spore (2024 Steam and GOG)
 constexpr uintptr_t kSpatial = 0xc0, kPosition = 0x4, kOrientation = 0x10;
 uintptr_t g_creatureVtbl = 0;  // live; 0 where unknown (an older build)
+// Vehicles (SP::cVehicle, cVehicle::cVehicle): the combatant at +0x508, the vtable 0x01474c08 in Spore and
+// 0x01474b90 in Galactic Adventures (the constructors' first vtable store).
+constexpr uintptr_t kVehicleCombatant = 0x508, kVehicleVtblSpore = 0x01474c08, kVehicleVtblGA = 0x01474b90;
+uintptr_t g_vehicleVtbl = 0;
+// Any game object (SP::cGameData) answers AsInterface(type id) at vtable +0x0c with the part of it that has that
+// type, or 0: cSpatialObject's id 0x01186577 (cSpatialObject::AsInterface) gives its place in the world, whatever
+// the class (cVehicle::AsInterface asks its cLocomotiveObject, which asks its cSpatialObject). Position +0x4,
+// orientation +0x10, as for creatures.
+constexpr uintptr_t kAsInterface = 0x0c;
+constexpr uint32_t kSpatialObjectId = 0x01186577;
 
 uintptr_t g_nounManager = 0;  // SP::NounManager, live address; 0 until found and verified
 bool g_nounManagerTried = false;
@@ -68,6 +78,54 @@ template <class R> R CallThis(void* obj, uintptr_t slot, R fallback)
 {
     uintptr_t fn = Virtual(obj, slot);
     return fn ? reinterpret_cast<R(__fastcall*)(void*, void*)>(fn)(obj, nullptr) : fallback;
+}
+
+// The spatial part of the object a combatant belongs to, or 0.
+uintptr_t SpatialOf(void* combatant)
+{
+    void* owner = CallThis<void*>(combatant, kOwner, nullptr);
+    uintptr_t fn = owner ? Virtual(owner, kAsInterface) : 0;
+    if (!fn)
+        return 0;
+    return reinterpret_cast<uintptr_t(__fastcall*)(void*, void*, uint32_t)>(fn)(owner, nullptr, kSpatialObjectId);
+}
+
+// "creature", "vehicle" or "other": what a combatant belongs to.
+const char* KindOf(void* combatant)
+{
+    uintptr_t owner = reinterpret_cast<uintptr_t>(CallThis<void*>(combatant, kOwner, nullptr)), vt = 0;
+    if (!owner || !ReadMem(owner, &vt, sizeof vt))
+        return "other";
+    uintptr_t c = reinterpret_cast<uintptr_t>(combatant);
+    if (g_creatureVtbl && vt == g_creatureVtbl && owner + kAvatarCombatant == c)
+        return "creature";
+    if (g_vehicleVtbl && vt == g_vehicleVtbl && owner + kVehicleCombatant == c)
+        return "vehicle";
+    return "other";
+}
+
+void PushVector(lua_State* L, uintptr_t at)
+{
+    float p[3] = {};
+    if (ReadMem(at, p, sizeof p))
+        lua_pushvector(L, p[0], p[1], p[2]);
+    else
+        lua_pushnil(L);
+}
+
+void PushQuaternion(lua_State* L, uintptr_t at)
+{
+    float q[4] = {};
+    if (!ReadMem(at, q, sizeof q)) {
+        lua_pushnil(L);
+        return;
+    }
+    lua_createtable(L, 0, 4);
+    const char* names[4] = {"x", "y", "z", "w"};
+    for (int i = 0; i < 4; ++i) {
+        lua_pushnumber(L, q[i]);
+        lua_setfield(L, -2, names[i]);
+    }
 }
 
 struct Handle {
@@ -113,12 +171,22 @@ int Index(lua_State* L)
         lua_pushnumber(L, v);
     } else if (strcmp(key, "creature") == 0) {
         PushCreature(L, h->object);
+    } else if (strcmp(key, "kind") == 0) {
+        lua_pushstring(L, KindOf(h->object));
+    } else if (strcmp(key, "position") == 0 || strcmp(key, "orientation") == 0) {
+        uintptr_t spatial = SpatialOf(h->object);
+        if (!spatial)
+            lua_pushnil(L);
+        else if (key[0] == 'p')
+            PushVector(L, spatial + kPosition);
+        else
+            PushQuaternion(L, spatial + kOrientation);
     } else if (strcmp(key, "state") == 0) {
         int v = 0;
         ReadMem(reinterpret_cast<uintptr_t>(h->object) + kDamageState, &v, sizeof v);
         lua_pushinteger(L, v);
     } else {
-        luaL_error(L, "a Combatant has no field '%s' (it has health, state, creature, isPlayer and destroyed)", key);
+        luaL_error(L, "a Combatant has no field '%s' (it has health, state, kind, position, orientation, creature, isPlayer and destroyed)", key);
     }
     return 1;
 }
@@ -269,10 +337,13 @@ void PushCombatant(lua_State* L, void* combatant)
 
 void RegisterHandles(lua_State* L, const GameBuild& build)
 {
-    if (strcmp(build.id, "ga-2024") == 0)
+    if (strcmp(build.id, "ga-2024") == 0) {
         g_creatureVtbl = Live(kCreatureVtblGA);
-    else if (strcmp(build.id, "spore-2024") == 0)
+        g_vehicleVtbl = Live(kVehicleVtblGA);
+    } else if (strcmp(build.id, "spore-2024") == 0) {
         g_creatureVtbl = Live(kCreatureVtblSpore);
+        g_vehicleVtbl = Live(kVehicleVtblSpore);
+    }
     luaL_newmetatable(L, kCreature);
     lua_pushcfunction(L, CreatureIndex, "__index");
     lua_setfield(L, -2, "__index");

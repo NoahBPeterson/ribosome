@@ -122,7 +122,14 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       is 0x0146a080 in Galactic Adventures and 0x0146a0e0 in Spore (its 67 slots match Galactic Adventures' through
       spore-decomp's address map). Not yet seen: creatures other than the player's (the combat events'
       `hit.target`; the code is the same)
-- [ ] More kinds of handles: buildings, vehicles, planets
+- [~] Any combatant's object: `combatant.kind` ("creature", "vehicle", "other"), `combatant.position` and
+      `combatant.orientation`, through the object's AsInterface (vtable +0x0c) with cSpatialObject's type id
+      0x01186577, so every game object with a place in the world answers, whatever its class (buildings, ships).
+      Vehicles by their vtable (cVehicle's constructor: 0x01474c08 in Spore, 0x01474b90 in Galactic Adventures;
+      combatant at +0x508). Seen in base Spore's creature stage (2026-12-03): the player's combatant said
+      "creature" and the same place as `creature.position` at every sample. Not yet seen: a vehicle or a building
+      (they come from the combat events of the tribal, civilization and space stages)
+- [ ] More kinds of handles: planets, cities, tribes, and a way to get objects other than from the combat events
 - [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,
       `Deactivate` and `PurchaseBlock`; fields only where byte-exact decompiled code proves them

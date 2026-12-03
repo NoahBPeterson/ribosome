@@ -13,6 +13,10 @@ while true do
             print(string.format("creature: orientation (%.3f, %.3f, %.3f, %.3f), length %.3f", q.x, q.y, q.z, q.w,
                 math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)))
         end
+        local c = creature.combatant
+        local cp = c.position
+        print(string.format("creature: the combatant says kind %s, at %s (the same place: %s)", c.kind,
+            tostring(cp), tostring(cp ~= nil and vector.magnitude(cp - p) < 0.01)))
         last = p
     end
     task.wait(2)
