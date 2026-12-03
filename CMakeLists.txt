@@ -41,10 +41,15 @@ if(NOT MSVC)
 endif()
 
 # ribosome.dll: the extender itself
-add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/aa.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/screenshot.cpp src/core/functions.cpp src/core/combat.cpp src/core/editor.cpp src/core/appmode.cpp src/core/drive.cpp src/core/handles.cpp src/core/manifest.cpp src/core/plugins.cpp)
+add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/screenshot.cpp src/core/functions.cpp src/core/combat.cpp src/core/editor.cpp src/core/appmode.cpp src/core/drive.cpp src/core/handles.cpp src/core/manifest.cpp src/core/plugins.cpp)
 target_include_directories(ribosome_core PRIVATE include)
 set_target_properties(ribosome_core PROPERTIES OUTPUT_NAME ribosome PREFIX "")
 target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler Luau.Ast minhook bcrypt advapi32 ole32 shell32 windowscodecs uuid)
+
+# graphics.dll: anti-aliasing and sharpening, a native plugin that ships with Ribosome (src/graphics/)
+add_library(graphics SHARED src/graphics/graphics.cpp)
+set_target_properties(graphics PROPERTIES PREFIX "")
+target_include_directories(graphics PRIVATE include)
 
 # the example native plugins (examples/plugins/): hello-native shows the C interface; borderless, a port
 add_library(hello_native SHARED examples/plugins/hello-native/hello_native.c)
@@ -58,6 +63,7 @@ target_link_libraries(borderless PRIVATE user32)
 # install layout, relative to the game's SporeBin or SporebinEP1 folder
 install(TARGETS ribosome_proxy RUNTIME DESTINATION .)
 install(TARGETS ribosome_core RUNTIME DESTINATION ribosome)
+install(TARGETS graphics RUNTIME DESTINATION ribosome/plugins)
 install(DIRECTORY mods/ DESTINATION ribosome/mods)
 install(FILES types/ribosome.d.luau DESTINATION ribosome/types)
 install(FILES include/ribosome_plugin.h DESTINATION ribosome/include)

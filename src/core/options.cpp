@@ -1,4 +1,4 @@
-// The game's options screen: an "Image quality" tab (render scale, anti-aliasing, sharpening; AddImageTab) and a
+// The game's options screen: an "Image quality" tab (render scale, then the plugins' choices; AddImageTab) and a
 // "Mods" tab that turns mods on or off and sets their options (AddModsTab). See docs/options-menu.md.
 //
 // When the game builds the Graphics tab, Ribosome loads second copies of the tab's layout with the game's own
@@ -6,8 +6,8 @@
 // root as the panel, and rows copied from the last quality row with the screen-resolution drop-down moved into
 // them. The game's handlers would store any drop-down selection (message 0x4cab02d) as the screen resolution, so
 // Ribosome's wrappers take every message from its own panels first. Image quality choices are saved in
-// ribosome.ini ([graphics] supersample, antialiasing, sharpening) and apply right away; a new render scale
-// rebuilds the scene through RenderWare's device reset (see d3dhooks.cpp).
+// ribosome.ini (the render scale as [graphics] supersample, a plugin's choice in the plugin's section) and apply
+// right away; a new render scale rebuilds the scene through RenderWare's device reset (see d3dhooks.cpp).
 //
 // Facts from the decompilation (base Spore addresses; Galactic Adventures' are in kGA: its code and data both
 // moved, by different amounts, found in GA's executable by matching code and vtable contents):
@@ -64,7 +64,9 @@ constexpr uint32_t kLastRow = 0x4c0dd839;     // the game's "Depth of field" row
 constexpr uint32_t kResolutionMenu = 0x46170a1;  // the game's screen-resolution drop-down: the one copied
 constexpr uint32_t kOurIds = 0x52b05e00;  // Ribosome's window IDs are 0x52b05e00 to 0x52b05eff
 // Ribosome's window IDs on the Image quality tab: its drop-downs
-constexpr uint32_t kRenderScaleMenu = 0x52b05e02, kAAMenu = 0x52b05e04, kSharpenMenu = 0x52b05e06;
+constexpr uint32_t kRenderScaleMenu = 0x52b05e02;
+constexpr uint32_t kChoiceMenu = 0x52b05e13;  // + the plugin choice's index (api->add_choice)
+constexpr size_t kMaxChoices = 12;             // 0x52b05e13 to 0x52b05e1e
 constexpr uint32_t kMenuInterface = 0x4c058d5;
 constexpr uint32_t kMenuSelection = 0x4cab02d;
 constexpr int kMaxScale = 4;
@@ -129,38 +131,34 @@ struct Words {
     const char* locale;      // as Spore records it (language-region, lower case)
     const wchar_t* label;    // "Render scale"
     const wchar_t* off;      // for "1x (off)"
-    const wchar_t* aa;       // "Anti-aliasing"
-    const wchar_t* sharpen;  // "Sharpening"
-    const wchar_t* offItem;  // "Off", as a choice
     const wchar_t* tab;      // "Image quality": the tab's name
 };
 const Words kWords[] = {
-    {"en-us", L"Render scale", L"off", L"Anti-aliasing", L"Sharpening", L"Off", L"Image quality"},
-    {"es-es", L"Escala de renderizado", L"desactivada", L"Suavizado de bordes", L"Nitidez", L"Desactivado", L"Calidad de imagen"},
-    {"fr-fr", L"\u00c9chelle de rendu", L"d\u00e9sactiv\u00e9e", L"Anticr\u00e9nelage", L"Nettet\u00e9", L"D\u00e9sactiv\u00e9", L"Qualit\u00e9 d'image"},
-    {"de-de", L"Renderskalierung", L"aus", L"Kantengl\u00e4ttung", L"Sch\u00e4rfe", L"Aus", L"Bildqualit\u00e4t"},
-    {"it-it", L"Scala di rendering", L"disattivata", L"Anti-aliasing", L"Nitidezza", L"Disattivato", L"Qualit\u00e0 dell'immagine"},
-    {"nl-nl", L"Renderschaal", L"uit", L"Anti-aliasing", L"Verscherping", L"Uit", L"Beeldkwaliteit"},
-    {"pt-pt", L"Escala de renderiza\u00e7\u00e3o", L"desativada", L"Suaviza\u00e7\u00e3o de arestas", L"Nitidez", L"Desativado", L"Qualidade de imagem"},
-    {"pl-pl", L"Skala renderowania", L"wy\u0142.", L"Wyg\u0142adzanie kraw\u0119dzi", L"Wyostrzanie", L"Wy\u0142.", L"Jako\u015b\u0107 obrazu"},
-    {"ru-ru", L"\u041c\u0430\u0441\u0448\u0442\u0430\u0431 \u0440\u0435\u043d\u0434\u0435\u0440\u0438\u043d\u0433\u0430",
-     L"\u0432\u044b\u043a\u043b.", L"\u0421\u0433\u043b\u0430\u0436\u0438\u0432\u0430\u043d\u0438\u0435", L"\u0420\u0435\u0437\u043a\u043e\u0441\u0442\u044c", L"\u0412\u044b\u043a\u043b.", L"\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f"},
-    {"cs-cz", L"M\u011b\u0159\u00edtko vykreslov\u00e1n\u00ed", L"vypnuto", L"Vyhlazov\u00e1n\u00ed hran", L"Doost\u0159en\u00ed", L"Vypnuto", L"Kvalita obrazu"},
-    {"hu-hu", L"Renderel\u00e9si m\u00e9retar\u00e1ny", L"ki", L"\u00c9lsim\u00edt\u00e1s", L"\u00c9les\u00edt\u00e9s", L"Ki", L"K\u00e9pmin\u0151s\u00e9g"},
-    {"da-dk", L"Renderingsskala", L"fra", L"Kantudj\u00e6vning", L"Skarphed", L"Fra", L"Billedkvalitet"},
-    {"fi-fi", L"Render\u00f6intiskaala", L"pois", L"Reunanpehmennys", L"Ter\u00e4v\u00f6inti", L"Pois", L"Kuvanlaatu"},
-    {"no-no", L"Gjengivelsesskala", L"av", L"Kantutjevning", L"Skarphet", L"Av", L"Bildekvalitet"},
-    {"nb-no", L"Gjengivelsesskala", L"av", L"Kantutjevning", L"Skarphet", L"Av", L"Bildekvalitet"},
-    {"sv-se", L"Renderingsskala", L"av", L"Kantutj\u00e4mning", L"Sk\u00e4rpa", L"Av", L"Bildkvalitet"},
-    {"el-gr", L"\u039a\u03bb\u03af\u03bc\u03b1\u03ba\u03b1 \u03b1\u03c0\u03cc\u03b4\u03bf\u03c3\u03b7\u03c2",
-     L"\u03b1\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03ae", L"\u0395\u03be\u03bf\u03bc\u03ac\u03bb\u03c5\u03bd\u03c3\u03b7 \u03b1\u03ba\u03bc\u03ce\u03bd", L"\u039f\u03be\u03cd\u03c4\u03b7\u03c4\u03b1", L"\u0391\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03cc", L"\u03a0\u03bf\u03b9\u03cc\u03c4\u03b7\u03c4\u03b1 \u03b5\u03b9\u03ba\u03cc\u03bd\u03b1\u03c2"},
-    {"ja-jp", L"\u30ec\u30f3\u30c0\u30ea\u30f3\u30b0\u30b9\u30b1\u30fc\u30eb", L"\u30aa\u30d5", L"\u30a2\u30f3\u30c1\u30a8\u30a4\u30ea\u30a2\u30b9", L"\u30b7\u30e3\u30fc\u30d7\u30cd\u30b9", L"\u30aa\u30d5", L"\u753b\u8cea"},
-    {"ko-kr", L"\ub80c\ub354\ub9c1 \ubc30\uc728", L"\ub054", L"\uc548\ud2f0 \uc568\ub9ac\uc5b4\uc2f1", L"\uc120\uba85\ub3c4", L"\ub054", L"\ud654\uc9c8"},
-    {"zh-tw", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u95dc\u9589", L"\u53cd\u92f8\u9f52", L"\u92b3\u5229\u5316", L"\u95dc\u9589", L"\u756b\u8cea"},
-    {"zh-cn", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u5173\u95ed", L"\u6297\u952f\u9f7f", L"\u9510\u5316", L"\u5173\u95ed", L"\u753b\u8d28"},
-    {"th-th", L"\u0e2a\u0e40\u0e01\u0e25\u0e01\u0e32\u0e23\u0e40\u0e23\u0e19\u0e40\u0e14\u0e2d\u0e23\u0e4c",
-     L"\u0e1b\u0e34\u0e14", L"\u0e01\u0e32\u0e23\u0e25\u0e14\u0e23\u0e2d\u0e22\u0e2b\u0e22\u0e31\u0e01", L"\u0e04\u0e27\u0e32\u0e21\u0e04\u0e21\u0e0a\u0e31\u0e14", L"\u0e1b\u0e34\u0e14", L"\u0e04\u0e38\u0e13\u0e20\u0e32\u0e1e\u0e02\u0e2d\u0e07\u0e20\u0e32\u0e1e"},
+    {"en-us", L"Render scale", L"off", L"Image quality"},
+    {"es-es", L"Escala de renderizado", L"desactivada", L"Calidad de imagen"},
+    {"fr-fr", L"\u00c9chelle de rendu", L"d\u00e9sactiv\u00e9e", L"Qualit\u00e9 d'image"},
+    {"de-de", L"Renderskalierung", L"aus", L"Bildqualit\u00e4t"},
+    {"it-it", L"Scala di rendering", L"disattivata", L"Qualit\u00e0 dell'immagine"},
+    {"nl-nl", L"Renderschaal", L"uit", L"Beeldkwaliteit"},
+    {"pt-pt", L"Escala de renderiza\u00e7\u00e3o", L"desativada", L"Qualidade de imagem"},
+    {"pl-pl", L"Skala renderowania", L"wy\u0142.", L"Jako\u015b\u0107 obrazu"},
+    {"ru-ru", L"\u041c\u0430\u0441\u0448\u0442\u0430\u0431 \u0440\u0435\u043d\u0434\u0435\u0440\u0438\u043d\u0433\u0430", L"\u0432\u044b\u043a\u043b.", L"\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f"},
+    {"cs-cz", L"M\u011b\u0159\u00edtko vykreslov\u00e1n\u00ed", L"vypnuto", L"Kvalita obrazu"},
+    {"hu-hu", L"Renderel\u00e9si m\u00e9retar\u00e1ny", L"ki", L"K\u00e9pmin\u0151s\u00e9g"},
+    {"da-dk", L"Renderingsskala", L"fra", L"Billedkvalitet"},
+    {"fi-fi", L"Render\u00f6intiskaala", L"pois", L"Kuvanlaatu"},
+    {"no-no", L"Gjengivelsesskala", L"av", L"Bildekvalitet"},
+    {"nb-no", L"Gjengivelsesskala", L"av", L"Bildekvalitet"},
+    {"sv-se", L"Renderingsskala", L"av", L"Bildkvalitet"},
+    {"el-gr", L"\u039a\u03bb\u03af\u03bc\u03b1\u03ba\u03b1 \u03b1\u03c0\u03cc\u03b4\u03bf\u03c3\u03b7\u03c2", L"\u03b1\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03ae", L"\u03a0\u03bf\u03b9\u03cc\u03c4\u03b7\u03c4\u03b1 \u03b5\u03b9\u03ba\u03cc\u03bd\u03b1\u03c2"},
+    {"ja-jp", L"\u30ec\u30f3\u30c0\u30ea\u30f3\u30b0\u30b9\u30b1\u30fc\u30eb", L"\u30aa\u30d5", L"\u753b\u8cea"},
+    {"ko-kr", L"\ub80c\ub354\ub9c1 \ubc30\uc728", L"\ub054", L"\ud654\uc9c8"},
+    {"zh-tw", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u95dc\u9589", L"\u756b\u8cea"},
+    {"zh-cn", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u5173\u95ed", L"\u753b\u8d28"},
+    {"th-th", L"\u0e2a\u0e40\u0e01\u0e25\u0e01\u0e32\u0e23\u0e40\u0e23\u0e19\u0e40\u0e14\u0e2d\u0e23\u0e4c", L"\u0e1b\u0e34\u0e14", L"\u0e04\u0e38\u0e13\u0e20\u0e32\u0e1e\u0e02\u0e2d\u0e07\u0e20\u0e32\u0e1e"},
 };
+
+}  // namespace
 
 // The game's language: Spore's own record (HKLM\SOFTWARE\Electronic Arts\spore, value locale, seen through
 // the 32-bit registry view), else the Windows display language; lower case, e.g. "es-es".
@@ -183,6 +181,8 @@ std::string GameLocale()
         c = (c == '_') ? '-' : (char)tolower((unsigned char)c);
     return s;
 }
+
+namespace {
 
 const Words& WordsFor(const std::string& locale)
 {
@@ -693,23 +693,30 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
             swprintf(text, 64, L"%dx", i);
         scales.push_back(text);
     }
-    struct {
+    struct Row {
         uint32_t menu;
-        const wchar_t* label;
+        std::wstring label;
         std::vector<std::wstring> items;
         int selected;
-    } rows[] = {
-        {kRenderScaleMenu, words.label, scales, CurrentScale() - 1},
-        {kAAMenu, words.aa, {words.offItem, L"FXAA", L"SMAA"}, CurrentAntiAliasing()},
-        {kSharpenMenu, words.sharpen, {words.offItem, levels[0], levels[1], levels[2]}, CurrentSharpening()},
     };
+    std::vector<Row> rows = {{kRenderScaleMenu, words.label, scales, CurrentScale() - 1}};
+    const std::vector<PluginChoice>& choices = PluginChoices();
+    for (size_t i = 0; i < choices.size() && i < kMaxChoices; ++i) {
+        const PluginChoice& c = choices[i];
+        Row r{kChoiceMenu + (uint32_t)i, Wide(c.label), {}, PluginChoiceValue(c)};
+        for (const std::string& item : c.items)  // "#low": the game's own word for the quality level
+            r.items.push_back(item == "#low" ? levels[0] : item == "#medium" ? levels[1] : item == "#high" ? levels[2] : Wide(item));
+        rows.push_back(std::move(r));
+    }
+    if (choices.size() > kMaxChoices)
+        Log("options: %zu plugin choices; the Image quality tab shows the first %zu", choices.size(), kMaxChoices);
     size_t made = 0;
     for (auto& r : rows) {
         Rect at{tab.row.left, tab.firstTop + kRowHeight * made, tab.row.right,
                 tab.firstTop + kRowHeight * (made + 1)};
-        if (!AddMenuRow(tab.live, gfxKey, tab.nodeOffset, tab.rows, at, kImageRow + (uint32_t)made, r.menu, r.label, 0,
-                        r.items, r.selected)) {
-            Log("options: could not add the %ls row", r.label);
+        if (at.bottom > tab.bottom || !AddMenuRow(tab.live, gfxKey, tab.nodeOffset, tab.rows, at, kImageRow + (uint32_t)made,
+                                                  r.menu, r.label.c_str(), 0, r.items, r.selected)) {
+            Log("options: could not add the %ls row", r.label.c_str());
             break;
         }
         ++made;
@@ -717,8 +724,8 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     RowsToFront(tab, kImageRow, made);
     g_imageRows = tab.rows;
     g_building = false;
-    Log("options: Image quality tab added (render scale %dx, anti-aliasing %d, sharpening %d; language %s, using %s)",
-        CurrentScale(), CurrentAntiAliasing(), CurrentSharpening(), locale.c_str(), words.locale);
+    Log("options: Image quality tab added (render scale %dx, %zu plugin rows; language %s, using %s)", CurrentScale(),
+        made ? made - 1 : 0, locale.c_str(), words.locale);
 }
 
 // A key row's drop-down: the key now, "Change...", and "Default: <the mod's key>" once the player chose another.
@@ -765,9 +772,11 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         rows.push_back({RowKind::Mod, i, 0});
         for (size_t j = 0; j < g_tabMods[i].manifest.options.size(); ++j)
             rows.push_back({RowKind::Option, i, j});
-        for (const auto& [from, to] : g_tabMods[i].settings.keys)  // not a refused binding of Ribosome's own key
-            if (from != to || KeyTaken(g_tabMods[i].manifest.id, from, to).rfind("Ribosome's", 0) != 0)
+        for (const auto& [from, to] : g_tabMods[i].settings.keys) {  // not a refused binding of Ribosome's or a plugin's key
+            std::string taken = from == to ? KeyTaken(g_tabMods[i].manifest.id, from, to) : "";
+            if (taken.rfind("Ribosome's", 0) != 0 && taken.rfind("the plugin ", 0) != 0)
                 rows.push_back({RowKind::Key, i, 0, from});
+        }
     }
     size_t hidden = 0;
     if ((int)rows.size() + 1 > maxRows) {
@@ -855,15 +864,13 @@ void ImageSelection(const Message* m, uint32_t pick)
     uint32_t menu = 0;
     for (void* w = m->source; w && w != g_imagePanel && !menu; w = Parent(w)) {
         uint32_t id = Virtual<uint32_t>(w, 7);
-        if (id == kRenderScaleMenu || id == kAAMenu || id == kSharpenMenu)
+        if (id == kRenderScaleMenu || (id >= kChoiceMenu && id < kChoiceMenu + kMaxChoices))
             menu = id;
     }
     if (g_building || !menu)
         return;
-    if (menu == kAAMenu) {
-        SetAntiAliasing((int)pick);
-    } else if (menu == kSharpenMenu) {
-        SetSharpening((int)pick);
+    if (menu != kRenderScaleMenu) {
+        ChoosePluginChoice(menu - kChoiceMenu, (int)pick);
     } else if (pick < (uint32_t)kMaxScale) {
         wchar_t v[4] = {wchar_t(L'1' + pick), 0};
         WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());

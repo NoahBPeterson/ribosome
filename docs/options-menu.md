@@ -84,8 +84,10 @@ come from one builder (`AddTab`): the tab button and panel as above, and rows ma
 
 - **Render scale**: 1x (off), then 2x to 4x with the resolution each gives. Saved as `[graphics] supersample`
   in `ribosome.ini`; the scene is rebuilt at the new scale right away (RenderWare's device reset).
-- **Anti-aliasing**: off, FXAA, SMAA (`antialiasing`).
-- **Sharpening**: off, then the game's own words for low, medium and high, read from the Graphics tab's column
-  headers (`sharpening`).
+- Then the native plugins' drop-downs (`add_choice` in `include/ribosome_plugin.h`), in load order, at most 12;
+  each is saved in the plugin's own `ribosome.ini` section and the plugin is told. `graphics.dll` adds two:
+  - **Anti-aliasing**: off, FXAA, SMAA (`[graphics] antialiasing`).
+  - **Sharpening**: off, then the game's own words for low, medium and high (`[graphics] sharpening`). Any
+    plugin's item `#low`, `#medium` or `#high` shows those words, read from the Graphics tab's column headers.
 
 Every change applies immediately. The game's Graphics tab is left exactly as the game builds it.

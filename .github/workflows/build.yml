@@ -39,6 +39,7 @@ jobs:
           path: |
             build/version.dll
             build/ribosome.dll
+            build/graphics.dll
           if-no-files-found: error
 
   msvc:

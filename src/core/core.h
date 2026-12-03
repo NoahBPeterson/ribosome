@@ -126,6 +126,8 @@ std::string KeyName(int vk);
 // Who already has `keys` ("the mod x's key", "Ribosome's key for screenshots"), or "" when the mod `modId` may
 // move its key `from` there.
 std::string KeyTaken(const std::string& modId, const std::string& from, const std::string& keys);
+// "Ribosome's key for screenshots" when `keys` is one of Ribosome's own keys, else "". Any time (no lock).
+std::string ReservedKeyOwner(const std::string& keys);
 // While true, no hotkey fires (the Mods tab is waiting for the player's new key).
 void PauseHotkeys(bool paused);  // Ribosome's own keys too (HotkeysPaused)
 bool HotkeysPaused();
@@ -142,8 +144,24 @@ void LoadPlugins(const GameBuild& build);
 // The scripts' `plugins` table: plugins["<name>"].<function>, before the sandbox is sealed.
 void RegisterPluginFunctions(lua_State* L);
 // The plugins' frame callbacks (after each Present) and reset callbacks (around IDirect3DDevice9::Reset).
-void RunPluginFrame(void* device);
+void RunPluginFrame(void* device);  // and the plugins' hotkeys
 void RunPluginReset(void* device, bool before);
+// Who has `keys` among the plugins' hotkeys ("the plugin graphics's key (cycles anti-aliasing)"), or "".
+std::string PluginKeyOwner(const std::string& keys);
+// The plugins' drop-downs for the Image quality tab, in load order (api->add_choice).
+struct PluginChoice {
+    std::string plugin, key, label;
+    std::vector<std::string> items;
+    int fallback;
+    void (*changed)(void* user, int value);
+    void* user;
+};
+const std::vector<PluginChoice>& PluginChoices();
+int PluginChoiceValue(const PluginChoice& choice);  // its stored value
+// The player picked item `value` of choice `index`: stored, then the plugin told.
+void ChoosePluginChoice(size_t index, int value);
+// The game's language, lower case ("en-us"), as the options screen picks its words (options.cpp).
+std::string GameLocale();
 
 // ---- the game's app modes (appmode.cpp): the galaxy screen, each editor, space, ... ----
 // Hooks SP::cApp::SwitchMode (each switch is logged as "app mode: ...") and the movie system: with
@@ -177,15 +195,5 @@ bool SaveRenderTarget(IDirect3DDevice9* dev, IDirect3DSurface9* rt, const char* 
 // The game's options screen: a Render scale row in the Graphics tab (stored in ribosome.ini).
 void StartOptionsMenu(const GameBuild& build);
 
-// Anti-aliasing (FXAA or SMAA) and sharpening (RCAS) on the 3D scene, as render layer 29 (before the UI, layer
-// 30). Read from ribosome.ini ([graphics] antialiasing, sharpening) at start; Ctrl+Shift+A cycles the method.
-enum AntiAliasing { kAAOff = 0, kAAFxaa = 1, kAASmaa = 2, kAACount = 3 };
-constexpr int kSharpenLevels = 4;  // off, low, medium, high
-void StartAntiAliasing(const GameBuild& build);
-// Change them now (and store them in ribosome.ini).
-void SetAntiAliasing(int method);
-void SetSharpening(int level);
-int CurrentAntiAliasing();
-int CurrentSharpening();
 
 }  // namespace ribosome

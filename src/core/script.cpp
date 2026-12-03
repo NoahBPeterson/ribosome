@@ -287,9 +287,7 @@ int ConnectionToString(lua_State* L)
     return 1;
 }
 
-const char* const kReservedKeys[][2] = {  // Ribosome's own
-    {"Ctrl+Shift+A", "FXAA"},
-    {"Ctrl+Shift+D", "FXAA's measurement"},
+const char* const kReservedKeys[][2] = {  // Ribosome's own (plugins' keys: PluginKeyOwner)
     {"Ctrl+Shift+S", "screenshots"},
 };
 
@@ -416,6 +414,11 @@ int InputBind(lua_State* L)
             lua_pushnil(L);
             return 1;
         }
+    if (std::string owner = PluginKeyOwner(k.keys); !owner.empty()) {
+        Log("[%s] input.bind: %s is %s; this binding is ignored", k.mod.c_str(), k.keys.c_str(), owner.c_str());
+        lua_pushnil(L);
+        return 1;
+    }
     for (const Hotkey& h : g_hotkeys)
         if (h.keys == k.keys) {
             Log("[%s] input.bind: %s is already bound by %s; this binding is ignored", k.mod.c_str(),
@@ -1408,11 +1411,21 @@ std::string KeyName(int vk)
     return "";
 }
 
+std::string ReservedKeyOwner(const std::string& keys)
+{
+    for (const auto& r : kReservedKeys)
+        if (keys == r[0])
+            return std::string("Ribosome's key for ") + r[1];
+    return "";
+}
+
 std::string KeyTaken(const std::string& modId, const std::string& from, const std::string& keys)
 {
     for (const auto& r : kReservedKeys)
         if (keys == r[0])
             return std::string("Ribosome's key for ") + r[1];
+    if (std::string owner = PluginKeyOwner(keys); !owner.empty())
+        return owner;
     std::string folder;
     for (const auto& [f, loaded] : g_loaded)
         if (loaded.manifest.id == modId)

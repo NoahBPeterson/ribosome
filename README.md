@@ -10,7 +10,8 @@ Spore. It is built with the help of AI tools.
 ## Status
 
 Ribosome loads into the game, recognises which executable it is in, and runs the mods in `ribosome/mods/`. Its first feature is graphics: supersampled anti-aliasing (2x to 4x) with a Render scale
-setting in the game's own options screen, and high-resolution screenshots. Hooks into game functions for
+setting in the game's own options screen, and high-resolution screenshots. FXAA, SMAA and sharpening come in
+`graphics.dll`, a native plugin that ships with Ribosome (`ribosome/plugins/`; delete it to turn them off). Hooks into game functions for
 scripts come next. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
 Tested: Galactic Adventures (GOG) on Windows 11, Spore (GOG) under Wine 11.16 on macOS, and Spore (Steam) under
@@ -27,10 +28,11 @@ Three tiers:
    manifest asks for it and the player allows it. Portable to the native ports of the game that the
    [Spore decompilation](https://github.com/NoahBPeterson/spore-decomp) is working towards.
 2. **Native plugins.** For mods scripts can't express. A C interface: shared hooks on game functions by name,
-   address lookup per game build, and adding new functions for scripts to call. Not sandboxed.
-   [`include/ribosome_plugin.h`](include/ribosome_plugin.h) is the interface, and
-   [`examples/plugins/hello-native`](examples/plugins/hello-native/hello_native.c) uses every part of it:
+   address lookup per game build, new functions for scripts to call, render layers, hotkeys, settings and
+   drop-downs on the options screen. Not sandboxed. [`include/ribosome_plugin.h`](include/ribosome_plugin.h) is
+   the interface, and [`examples/plugins/hello-native`](examples/plugins/hello-native/hello_native.c) shows it:
    build a 32-bit DLL with `ribosome_plugin_init` and put it in `ribosome/plugins/`.
+   [`src/graphics`](src/graphics/graphics.cpp), the anti-aliasing plugin, uses the rendering services.
 3. **Source changes.** Once the game is rebuilt from source, the largest changes belong in the source.
 
 Game facts (function addresses, class layouts) come from the Spore decompilation, which verifies them

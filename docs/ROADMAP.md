@@ -181,8 +181,18 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       booleans, numbers and strings, and errors raised in the script). Seen in the game (2026-12-03, Steam Spore on
       the Mac, `examples/plugins/hello-native` with `examples/plugin-test`): the hook chained ahead of Ribosome's
       on SP::cApp::SwitchMode, frames and a device reset counted, `add(2, 3)` = 5 and its error reached the script
+- [x] Version 2 of the interface, the services a graphics plugin needs: render layers in Spore's renderer, the
+      player's keys (reserved against mods' `input.bind`, which is told whose key it is), settings in
+      ribosome.ini (the plugin's own section), drop-downs on the Image quality tab (`#low`/`#medium`/`#high`
+      show the game's own words), the supersampling exemption, the backbuffer size, the game's language and the
+      ribosome folder
+- [x] FXAA, SMAA and sharpening moved out of the core into `graphics.dll` (`src/graphics`, installed into
+      `plugins\`), the first native plugin; same settings (`[graphics]`), keys and tab rows as before. Seen in
+      the game (2026-12-03, Steam Spore on the Mac, `tools/drive/scripts/mac-graphics.txt`): layer 29 drawn,
+      Ctrl+Shift+A and Ctrl+Shift+D, both rows on the tab and SMAA picked there, a mod's Ctrl+Shift+A refused
+- [ ] Supersampling and screenshots into `graphics.dll` too: needs chained hooks on the Direct3D device's
+      methods (CreateTexture, SetRenderTarget, viewports, depth buffers, SetTexture) and a scene-rebuild call
 - [ ] Plugins in the Mods tab (on or off; for now every DLL in `plugins\` loads)
-- [ ] Move the graphics features out of the core into the first native plugin
 
 ## Milestone 5: tooling
 

@@ -1,0 +1,35 @@
+# graphics.dll under CrossOver (tools/drive-cx.sh): its keys on the galaxy screen, then its rows on the options
+# screen's Image quality tab. Keys are held 300 ms: the galaxy screen can go 100 ms and more between frames. Anti-aliasing starts off, so Ctrl+Shift+A turns FXAA on; Ctrl+Shift+D measures it.
+# Then SMAA is picked from the tab's Anti-aliasing drop-down.
+ini startup intro 0
+ini graphics supersample 1
+ini graphics antialiasing 0
+ini graphics sharpening 2
+timeout 120
+wait mode galaxy
+sleep 25
+key Ctrl+Shift+A 300
+wait log anti-aliasing FXAA
+sleep 1
+key Ctrl+Shift+D 300
+wait log inspect: FXAA, sharpening 2
+shot fxaa
+click 0.805 0.1925
+sleep 5
+click 0.689 0.556
+sleep 3
+click 0.021 0.966
+sleep 3
+click 0.437 0.527
+sleep 3
+click 0.304 0.638
+sleep 2
+shot image-quality
+click 0.685 0.388
+sleep 2
+click 0.625 0.412
+wait log [graphics] anti-aliasing SMAA
+sleep 2
+shot smaa
+absent refused
+quit

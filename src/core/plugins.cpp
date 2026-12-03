@@ -1,11 +1,17 @@
 // Native plugins: the DLLs in <home>\plugins\, loaded at startup through the C interface in
 // include/ribosome_plugin.h. Each gets its own RibosomeApi (its name in `plugin`); the services behind it are the
-// core's own: the hook service (HookFunction), the function table, the D3D9 hooks' frame and reset points, and
-// the scripts' `plugins` table.
+// core's own: the hook service (HookFunction), the function table, the D3D9 hooks' frame and reset points, the
+// scripts' `plugins` table, ribosome.ini, the options screen's Image quality tab (options.cpp reads the choices),
+// hotkeys (polled after each Present, reserved against mods' bindings) and render layers.
+//
+// Render layers go into Spore's renderer like the game's own (facts from the decompilation, both 2024 executables):
+//   cRenderer vtable +0x4c: SetLayer(cILayer*, layerNumber, flags); thiscall, takes the renderer's lock
+//   cILayer vtable as cRenderer::Render calls it: AddRef +0x0, Release +0x4, (destructor) +0x8, DrawLayer +0xc
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -43,9 +49,45 @@ struct ResetCallback {
     void* user;
 };
 
+struct PluginHotkey {
+    KeyCombo key;
+    std::string plugin, what;
+    RibosomeHotkeyCallback callback;
+    void* user;
+    bool wasDown;
+};
+
+// A render layer as Spore's renderer sees it (a cILayer): calls from thiscall game code arrive through
+// __fastcall with an unused edx argument.
+struct RenderLayer {
+    const void* const* vtbl;
+    volatile LONG refs;
+    uint32_t number;
+    std::string plugin;
+    RibosomeLayerCallback callback;
+    void* user;
+};
+int __fastcall LayerAddRef(RenderLayer* self, void*) { return InterlockedIncrement(&self->refs); }
+int __fastcall LayerRelease(RenderLayer* self, void*) { return InterlockedDecrement(&self->refs); }  // never freed
+int __fastcall LayerDestroy(RenderLayer*, void*) { return 0; }
+void __fastcall LayerDraw(RenderLayer* self, void*, uint32_t, uint32_t, void*, void*)
+{
+    void* dev = nullptr;
+    ReadMem(Live(kD3D9Device), &dev, sizeof dev);
+    if (dev)
+        self->callback(self->user, dev);
+}
+const void* const kLayerVtbl[] = {reinterpret_cast<const void*>(&LayerAddRef), reinterpret_cast<const void*>(&LayerRelease),
+                                  reinterpret_cast<const void*>(&LayerDestroy), reinterpret_cast<const void*>(&LayerDraw)};
+constexpr uint32_t kSetLayerOffset = 0x4c;
+
 std::vector<std::unique_ptr<Plugin>> g_plugins;
 std::vector<FrameCallback> g_frame;
 std::vector<ResetCallback> g_reset;
+std::vector<PluginHotkey> g_hotkeys;
+std::vector<std::unique_ptr<RenderLayer>> g_layers;
+std::vector<PluginChoice> g_choices;
+std::string g_home, g_locale;
 GameBuild g_build;
 Plugin* g_initializing = nullptr;  // the plugin inside ribosome_plugin_init
 
@@ -132,6 +174,139 @@ int ApiAddScriptFunction(const char* plugin, const char* name, RibosomeScriptFun
     return 0;
 }
 
+std::wstring Wide(const char* s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1)
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, w.data(), n);
+    return w;
+}
+
+int ApiSetting(const char* plugin, const char* key, int fallback)
+{
+    Plugin* p = Named(plugin);
+    if (!p || !key)
+        return fallback;
+    return IniInt(Wide(p->name.c_str()).c_str(), Wide(key).c_str(), fallback);
+}
+
+void ApiSetSetting(const char* plugin, const char* key, int value)
+{
+    Plugin* p = Named(plugin);
+    if (!p || !key || !*key)
+        return;
+    WritePrivateProfileStringW(Wide(p->name.c_str()).c_str(), Wide(key).c_str(), std::to_wstring(value).c_str(),
+                               (HomeDir() + L"ribosome.ini").c_str());
+}
+
+// Only during ribosome_plugin_init: the services that shape what the player sees are fixed before scripts start.
+Plugin* Initializing(const char* plugin, const char* what, const char* name)
+{
+    Plugin* p = Named(plugin);
+    if (p && p == g_initializing)
+        return p;
+    Log("plugins: %s %s refused: %s", what, name ? name : "", p ? "only during ribosome_plugin_init" : "no plugin name");
+    return nullptr;
+}
+
+int ApiAddRenderLayer(const char* plugin, uint32_t number, RibosomeLayerCallback callback, void* user)
+{
+    char name[16];
+    snprintf(name, sizeof name, "%u", number);
+    Plugin* p = Initializing(plugin, "render layer", name);
+    if (!p || !callback)
+        return 1;
+    for (auto& l : g_layers)
+        if (l->number == number) {
+            Log("[%s] render layer %u is already %s's; refused", p->name.c_str(), number, l->plugin.c_str());
+            return 1;
+        }
+    g_layers.push_back(std::make_unique<RenderLayer>(RenderLayer{kLayerVtbl, 1, number, p->name, callback, user}));
+    return 0;
+}
+
+int ApiAddHotkey(const char* plugin, const char* keys, const char* what, RibosomeHotkeyCallback callback, void* user)
+{
+    Plugin* p = Initializing(plugin, "hotkey", keys);
+    if (!p || !keys || !callback)
+        return 1;
+    PluginHotkey h{{}, p->name, what && *what ? what : "a plugin's action", callback, user, false};
+    std::string error;
+    if (!ParseKeyName(keys, h.key, error)) {
+        Log("[%s] hotkey \"%s\": %s", p->name.c_str(), keys, error.c_str());
+        return 1;
+    }
+    std::string taken = ReservedKeyOwner(h.key.name);
+    if (taken.empty())
+        taken = PluginKeyOwner(h.key.name);
+    if (!taken.empty()) {
+        Log("[%s] hotkey %s is %s; refused", p->name.c_str(), h.key.name.c_str(), taken.c_str());
+        return 1;
+    }
+    g_hotkeys.push_back(h);
+    Log("[%s] %s %s", p->name.c_str(), h.key.name.c_str(), h.what.c_str());
+    return 0;
+}
+
+int ApiAddChoice(const char* plugin, const RibosomeChoice* c)
+{
+    Plugin* p = Initializing(plugin, "choice", c && c->key ? c->key : nullptr);
+    if (!p)
+        return 1;
+    if (!c || !c->key || !*c->key || !c->label || !c->items || c->count < 1 || c->count > 16) {
+        Log("[%s] choice %s refused: it needs a key, a label and 1 to 16 items", p->name.c_str(),
+            c && c->key ? c->key : "(no key)");
+        return 1;
+    }
+    PluginChoice pc{p->name, c->key, c->label, {}, c->fallback, c->changed, c->user};
+    for (int i = 0; i < c->count; ++i)
+        pc.items.push_back(c->items[i] ? c->items[i] : "");
+    g_choices.push_back(std::move(pc));
+    return 0;
+}
+
+void ApiExempt(int exempt) { ExemptFromSupersampling(exempt != 0); }
+
+int ApiBackbufferSize(unsigned* width, unsigned* height)
+{
+    unsigned w = 0, h = 0;
+    bool known = BackbufferSize(w, h);
+    if (width)
+        *width = w;
+    if (height)
+        *height = h;
+    return known ? 1 : 0;
+}
+
+// Puts the plugins' layers into Spore's renderer once it exists (it is made after Ribosome starts).
+DWORD WINAPI RegisterLayers(void*)
+{
+    if (strcmp(g_build.id, "spore-2024") != 0 && strcmp(g_build.id, "ga-2024") != 0) {
+        Log("plugins: render layers need a known game build (this is %s); not registered", g_build.id);
+        return 1;
+    }
+    for (int tries = 0; tries < 600; ++tries) {
+        uint32_t renderer = Renderer();
+        if (renderer) {
+            uint32_t vtbl = 0, fn = 0;
+            if (!ReadMem(renderer, &vtbl, 4) || !ReadMem(vtbl + kSetLayerOffset, &fn, 4)) {
+                Log("plugins: renderer %08x has no readable vtable; no render layers", renderer);
+                return 1;
+            }
+            using SetLayerFn = void(__fastcall*)(void* self, void*, void* layer, uint32_t number, uint32_t flags);
+            for (auto& l : g_layers) {
+                reinterpret_cast<SetLayerFn>(fn)(reinterpret_cast<void*>(renderer), nullptr, l.get(), l->number, 0);
+                Log("[%s] render layer %u registered", l->plugin.c_str(), l->number);
+            }
+            return 0;
+        }
+        Sleep(500);
+    }
+    Log("plugins: no renderer after 5 minutes; render layers not registered");
+    return 1;
+}
+
 // A script's call of a plugin function: the arguments become RibosomeValues, the result a Luau value.
 int CallScriptFunction(lua_State* L)
 {
@@ -188,6 +363,8 @@ int CallScriptFunction(lua_State* L)
 void LoadPlugins(const GameBuild& build)
 {
     g_build = build;
+    g_home = Utf8(HomeDir());
+    g_locale = GameLocale();
     std::wstring dir = HomeDir() + L"plugins\\";
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((dir + L"*.dll").c_str(), &fd);
@@ -235,22 +412,69 @@ void LoadPlugins(const GameBuild& build)
         a.on_frame = ApiOnFrame;
         a.on_reset = ApiOnReset;
         a.add_script_function = ApiAddScriptFunction;
+        a.home = g_home.c_str();
+        a.locale = g_locale.c_str();
+        a.setting = ApiSetting;
+        a.set_setting = ApiSetSetting;
+        a.add_render_layer = ApiAddRenderLayer;
+        a.add_hotkey = ApiAddHotkey;
+        a.add_choice = ApiAddChoice;
+        a.exempt_from_supersampling = ApiExempt;
+        a.backbuffer_size = ApiBackbufferSize;
         Plugin* raw = p.get();
         g_plugins.push_back(std::move(p));
         g_initializing = raw;
-        size_t frames = g_frame.size(), resets = g_reset.size();
+        size_t frames = g_frame.size(), resets = g_reset.size(), keys = g_hotkeys.size(), layers = g_layers.size(),
+               choices = g_choices.size();
         int rc = init(&raw->api);
         g_initializing = nullptr;
         if (rc != 0) {
             // its callbacks and script functions go; the DLL stays mapped, as hooks it made can't be taken back
             g_frame.resize(frames);
             g_reset.resize(resets);
+            g_hotkeys.resize(keys);
+            g_layers.resize(layers);
+            g_choices.resize(choices);
             Log("plugins: %s's ribosome_plugin_init returned %d; turned off", raw->name.c_str(), rc);
             g_plugins.pop_back();
             continue;
         }
         Log("plugins: %s loaded (%u script functions)", raw->name.c_str(), unsigned(raw->functions.size()));
     }
+    if (!g_layers.empty()) {
+        HANDLE t = CreateThread(nullptr, 0, RegisterLayers, nullptr, 0, nullptr);
+        if (t)
+            CloseHandle(t);
+    }
+}
+
+std::string PluginKeyOwner(const std::string& keys)
+{
+    for (const PluginHotkey& h : g_hotkeys)
+        if (h.key.name == keys)
+            return "the plugin " + h.plugin + "'s key (" + h.what + ")";
+    return "";
+}
+
+const std::vector<PluginChoice>& PluginChoices() { return g_choices; }
+
+int PluginChoiceValue(const PluginChoice& c)
+{
+    int v = ApiSetting(c.plugin.c_str(), c.key.c_str(), c.fallback);
+    return v >= 0 && v < (int)c.items.size() ? v : c.fallback;
+}
+
+void ChoosePluginChoice(size_t index, int value)
+{
+    if (index >= g_choices.size())
+        return;
+    const PluginChoice& c = g_choices[index];
+    if (value < 0 || value >= (int)c.items.size())
+        return;
+    ApiSetSetting(c.plugin.c_str(), c.key.c_str(), value);
+    Log("options: %s's %s set to %s", c.plugin.c_str(), c.key.c_str(), c.items[value].c_str());
+    if (c.changed)
+        c.changed(c.user, value);
 }
 
 void RegisterPluginFunctions(lua_State* L)
@@ -270,6 +494,15 @@ void RegisterPluginFunctions(lua_State* L)
 
 void RunPluginFrame(void* device)
 {
+    for (PluginHotkey& h : g_hotkeys) {
+        // exact modifiers, as input.bind: Ctrl+A doesn't fire on Ctrl+Shift+A
+        bool down = KeyHeld(h.key.vk) && KeyHeld(VK_CONTROL) == h.key.ctrl && KeyHeld(VK_SHIFT) == h.key.shift &&
+                    KeyHeld(VK_MENU) == h.key.alt;
+        bool edge = down && !h.wasDown;
+        h.wasDown = down;
+        if (edge && !HotkeysPaused() && GameInFront())
+            h.callback(h.user);
+    }
     for (const FrameCallback& f : g_frame)
         f.callback(f.user, device);
 }

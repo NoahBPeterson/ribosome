@@ -20,6 +20,9 @@ end)
 -- Ctrl+Shift+S is Ribosome's screenshot key, so this returns nil and ribosome.log says why.
 local taken = input.bind("Ctrl+Shift+S", function() end)
 print(`binding Ctrl+Shift+S worked: {taken ~= nil}`)
+-- Ctrl+Shift+A belongs to the graphics plugin (anti-aliasing) when graphics.dll is installed: nil again.
+local plugins = input.bind("Ctrl+Shift+A", function() end)
+print(`binding Ctrl+Shift+A worked: {plugins ~= nil}`)
 
 -- A binding can be removed: F10 works three times, then disconnects itself.
 local presses = 0
