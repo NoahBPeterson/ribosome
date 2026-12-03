@@ -158,7 +158,14 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 ## Milestone 4: native plugins
 
-- [ ] A C interface: hooks, address lookups, the D3D9 hooks as a shared service, adding functions for scripts
+- [x] A C interface (`include/ribosome_plugin.h`, version 1): DLLs in `ribosome\plugins\` export
+      `ribosome_plugin_init(const RibosomeApi*)`; the API has the log, game functions by name (checked) and
+      link-time to live addresses, hooks through Ribosome's hook service (chained, the newest first), the D3D9
+      device with frame and reset callbacks, and script functions (`plugins["<plugin>"].<name>(...)`; nil,
+      booleans, numbers and strings, and errors raised in the script). Seen in the game (2026-12-03, Steam Spore on
+      the Mac, `examples/plugins/hello-native` with `examples/plugin-test`): the hook chained ahead of Ribosome's
+      on SP::cApp::SwitchMode, frames and a device reset counted, `add(2, 3)` = 5 and its error reached the script
+- [ ] Plugins in the Mods tab (on or off; for now every DLL in `plugins\` loads)
 - [ ] Move the graphics features out of the core into the first native plugin
 
 ## Milestone 5: tooling

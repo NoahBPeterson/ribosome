@@ -239,6 +239,12 @@ void WaitForSteamStub()
     Log("SteamStub: the game's code is decrypted (waited %lu ms)", GetTickCount() - start);
 }
 
+bool FunctionHooked(uintptr_t address)
+{
+    Lock l;
+    return g_targets.count(address) != 0;
+}
+
 bool HookFunction(const char* owner, const char* name, const char* declaration, void* detour, void** original)
 {
     uintptr_t address = FindFunction(name, declaration);

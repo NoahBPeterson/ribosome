@@ -364,7 +364,9 @@ H(HRESULT, HReset, D3DPRESENT_PARAMETERS* pp)
             g_resolveState = nullptr;
         }
     }
+    RunPluginReset(dev, true);
     HRESULT hr = REAL(kReset, HRESULT, D3DPRESENT_PARAMETERS*)(dev, pp);
+    RunPluginReset(dev, false);
     Lock l;
     g_curRT = g_curDS = nullptr;  // the game released them; Reset binds the backbuffer and the automatic depth buffer
     ReadBackbufferSize(dev);
@@ -478,6 +480,7 @@ void AfterPresent(IDirect3DDevice9* dev)
 {
     RunScheduler();  // script tasks: on the game's main thread, between frames
     PollOptions();   // the Mods tab waiting for a new key
+    RunPluginFrame(dev);
     if (g_resetAndRestore && InterlockedExchange(&g_rebuild, 0))
         Rebuild();  // without the lock: the game's callbacks run inside
     if (HotkeyPressed('S', g_shotKey)) {

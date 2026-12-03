@@ -68,6 +68,9 @@ void LogRegistryFix();
 // Hook a game function by name: verified first, chained with other hooks on it (the newest runs first).
 // `*original` receives what the detour must call to go on. `owner` names the hook in the log.
 bool HookFunction(const char* owner, const char* name, const char* declaration, void* detour, void** original);
+// Whether Ribosome's hook service has a hook on the function at this link-time address (its first bytes are then
+// MinHook's jump, so VerifyFunction no longer matches it).
+bool FunctionHooked(uintptr_t address);
 
 // ---- installed mods (script.cpp), for the Mods tab of the options screen ----
 struct InstalledMod {
@@ -132,6 +135,15 @@ void PollOptions();
 void FlushStorage();
 // The player's creature (SP::NounManager()->avatar), or 0 (handles.cpp).
 uintptr_t PlayerCreature();
+
+// ---- native plugins (plugins.cpp; the interface is include/ribosome_plugin.h) ----
+// Loads <home>\plugins\*.dll and runs each one's ribosome_plugin_init; before the scripts start.
+void LoadPlugins(const GameBuild& build);
+// The scripts' `plugins` table: plugins["<name>"].<function>, before the sandbox is sealed.
+void RegisterPluginFunctions(lua_State* L);
+// The plugins' frame callbacks (after each Present) and reset callbacks (around IDirect3DDevice9::Reset).
+void RunPluginFrame(void* device);
+void RunPluginReset(void* device, bool before);
 
 // ---- the game's app modes (appmode.cpp): the galaxy screen, each editor, space, ... ----
 // Hooks SP::cApp::SwitchMode (each switch is logged as "app mode: ...") and the movie system: with

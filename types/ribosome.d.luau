@@ -147,6 +147,10 @@ declare storage: {
 --- What `on` and `input.bind` return: `disconnect()` removes the handler or key binding (it doesn't run again,
 --- even later in the same event), and `connected` says whether it is still there. Turning a mod off in the Mods
 --- tab disconnects all of its connections.
+--- Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<name>(...). A plugin that
+--- isn't installed is nil. Arguments and results are nil, booleans, numbers and strings.
+declare plugins: {[string]: {[string]: (...any) -> any}}
+
 declare extern type Connection with
     --- True until disconnected.
     connected: boolean

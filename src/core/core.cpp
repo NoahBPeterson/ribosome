@@ -145,6 +145,7 @@ extern "C" __declspec(dllexport) void ribosome_start()
     WaitForSteamStub();
     LogRegistryFix();
     StartAppModes(b);  // first: the opening movie starts early
+    LoadPlugins(b);    // before the scripts: their script functions go into the scripts' `plugins` table
     RunScripts(b);
     Log("startup scripts finished");
     StartCombatEvents(b);

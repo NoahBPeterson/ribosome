@@ -1254,6 +1254,7 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, StorageSet, "set");
     lua_setfield(L, -2, "set");
     lua_setglobal(L, "storage");
+    RegisterPluginFunctions(L);
     luaL_newmetatable(L, kConnection);
     lua_pushcfunction(L, ConnectionIndex, "__index");
     lua_setfield(L, -2, "__index");

@@ -28,6 +28,9 @@ Three tiers:
    [Spore decompilation](https://github.com/NoahBPeterson/spore-decomp) is working towards.
 2. **Native plugins.** For mods scripts can't express. A C interface: shared hooks on game functions by name,
    address lookup per game build, and adding new functions for scripts to call. Not sandboxed.
+   [`include/ribosome_plugin.h`](include/ribosome_plugin.h) is the interface, and
+   [`examples/plugins/hello-native`](examples/plugins/hello-native/hello_native.c) uses every part of it:
+   build a 32-bit DLL with `ribosome_plugin_init` and put it in `ribosome/plugins/`.
 3. **Source changes.** Once the game is rebuilt from source, the largest changes belong in the source.
 
 Game facts (function addresses, class layouts) come from the Spore decompilation, which verifies them
