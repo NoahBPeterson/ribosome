@@ -236,7 +236,24 @@ void WaitForSteamStub()
         }
         Sleep(2);
     }
-    Log("SteamStub: the game's code is decrypted (waited %lu ms)", GetTickCount() - start);
+    // ... and once its pages are executable again: SteamStub writes the code into read-write pages and restores
+    // their protection afterwards, and MinHook refuses to hook code on pages that aren't (MH_ERROR_NOT_EXECUTABLE;
+    // seen 2026-12-03, three startup hooks lost)
+    auto executable = [](uintptr_t linkTime) {
+        MEMORY_BASIC_INFORMATION mbi;
+        const DWORD exec = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        return VirtualQuery(reinterpret_cast<void*>(Live(linkTime)), &mbi, sizeof mbi) && (mbi.Protect & exec);
+    };
+    DWORD decrypted = GetTickCount() - start;
+    while (!executable(address) || !executable(kImageBase + 0x1000)) {
+        if (GetTickCount() - start > 30000) {
+            Log("SteamStub: the game's code is decrypted but not executable after 30 s; hooks will refuse it");
+            return;
+        }
+        Sleep(2);
+    }
+    Log("SteamStub: the game's code is decrypted (waited %lu ms) and executable (%lu ms)", decrypted,
+        GetTickCount() - start);
 }
 
 bool FunctionHooked(uintptr_t address)
