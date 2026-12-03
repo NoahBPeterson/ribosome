@@ -190,8 +190,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       `plugins\`), the first native plugin; same settings (`[graphics]`), keys and tab rows as before. Seen in
       the game (2026-12-03, Steam Spore on the Mac, `tools/drive/scripts/mac-graphics.txt`): layer 29 drawn,
       Ctrl+Shift+A and Ctrl+Shift+D, both rows on the tab and SMAA picked there, a mod's Ctrl+Shift+A refused
-- [ ] Supersampling and screenshots into `graphics.dll` too: needs chained hooks on the Direct3D device's
-      methods (CreateTexture, SetRenderTarget, viewports, depth buffers, SetTexture) and a scene-rebuild call
+- [x] Supersampling and the scene screenshot into `graphics.dll` too (`src/graphics/supersample.cpp`), on
+      more version 2 services: chained hooks on the Direct3D device's methods (`hook_device`, inside the core's
+      tracing hooks; `on_device_ready`), screenshot requests (`on_screenshot`, `save_render_target`), the
+      scene rebuild, and choices whose items describe themselves (the resolution of each scale). The core keeps
+      the device hooks' tracer, frame timing, the frame and reset points and the screen screenshot. Seen in the
+      game (2026-12-03, `tools/drive/scripts/mac-supersample.txt`): 2x on the galaxy screen with its 2336x1460
+      scene screenshot, 1x and then 3x picked on the tab with the scene rebuilt each time, the cell stage at 4x
+      with SMAA (the composed frame captured); without graphics.dll, no Image quality tab and screen screenshots.
+      Found on the way: at 4x the cell stage's scene screenshot holds only the background (an older bug, issue #4)
 - [ ] Plugins in the Mods tab (on or off; for now every DLL in `plugins\` loads)
 
 ## Milestone 5: tooling

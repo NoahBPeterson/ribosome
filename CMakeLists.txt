@@ -46,8 +46,8 @@ target_include_directories(ribosome_core PRIVATE include)
 set_target_properties(ribosome_core PROPERTIES OUTPUT_NAME ribosome PREFIX "")
 target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler Luau.Ast minhook bcrypt advapi32 ole32 shell32 windowscodecs uuid)
 
-# graphics.dll: anti-aliasing and sharpening, a native plugin that ships with Ribosome (src/graphics/)
-add_library(graphics SHARED src/graphics/graphics.cpp)
+# graphics.dll: supersampling, anti-aliasing and sharpening, a native plugin that ships with Ribosome (src/graphics/)
+add_library(graphics SHARED src/graphics/graphics.cpp src/graphics/supersample.cpp)
 set_target_properties(graphics PROPERTIES PREFIX "")
 target_include_directories(graphics PRIVATE include)
 

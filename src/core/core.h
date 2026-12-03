@@ -107,10 +107,18 @@ void StartLayerWatch(const GameBuild& build);
 
 // Direct3D 9 device hooks; <home>\trace.request writes one frame's render-target traffic to trace.txt.
 void StartDeviceHooks(const GameBuild& build);
-// While set on this thread, textures Ribosome creates keep the size it asks for (no supersampling enlargement).
+// While set on this thread, render-target textures created keep the size asked for: a plugin that supersamples
+// (graphics.dll) leaves them alone (ExemptedFromSupersampling tells it).
 void ExemptFromSupersampling(bool exempt);
-// Re-read the render scale from ribosome.ini and rebuild the scene at it, right after the next Present.
+bool ExemptedFromSupersampling();
+// Reset the device through RenderWare's reset-and-restore right after the next Present: the game recreates its
+// render targets (at the size a supersampling plugin gives them now).
 void RequestSceneRebuild();
+// IDirect3DDevice9's vtable has this many slots (Release is 2, Present 17, the last is CreateQuery, 118).
+constexpr int kDeviceSlots = 119;
+// Put `detour` on a device method: inside Ribosome's own hook when there is one (chained through its call to the
+// original), else in the vtable. *original receives what the detour calls to go on.
+bool ChainDeviceMethod(void* device, int slot, void* detour, void** original);
 // The backbuffer's size, once the device exists (false before).
 bool BackbufferSize(unsigned& width, unsigned& height);
 
@@ -152,14 +160,20 @@ std::string PluginKeyOwner(const std::string& keys);
 struct PluginChoice {
     std::string plugin, key, label;
     std::vector<std::string> items;
-    int fallback;
+    int first, fallback;  // the first item's value; the value while ribosome.ini has none
     void (*changed)(void* user, int value);
     void* user;
+    int (*describe)(void* user, int index, char* text, size_t size);
 };
 const std::vector<PluginChoice>& PluginChoices();
-int PluginChoiceValue(const PluginChoice& choice);  // its stored value
-// The player picked item `value` of choice `index`: stored, then the plugin told.
-void ChoosePluginChoice(size_t index, int value);
+int PluginChoiceItem(const PluginChoice& choice);  // the index of its stored value's item
+// The player picked item `item` of choice `index`: its value stored, then the plugin told.
+void ChoosePluginChoice(size_t index, int item);
+// Once the device exists (d3dhooks.cpp, after its own hooks): the plugins' device callbacks, then their device
+// method hooks (ChainDeviceMethod).
+void InstallPluginDeviceHooks(void* device);
+// A screenshot was requested: true when a plugin takes it (it saves the picture itself).
+bool PluginTakesScreenshot(void* device);
 // The game's language, lower case ("en-us"), as the options screen picks its words (options.cpp).
 std::string GameLocale();
 

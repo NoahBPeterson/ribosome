@@ -1,0 +1,34 @@
+# graphics.dll's supersampling under CrossOver (tools/drive-cx.sh): 2x on the galaxy screen, where a `shot`
+# saves the 3D scene at 2x (without the UI); then the Image quality tab's Render scale row: 1x picked (shots of
+# the screen again, to see the tab), then 3x, which rebuilds the scene at once.
+ini startup intro 0
+ini graphics supersample 2
+timeout 120
+wait mode galaxy
+sleep 25
+shot scene2x
+click 0.805 0.1925
+sleep 5
+click 0.689 0.556
+sleep 3
+click 0.021 0.966
+sleep 3
+click 0.437 0.527
+sleep 3
+click 0.304 0.638
+sleep 2
+click 0.685 0.347
+sleep 2
+click 0.625 0.318
+wait log [graphics] supersample: now 1x
+sleep 2
+shot tab1x
+click 0.685 0.347
+sleep 2
+shot list
+click 0.625 0.4
+wait log enlarged to 3504x2190
+sleep 3
+shot scene3x
+absent resolve
+quit

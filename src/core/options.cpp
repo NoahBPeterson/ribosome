@@ -64,12 +64,10 @@ constexpr uint32_t kLastRow = 0x4c0dd839;     // the game's "Depth of field" row
 constexpr uint32_t kResolutionMenu = 0x46170a1;  // the game's screen-resolution drop-down: the one copied
 constexpr uint32_t kOurIds = 0x52b05e00;  // Ribosome's window IDs are 0x52b05e00 to 0x52b05eff
 // Ribosome's window IDs on the Image quality tab: its drop-downs
-constexpr uint32_t kRenderScaleMenu = 0x52b05e02;
 constexpr uint32_t kChoiceMenu = 0x52b05e13;  // + the plugin choice's index (api->add_choice)
 constexpr size_t kMaxChoices = 12;             // 0x52b05e13 to 0x52b05e1e
 constexpr uint32_t kMenuInterface = 0x4c058d5;
 constexpr uint32_t kMenuSelection = 0x4cab02d;
-constexpr int kMaxScale = 4;
 constexpr uint32_t kButtonInterface = 0x8ed27e7a;
 constexpr uint32_t kLayoutParam = 0x5b598fa;  // what the game passes to cSPUILayout::Init for settings tabs
 constexpr float kRowHeight = 30.0f;  // our tabs' rows: room for the drop-down (26) and the label, both centred
@@ -129,33 +127,31 @@ bool g_building = false;  // while filling our drop-downs: ignore their selectio
 // ---- the Image quality tab's words, in the game's language ----
 struct Words {
     const char* locale;      // as Spore records it (language-region, lower case)
-    const wchar_t* label;    // "Render scale"
-    const wchar_t* off;      // for "1x (off)"
     const wchar_t* tab;      // "Image quality": the tab's name
 };
 const Words kWords[] = {
-    {"en-us", L"Render scale", L"off", L"Image quality"},
-    {"es-es", L"Escala de renderizado", L"desactivada", L"Calidad de imagen"},
-    {"fr-fr", L"\u00c9chelle de rendu", L"d\u00e9sactiv\u00e9e", L"Qualit\u00e9 d'image"},
-    {"de-de", L"Renderskalierung", L"aus", L"Bildqualit\u00e4t"},
-    {"it-it", L"Scala di rendering", L"disattivata", L"Qualit\u00e0 dell'immagine"},
-    {"nl-nl", L"Renderschaal", L"uit", L"Beeldkwaliteit"},
-    {"pt-pt", L"Escala de renderiza\u00e7\u00e3o", L"desativada", L"Qualidade de imagem"},
-    {"pl-pl", L"Skala renderowania", L"wy\u0142.", L"Jako\u015b\u0107 obrazu"},
-    {"ru-ru", L"\u041c\u0430\u0441\u0448\u0442\u0430\u0431 \u0440\u0435\u043d\u0434\u0435\u0440\u0438\u043d\u0433\u0430", L"\u0432\u044b\u043a\u043b.", L"\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f"},
-    {"cs-cz", L"M\u011b\u0159\u00edtko vykreslov\u00e1n\u00ed", L"vypnuto", L"Kvalita obrazu"},
-    {"hu-hu", L"Renderel\u00e9si m\u00e9retar\u00e1ny", L"ki", L"K\u00e9pmin\u0151s\u00e9g"},
-    {"da-dk", L"Renderingsskala", L"fra", L"Billedkvalitet"},
-    {"fi-fi", L"Render\u00f6intiskaala", L"pois", L"Kuvanlaatu"},
-    {"no-no", L"Gjengivelsesskala", L"av", L"Bildekvalitet"},
-    {"nb-no", L"Gjengivelsesskala", L"av", L"Bildekvalitet"},
-    {"sv-se", L"Renderingsskala", L"av", L"Bildkvalitet"},
-    {"el-gr", L"\u039a\u03bb\u03af\u03bc\u03b1\u03ba\u03b1 \u03b1\u03c0\u03cc\u03b4\u03bf\u03c3\u03b7\u03c2", L"\u03b1\u03bd\u03b5\u03bd\u03b5\u03c1\u03b3\u03ae", L"\u03a0\u03bf\u03b9\u03cc\u03c4\u03b7\u03c4\u03b1 \u03b5\u03b9\u03ba\u03cc\u03bd\u03b1\u03c2"},
-    {"ja-jp", L"\u30ec\u30f3\u30c0\u30ea\u30f3\u30b0\u30b9\u30b1\u30fc\u30eb", L"\u30aa\u30d5", L"\u753b\u8cea"},
-    {"ko-kr", L"\ub80c\ub354\ub9c1 \ubc30\uc728", L"\ub054", L"\ud654\uc9c8"},
-    {"zh-tw", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u95dc\u9589", L"\u756b\u8cea"},
-    {"zh-cn", L"\u6e32\u67d3\u6bd4\u4f8b", L"\u5173\u95ed", L"\u753b\u8d28"},
-    {"th-th", L"\u0e2a\u0e40\u0e01\u0e25\u0e01\u0e32\u0e23\u0e40\u0e23\u0e19\u0e40\u0e14\u0e2d\u0e23\u0e4c", L"\u0e1b\u0e34\u0e14", L"\u0e04\u0e38\u0e13\u0e20\u0e32\u0e1e\u0e02\u0e2d\u0e07\u0e20\u0e32\u0e1e"},
+    {"en-us", L"Image quality"},
+    {"es-es", L"Calidad de imagen"},
+    {"fr-fr", L"Qualit\u00e9 d'image"},
+    {"de-de", L"Bildqualit\u00e4t"},
+    {"it-it", L"Qualit\u00e0 dell'immagine"},
+    {"nl-nl", L"Beeldkwaliteit"},
+    {"pt-pt", L"Qualidade de imagem"},
+    {"pl-pl", L"Jako\u015b\u0107 obrazu"},
+    {"ru-ru", L"\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f"},
+    {"cs-cz", L"Kvalita obrazu"},
+    {"hu-hu", L"K\u00e9pmin\u0151s\u00e9g"},
+    {"da-dk", L"Billedkvalitet"},
+    {"fi-fi", L"Kuvanlaatu"},
+    {"no-no", L"Bildekvalitet"},
+    {"nb-no", L"Bildekvalitet"},
+    {"sv-se", L"Bildkvalitet"},
+    {"el-gr", L"\u03a0\u03bf\u03b9\u03cc\u03c4\u03b7\u03c4\u03b1 \u03b5\u03b9\u03ba\u03cc\u03bd\u03b1\u03c2"},
+    {"ja-jp", L"\u753b\u8cea"},
+    {"ko-kr", L"\ud654\uc9c8"},
+    {"zh-tw", L"\u756b\u8cea"},
+    {"zh-cn", L"\u753b\u8d28"},
+    {"th-th", L"\u0e04\u0e38\u0e13\u0e20\u0e32\u0e1e\u0e02\u0e2d\u0e07\u0e20\u0e32\u0e1e"},
 };
 
 }  // namespace
@@ -197,12 +193,6 @@ const Words& WordsFor(const std::string& locale)
     if (locale.rfind("zh", 0) == 0)
         return kWords[sizeof kWords / sizeof *kWords - 2];  // zh-cn
     return kWords[0];
-}
-
-int CurrentScale()
-{
-    int s = Setting(L"supersample", 2);
-    return s < 1 ? 1 : s > kMaxScale ? kMaxScale : s;
 }
 
 constexpr uint32_t kTabStrip = 0x43de590, kTabHost = 0x46967c0, kSettingsLayoutParam = 0x5b598f7;
@@ -653,8 +643,8 @@ void RowsToFront(const Tab& tab, uint32_t firstId, size_t count)
     Virtual<void>(tab.root, 36);  // Invalidate
 }
 
-// The Image quality tab: Ribosome's graphics settings (render scale, anti-aliasing, sharpening), applied as
-// they are chosen. Low / Medium / High are the game's own words, from the quality panel's header.
+// The Image quality tab: the native plugins' choices (graphics.dll's render scale, anti-aliasing and sharpening),
+// applied as they are chosen. Low / Medium / High are the game's own words, from the quality panel's header.
 constexpr uint32_t kImageButton = 0x52b05e20, kImagePanel = 0x52b05e21, kImageRow = 0x52b05e28;
 void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
 {
@@ -680,32 +670,25 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     std::vector<std::wstring> levels = {L"Low", L"Medium", L"High"};
     if (header.size() == 3)
         levels = {header[0].second, header[1].second, header[2].second};
-    std::vector<std::wstring> scales;
-    unsigned w = 0, h = 0;
-    BackbufferSize(w, h);
-    for (int i = 1; i <= kMaxScale; ++i) {
-        wchar_t text[64];
-        if (i == 1)
-            swprintf(text, 64, L"1x (%ls)", words.off);
-        else if (w)
-            swprintf(text, 64, L"%dx  (%u x %u)", i, w * i, h * i);
-        else
-            swprintf(text, 64, L"%dx", i);
-        scales.push_back(text);
-    }
     struct Row {
         uint32_t menu;
         std::wstring label;
         std::vector<std::wstring> items;
         int selected;
     };
-    std::vector<Row> rows = {{kRenderScaleMenu, words.label, scales, CurrentScale() - 1}};
+    std::vector<Row> rows;
     const std::vector<PluginChoice>& choices = PluginChoices();
     for (size_t i = 0; i < choices.size() && i < kMaxChoices; ++i) {
         const PluginChoice& c = choices[i];
-        Row r{kChoiceMenu + (uint32_t)i, Wide(c.label), {}, PluginChoiceValue(c)};
-        for (const std::string& item : c.items)  // "#low": the game's own word for the quality level
-            r.items.push_back(item == "#low" ? levels[0] : item == "#medium" ? levels[1] : item == "#high" ? levels[2] : Wide(item));
+        Row r{kChoiceMenu + (uint32_t)i, Wide(c.label), {}, PluginChoiceItem(c)};
+        for (size_t j = 0; j < c.items.size(); ++j) {
+            const std::string& item = c.items[j];
+            char text[128] = {};
+            if (c.describe && c.describe(c.user, (int)j, text, sizeof text - 1))
+                r.items.push_back(Wide(text));
+            else  // "#low": the game's own word for the quality level
+                r.items.push_back(item == "#low" ? levels[0] : item == "#medium" ? levels[1] : item == "#high" ? levels[2] : Wide(item));
+        }
         rows.push_back(std::move(r));
     }
     if (choices.size() > kMaxChoices)
@@ -724,8 +707,7 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     RowsToFront(tab, kImageRow, made);
     g_imageRows = tab.rows;
     g_building = false;
-    Log("options: Image quality tab added (render scale %dx, %zu plugin rows; language %s, using %s)", CurrentScale(),
-        made ? made - 1 : 0, locale.c_str(), words.locale);
+    Log("options: Image quality tab added (%zu plugin rows; language %s, using %s)", made, locale.c_str(), words.locale);
 }
 
 // A key row's drop-down: the key now, "Change...", and "Default: <the mod's key>" once the player chose another.
@@ -864,19 +846,12 @@ void ImageSelection(const Message* m, uint32_t pick)
     uint32_t menu = 0;
     for (void* w = m->source; w && w != g_imagePanel && !menu; w = Parent(w)) {
         uint32_t id = Virtual<uint32_t>(w, 7);
-        if (id == kRenderScaleMenu || (id >= kChoiceMenu && id < kChoiceMenu + kMaxChoices))
+        if (id >= kChoiceMenu && id < kChoiceMenu + kMaxChoices)
             menu = id;
     }
     if (g_building || !menu)
         return;
-    if (menu != kRenderScaleMenu) {
-        ChoosePluginChoice(menu - kChoiceMenu, (int)pick);
-    } else if (pick < (uint32_t)kMaxScale) {
-        wchar_t v[4] = {wchar_t(L'1' + pick), 0};
-        WritePrivateProfileStringW(L"graphics", L"supersample", v, (HomeDir() + L"ribosome.ini").c_str());
-        Log("options: Render scale set to %ux; applying now", pick + 1);
-        RequestSceneRebuild();
-    }
+    ChoosePluginChoice(menu - kChoiceMenu, (int)pick);
 }
 
 // A key row's new key: saved to settings.luau and the mod's hotkey moves to it at once (script.cpp), unless
@@ -988,7 +963,8 @@ void __fastcall HookedInit(void* self, void*, const void* key, void* winProc, ui
 {
     g_realInit(self, nullptr, key, winProc, id);
     RemoveModsTab();  // tabs built twice without a shutdown in between
-    AddImageTab(winProc, key, id);
+    if (!PluginChoices().empty())  // the tab holds the plugins' choices: none, no tab
+        AddImageTab(winProc, key, id);
     AddModsTab(winProc, key, id);
 }
 

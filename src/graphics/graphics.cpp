@@ -1,5 +1,6 @@
-// graphics.dll: anti-aliasing and sharpening on Spore's 3D scene, a native plugin that ships with Ribosome (in
-// ribosome\plugins\, on by default; delete the file to turn it off). It draws as render layer 29, after the 3D
+// graphics.dll: supersampling (supersample.cpp), anti-aliasing and sharpening on Spore's 3D scene, a native plugin
+// that ships with Ribosome (in ribosome\plugins\, on by default; delete the file to turn it all off). This file is
+// the anti-aliasing and sharpening, and the plugin's start. They draw as render layer 29, after the 3D
 // scene and before the UI (layer 30). Each pass copies the backbuffer into a texture and draws it back through a
 // shader:
 //   FXAA: one pass (shaders/fxaa_ps.hlsl)
@@ -28,18 +29,41 @@
 #include <string>
 #include <vector>
 
-#include "ribosome_plugin.h"
-#include "../core/shaders/fullscreen_vs.h"
-#include "../core/shaders/fxaa_ps.h"
-#include "../core/shaders/rcas_ps.h"
-#include "../core/shaders/smaa_blend_ps.h"
-#include "../core/shaders/smaa_blend_vs.h"
-#include "../core/shaders/smaa_edge_ps.h"
-#include "../core/shaders/smaa_edge_vs.h"
-#include "../core/shaders/smaa_weight_ps.h"
-#include "../core/shaders/smaa_weight_vs.h"
+#include "graphics.h"
+#include "shaders/fullscreen_vs.h"
+#include "shaders/fxaa_ps.h"
+#include "shaders/rcas_ps.h"
+#include "shaders/smaa_blend_ps.h"
+#include "shaders/smaa_blend_vs.h"
+#include "shaders/smaa_edge_ps.h"
+#include "shaders/smaa_edge_vs.h"
+#include "shaders/smaa_weight_ps.h"
+#include "shaders/smaa_weight_vs.h"
 #include "../../third_party/smaa/AreaTex.h"
 #include "../../third_party/smaa/SearchTex.h"
+
+namespace graphics {
+
+const RibosomeApi* api;
+
+void Log(const char* fmt, ...)
+{
+    char line[512];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(line, sizeof line, fmt, args);
+    va_end(args);
+    api->log(api->plugin, line);
+}
+
+std::wstring Wide(const char* s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1)
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, w.data(), n);
+    return w;
+}
 
 namespace {
 
@@ -51,7 +75,6 @@ constexpr int kSharpenLevels = 4;  // off, low, medium, high
 // RCAS strength per level, in stops (0 = strongest): off, low, medium, high
 const float kSharpenStops[kSharpenLevels] = {0, 1.5f, 0.8f, 0.2f};
 
-const RibosomeApi* api;
 CRITICAL_SECTION g_lock;
 volatile int g_method = kAAOff;
 volatile int g_sharpen = 0;
@@ -75,25 +98,6 @@ IDirect3DPixelShader9* g_rcasPs = nullptr;
 IDirect3DVertexShader9* g_smaaVs[3] = {};
 IDirect3DPixelShader9* g_smaaPs[3] = {};
 IDirect3DVertexDeclaration9* g_decl = nullptr;
-
-void Log(const char* fmt, ...)
-{
-    char line[512];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(line, sizeof line, fmt, args);
-    va_end(args);
-    api->log(api->plugin, line);
-}
-
-std::wstring Wide(const char* s)
-{
-    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
-    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
-    if (n > 1)
-        MultiByteToWideChar(CP_UTF8, 0, s, -1, w.data(), n);
-    return w;
-}
 
 std::wstring HomeDir() { return Wide(api->home); }
 
@@ -619,6 +623,10 @@ void SharpeningChosen(void*, int value) { SetSharpening(value); }
 
 }  // namespace
 
+}  // namespace graphics
+
+using namespace graphics;
+
 extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
 {
     api = a;
@@ -639,8 +647,10 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
     const Words& w = WordsFor(a->locale);
     const char* methods[] = {w.off, "FXAA", "SMAA"};
     const char* levels[] = {w.off, "#low", "#medium", "#high"};
-    RibosomeChoice aa = {"antialiasing", w.aa, methods, kAACount, kAAOff, MethodChosen, nullptr};
-    RibosomeChoice sh = {"sharpening", w.sharpen, levels, kSharpenLevels, 0, SharpeningChosen, nullptr};
+    RibosomeChoice aa = {"antialiasing", w.aa, methods, kAACount, 0, kAAOff, MethodChosen, nullptr, nullptr};
+    RibosomeChoice sh = {"sharpening", w.sharpen, levels, kSharpenLevels, 0, 0, SharpeningChosen, nullptr, nullptr};
+    if (!StartSupersampling())  // first: its Render scale row goes above these
+        return 1;
     a->add_choice(a->plugin, &aa);
     a->add_choice(a->plugin, &sh);
     Log("anti-aliasing %s, sharpening %d of %d (ribosome.ini); layer %u", kMethodNames[g_method], g_sharpen,

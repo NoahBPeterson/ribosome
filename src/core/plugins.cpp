@@ -23,6 +23,9 @@
 #include "core.h"
 #include "ribosome_plugin.h"
 
+struct IDirect3DDevice9;
+struct IDirect3DSurface9;
+
 namespace ribosome {
 
 namespace {
@@ -46,6 +49,18 @@ struct FrameCallback {
 };
 struct ResetCallback {
     RibosomeResetCallback callback;
+    void* user;
+};
+
+struct DeviceHook {
+    std::string plugin;
+    int slot;
+    void* detour;
+    void** original;
+};
+struct ShotTaker {
+    std::string plugin;
+    RibosomeScreenshotCallback callback;
     void* user;
 };
 
@@ -87,6 +102,9 @@ std::vector<ResetCallback> g_reset;
 std::vector<PluginHotkey> g_hotkeys;
 std::vector<std::unique_ptr<RenderLayer>> g_layers;
 std::vector<PluginChoice> g_choices;
+std::vector<DeviceHook> g_deviceHooks;
+std::vector<FrameCallback> g_deviceReady;
+std::vector<ShotTaker> g_shotTakers;
 std::string g_home, g_locale;
 GameBuild g_build;
 Plugin* g_initializing = nullptr;  // the plugin inside ribosome_plugin_init
@@ -259,7 +277,7 @@ int ApiAddChoice(const char* plugin, const RibosomeChoice* c)
             c && c->key ? c->key : "(no key)");
         return 1;
     }
-    PluginChoice pc{p->name, c->key, c->label, {}, c->fallback, c->changed, c->user};
+    PluginChoice pc{p->name, c->key, c->label, {}, c->first, c->fallback, c->changed, c->user, c->describe};
     for (int i = 0; i < c->count; ++i)
         pc.items.push_back(c->items[i] ? c->items[i] : "");
     g_choices.push_back(std::move(pc));
@@ -267,6 +285,51 @@ int ApiAddChoice(const char* plugin, const RibosomeChoice* c)
 }
 
 void ApiExempt(int exempt) { ExemptFromSupersampling(exempt != 0); }
+int ApiExempted() { return ExemptedFromSupersampling() ? 1 : 0; }
+void ApiRebuild() { RequestSceneRebuild(); }
+
+int ApiHookDevice(const char* plugin, int slot, void* detour, void** original)
+{
+    char name[16];
+    snprintf(name, sizeof name, "slot %d", slot);
+    Plugin* p = Initializing(plugin, "device hook", name);
+    if (!p || !detour || !original || slot < 3 || slot >= kDeviceSlots) {  // 0-2: IUnknown, never hooked
+        if (p)
+            Log("[%s] device hook on slot %d refused: slots 3 to %d, with a detour and a place for the original",
+                p->name.c_str(), slot, kDeviceSlots - 1);
+        return 1;
+    }
+    *original = nullptr;
+    g_deviceHooks.push_back({p->name, slot, detour, original});
+    return 0;
+}
+
+int ApiOnDeviceReady(const char* plugin, RibosomeFrameCallback callback, void* user)
+{
+    if (!Initializing(plugin, "device callback", nullptr) || !callback)
+        return 1;
+    g_deviceReady.push_back({callback, user});
+    return 0;
+}
+
+int ApiOnScreenshot(const char* plugin, RibosomeScreenshotCallback callback, void* user)
+{
+    Plugin* p = Initializing(plugin, "screenshot callback", nullptr);
+    if (!p || !callback)
+        return 1;
+    g_shotTakers.push_back({p->name, callback, user});
+    return 0;
+}
+
+int ApiSaveRenderTarget(void* device, void* surface, const char* what)
+{
+    if (!device || !surface)
+        return 1;
+    return SaveRenderTarget(static_cast<IDirect3DDevice9*>(device), static_cast<IDirect3DSurface9*>(surface),
+                            what ? what : "a plugin's picture")
+               ? 0
+               : 1;
+}
 
 int ApiBackbufferSize(unsigned* width, unsigned* height)
 {
@@ -421,11 +484,18 @@ void LoadPlugins(const GameBuild& build)
         a.add_choice = ApiAddChoice;
         a.exempt_from_supersampling = ApiExempt;
         a.backbuffer_size = ApiBackbufferSize;
+        a.hook_device = ApiHookDevice;
+        a.on_device_ready = ApiOnDeviceReady;
+        a.supersampling_exempt = ApiExempted;
+        a.request_scene_rebuild = ApiRebuild;
+        a.on_screenshot = ApiOnScreenshot;
+        a.save_render_target = ApiSaveRenderTarget;
         Plugin* raw = p.get();
         g_plugins.push_back(std::move(p));
         g_initializing = raw;
         size_t frames = g_frame.size(), resets = g_reset.size(), keys = g_hotkeys.size(), layers = g_layers.size(),
-               choices = g_choices.size();
+               choices = g_choices.size(), deviceHooks = g_deviceHooks.size(), ready = g_deviceReady.size(),
+               takers = g_shotTakers.size();
         int rc = init(&raw->api);
         g_initializing = nullptr;
         if (rc != 0) {
@@ -435,6 +505,9 @@ void LoadPlugins(const GameBuild& build)
             g_hotkeys.resize(keys);
             g_layers.resize(layers);
             g_choices.resize(choices);
+            g_deviceHooks.resize(deviceHooks);
+            g_deviceReady.resize(ready);
+            g_shotTakers.resize(takers);
             Log("plugins: %s's ribosome_plugin_init returned %d; turned off", raw->name.c_str(), rc);
             g_plugins.pop_back();
             continue;
@@ -458,23 +531,47 @@ std::string PluginKeyOwner(const std::string& keys)
 
 const std::vector<PluginChoice>& PluginChoices() { return g_choices; }
 
-int PluginChoiceValue(const PluginChoice& c)
+void InstallPluginDeviceHooks(void* device)
 {
-    int v = ApiSetting(c.plugin.c_str(), c.key.c_str(), c.fallback);
-    return v >= 0 && v < (int)c.items.size() ? v : c.fallback;
+    for (const FrameCallback& r : g_deviceReady)
+        r.callback(r.user, device);
+    for (const DeviceHook& h : g_deviceHooks) {
+        if (ChainDeviceMethod(device, h.slot, h.detour, h.original))
+            Log("[%s] device method %d hooked", h.plugin.c_str(), h.slot);
+        else
+            Log("[%s] device method %d could not be hooked", h.plugin.c_str(), h.slot);
+    }
 }
 
-void ChoosePluginChoice(size_t index, int value)
+bool PluginTakesScreenshot(void* device)
+{
+    for (const ShotTaker& t : g_shotTakers)
+        if (t.callback(t.user, device)) {
+            Log("screenshot: %s takes it", t.plugin.c_str());
+            return true;
+        }
+    return false;
+}
+
+int PluginChoiceItem(const PluginChoice& c)
+{
+    int i = ApiSetting(c.plugin.c_str(), c.key.c_str(), c.fallback) - c.first;
+    if (i < 0 || i >= (int)c.items.size())
+        i = c.fallback - c.first;
+    return i >= 0 && i < (int)c.items.size() ? i : 0;
+}
+
+void ChoosePluginChoice(size_t index, int item)
 {
     if (index >= g_choices.size())
         return;
     const PluginChoice& c = g_choices[index];
-    if (value < 0 || value >= (int)c.items.size())
+    if (item < 0 || item >= (int)c.items.size())
         return;
-    ApiSetSetting(c.plugin.c_str(), c.key.c_str(), value);
-    Log("options: %s's %s set to %s", c.plugin.c_str(), c.key.c_str(), c.items[value].c_str());
+    ApiSetSetting(c.plugin.c_str(), c.key.c_str(), c.first + item);
+    Log("options: %s's %s set to %d (%s)", c.plugin.c_str(), c.key.c_str(), c.first + item, c.items[item].c_str());
     if (c.changed)
-        c.changed(c.user, value);
+        c.changed(c.user, c.first + item);
 }
 
 void RegisterPluginFunctions(lua_State* L)
