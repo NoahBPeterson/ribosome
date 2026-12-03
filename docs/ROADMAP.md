@@ -113,10 +113,13 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] `destroyed` turns true in the game: two held creatures (one dead, one alive) reported removed on exit to the
       main menu, with no crash. Corpses stay in the world until the planet is left, so killing one is not enough
 - [~] Creature handles: `combatant.creature` (and `creature.combatant`), with `position`, a vector from the
-      planet's centre, from the creature's spatial part (+0xc0; the shipped getter `lea eax, [ecx + 4]`). Seen in
-      the game (2026-11-27, `examples/creature-test`): the player's creature walked 13 units, at 503.6 from the
-      planet's centre. Galactic Adventures only (the creature's vtable identifies it); other creatures than the
-      player's and the orientation (+0x10, a unit quaternion) are not tried yet
+      planet's centre, from the creature's spatial part (+0xc0; the shipped getter `lea eax, [ecx + 4]`), and
+      `orientation`, a unit quaternion {x, y, z, w} (+0x10). Seen in the game (2026-11-27,
+      `examples/creature-test`): the player's creature walked 13 units, at 503.6 from the planet's centre, and +0x10
+      held a unit quaternion. Both games: the creature's vtable is 0x0146a080 in Galactic Adventures and 0x0146a0e0
+      in Spore (its 67 slots match Galactic Adventures' through spore-decomp's address map). Not yet seen in the
+      game: base Spore's creature stage (no saved game past the cell stage on the Mac), and creatures other than
+      the player's (the combat events' `hit.target`; the code is the same)
 - [ ] More kinds of handles: buildings, vehicles, planets
 - [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,

@@ -165,15 +165,17 @@ declare extern type Combatant with
     isPlayer: boolean
     --- True once the game has removed the object.
     destroyed: boolean
-    --- The creature this combatant is part of, or nil (a building, a vehicle; Galactic Adventures only for now).
+    --- The creature this combatant is part of, or nil (a building, a vehicle).
     creature: Creature?
 end
 
 --- A creature. A handle keeps it in memory while a script holds it; when the game removes it, `destroyed`
---- becomes true and `position` reads as nil.
+--- becomes true and `position` and `orientation` read as nil.
 declare extern type Creature with
     --- Where it is: a vector from the centre of the planet. Read only.
     position: vector?
+    --- Which way it faces: a unit quaternion (x, y, z, w), as the game stores it. Read only.
+    orientation: {x: number, y: number, z: number, w: number}?
     --- Its combatant: health and damage state.
     combatant: Combatant
     --- True when this is the player's creature.

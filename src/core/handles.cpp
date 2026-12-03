@@ -24,7 +24,7 @@
 //     from the planet's centre, and +0x10 holds a unit quaternion.
 //
 //   local c = game.player().creature  -- a Creature, or nil
-//   c.position (a vector), c.combatant, c.isPlayer, c.destroyed
+//   c.position (a vector), c.orientation ({x, y, z, w}), c.combatant, c.isPlayer, c.destroyed
 //   local me = game.player()          -- a Combatant, or nil outside a game with a player creature
 //   me.health, me.state, me.isPlayer, me.destroyed
 //   me.health = 10                    -- set the health
@@ -49,7 +49,7 @@ constexpr uintptr_t kDamageState = 0x34, kHealth = 0x38, kAvatar = 0x54, kAvatar
 constexpr const char* kCreature = "Creature";
 constexpr uintptr_t kCreatureVtblGA = 0x0146a080;    // SP::cCreatureAnimal, Galactic Adventures (link-time)
 constexpr uintptr_t kCreatureVtblSpore = 0x0146a0e0;  // the same, Spore (2024 Steam and GOG)
-constexpr uintptr_t kSpatial = 0xc0, kPosition = 0x4;
+constexpr uintptr_t kSpatial = 0xc0, kPosition = 0x4, kOrientation = 0x10;
 uintptr_t g_creatureVtbl = 0;  // live; 0 where unknown (an older build)
 
 uintptr_t g_nounManager = 0;  // SP::NounManager, live address; 0 until found and verified
@@ -193,8 +193,18 @@ int CreatureIndex(lua_State* L)
         float p[3] = {};
         ReadMem(reinterpret_cast<uintptr_t>(h->object) - kAvatarCombatant + kSpatial + kPosition, p, sizeof p);
         lua_pushvector(L, p[0], p[1], p[2]);
+    } else if (strcmp(key, "orientation") == 0) {  // a unit quaternion, x y z w as Math::Quaternion stores them
+        float q[4] = {};
+        ReadMem(reinterpret_cast<uintptr_t>(h->object) - kAvatarCombatant + kSpatial + kOrientation, q, sizeof q);
+        lua_createtable(L, 0, 4);
+        const char* names[4] = {"x", "y", "z", "w"};
+        for (int i = 0; i < 4; ++i) {
+            lua_pushnumber(L, q[i]);
+            lua_setfield(L, -2, names[i]);
+        }
     } else {
-        luaL_error(L, "a Creature has no field '%s' (it has position, combatant, isPlayer and destroyed)", key);
+        luaL_error(L, "a Creature has no field '%s' (it has position, orientation, combatant, isPlayer and destroyed)",
+                   key);
     }
     return 1;
 }
