@@ -184,7 +184,11 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] CI on GitHub Actions (`.github/workflows/build.yml`): on every push and pull request, the DLLs built with
       MinGW-w64 (kept as the run's artifact) and with MSVC, `ribosome-check` on every example mod, and the
       manifest's generated files checked; all green 2026-11-27
-- [ ] CI check of every shipped address against the decompilation's fingerprints
+- [x] CI check of every shipped address against the decompilation's fingerprints (`tools/check_addresses.py`,
+      spore-decomp's `tools/ci/fingerprints.jsonl` on GitHub): size, mask and hash of each row's Spore address.
+      Its first run found 91 stale rows (functions whose bounds the decompilation has since corrected); the table
+      was regenerated (21,878 functions). Galactic Adventures' addresses are checked in the game only (their map
+      isn't public)
 - [x] Generated script API documentation: `docs/api.md`, from `types/ribosome.d.luau` by `tools/gen_api_docs.py`
       (CI fails when it is out of date)
 - [ ] Example mods
