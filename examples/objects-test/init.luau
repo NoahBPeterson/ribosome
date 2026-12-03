@@ -36,8 +36,15 @@ while true do
             print(string.format("objects:   %s at %.1f%s", o.kind, near[i].d,
                 if c then string.format(", health %s", tostring(c.health)) else ""))
         end
-    elseif #all > 0 then
-        local o = all[1]
-        print(string.format("objects: no player creature; the first is %s at %s", o.kind, tostring(o.position)))
+    end
+    -- vehicles (civilization stage): where each is and its health
+    for i, v in game.objects("vehicle") do
+        if i > 5 then
+            break
+        end
+        local p = v.position
+        local c = v.combatant
+        print(string.format("objects: vehicle %d at %s, %.1f from the centre, health %s", i, tostring(p),
+            if p then vector.magnitude(p) else 0, if c then tostring(c.health) else "-"))
     end
 end

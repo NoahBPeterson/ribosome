@@ -1,0 +1,59 @@
+# A new civilization-stage game under CrossOver (tools/drive-cx.sh): the console's `levels -unlock` (every stage
+# for new games, this session only), a star with no game on it, the civilization stage, then on each setup step
+# (creature, theme, difficulty, specialty) the dice and the arrow, the dice of the city stuff, Play under the
+# planet's name, and OK on the opening message. examples/objects-test lists the vehicles.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+sleep 25
+click 0.805 0.1925
+sleep 5
+click 0.689 0.556
+sleep 3
+key Ctrl+Shift+C
+sleep 2
+key Backspace
+type levels -unlock
+key Enter
+sleep 2
+key Ctrl+Shift+C
+sleep 2
+click 0.354 0.296
+sleep 5
+click 0.611 0.553
+sleep 5
+click 0.678 0.426
+sleep 4
+click 0.8125 0.607
+sleep 5
+shot civ2
+click 0.678 0.426
+sleep 4
+click 0.8125 0.607
+sleep 5
+shot civ3
+click 0.678 0.426
+sleep 4
+click 0.8125 0.607
+sleep 5
+shot civ4
+click 0.678 0.426
+sleep 4
+click 0.8125 0.607
+sleep 5
+shot civ5
+click 0.822 0.438
+sleep 5
+click 0.8125 0.607
+sleep 5
+shot civ6
+click 0.818 0.592
+sleep 6
+click 0.818 0.592
+sleep 150
+shot civgame
+click 0.975 0.963
+sleep 90
+shot civlater
+quit

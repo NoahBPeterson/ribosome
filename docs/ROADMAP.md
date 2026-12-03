@@ -127,14 +127,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       0x01186577, so every game object with a place in the world answers, whatever its class (buildings, ships).
       Vehicles by their vtable (cVehicle's constructor: 0x01474c08 in Spore, 0x01474b90 in Galactic Adventures;
       combatant at +0x508). Seen in base Spore's creature stage (2026-12-03): the player's combatant said
-      "creature" and the same place as `creature.position` at every sample. Not yet seen: a vehicle or a building
-      (they come from the combat events of the tribal, civilization and space stages)
+      "creature" and the same place as `creature.position` at every sample; vehicles through `game.objects` below
 - [~] `game.objects([kind])`: every game object with a place in the world, as `GameObject` handles (kind,
       position, orientation, combatant, isPlayer, destroyed), from the noun manager's list of all objects
       (cGameNounManager::GetAllNouns, +0x78; each object's node at +0x0c). Destroyed is the byte at +0x21 (the
       shipped getter); the header's +0x14 isn't it. Seen in base Spore's creature stage (2026-12-03,
       `examples/objects-test`): 101 creatures among 831 objects, the player's object with the player's combatant
-      and place, other creatures' health read. Not yet seen: vehicles and buildings (civilization stage)
+      and place, other creatures' health read; in the civilization stage (`tools/drive/scripts/mac-civ.txt`) 413 objects,
+      294 that fight, and a vehicle (kind from its vtable) on the surface, 504.0 from the centre, health 313.6. Not
+      yet: a "building" kind (buildings are "other" for now) and vehicles seen moving (the tutorial pauses the game)
 - [ ] More kinds of handles: planets, cities, tribes
 - [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,
