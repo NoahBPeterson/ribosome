@@ -299,7 +299,8 @@ int GamePlayer(lua_State* L)
 
 }  // namespace
 
-uintptr_t PlayerCreature()
+// SP::NounManager(): the cGameNounManager, or 0 (outside a game, or the function not found).
+uintptr_t NounManagerNow()
 {
     if (!g_nounManagerTried) {  // on first use, on a game thread: the code is in place by then
         g_nounManagerTried = true;
@@ -307,9 +308,12 @@ uintptr_t PlayerCreature()
             if (VerifyFunction("SP::NounManager", nm))
                 g_nounManager = Live(nm);
     }
-    if (!g_nounManager)
-        return 0;
-    uintptr_t nm = reinterpret_cast<uintptr_t(__cdecl*)()>(g_nounManager)();
+    return g_nounManager ? reinterpret_cast<uintptr_t(__cdecl*)()>(g_nounManager)() : 0;
+}
+
+uintptr_t PlayerCreature()
+{
+    uintptr_t nm = NounManagerNow();
     uintptr_t avatar = 0;
     if (!nm || !ReadMem(nm + kAvatar, &avatar, sizeof avatar))
         return 0;
@@ -334,6 +338,147 @@ void PushCombatant(lua_State* L, void* combatant)
     luaL_getmetatable(L, kCombatant);
     lua_setmetatable(L, -2);
 }
+
+namespace {
+
+// ---- GameObject: any SP::cGameData, from game.objects() ----
+// cGameData (the decompilation's header; slots and offsets checked against cVehicle's and cCreatureAnimal's
+// vtables): vtable +0x00 AddRef, +0x04 Release, +0x0c AsInterface; +0x21 destroyed (the shipped getter at vtable
+// +0x2c is `mov al, [ecx + 0x21]`; the header's +0x14 isn't it, seen 2026-12-03); +0x0c the node of the
+// noun manager's list of every object (cGameNounManager::GetAllNouns: an eastl::intrusive_list at +0x78, whose
+// nodes sit 0x0c into each object, as GetGameDataVector walks it).
+constexpr const char* kGameObject = "GameObject";
+constexpr uintptr_t kObjAddRef = 0x00, kObjRelease = 0x04, kObjDestroyed = 0x21, kAllNouns = 0x78, kNounNode = 0x0c;
+constexpr uint32_t kCombatantId = 0x013f94d4;  // cCombatant::AsInterface
+constexpr int kMaxObjects = 20000;            // a broken list ends the walk instead of hanging the game
+
+struct ObjectHandle {
+    void* object;  // the cGameData; one reference held
+};
+
+void* AsInterface(void* object, uint32_t id)
+{
+    uintptr_t fn = Virtual(object, kAsInterface);
+    return fn ? reinterpret_cast<void*(__fastcall*)(void*, void*, uint32_t)>(fn)(object, nullptr, id) : nullptr;
+}
+
+const char* ObjectKind(void* object)
+{
+    uintptr_t vt = 0;
+    if (!ReadMem(reinterpret_cast<uintptr_t>(object), &vt, sizeof vt))
+        return "other";
+    if (g_creatureVtbl && vt == g_creatureVtbl)
+        return "creature";
+    if (g_vehicleVtbl && vt == g_vehicleVtbl)
+        return "vehicle";
+    return "other";
+}
+
+bool ObjectDestroyed(void* object)
+{
+    unsigned char d = 1;
+    ReadMem(reinterpret_cast<uintptr_t>(object) + kObjDestroyed, &d, sizeof d);
+    return d != 0;
+}
+
+void ReleaseObject(lua_State*, void* p)
+{
+    ObjectHandle* h = static_cast<ObjectHandle*>(p);
+    if (h->object)
+        CallThis<int>(h->object, kObjRelease, 0);
+    h->object = nullptr;
+}
+
+void PushObject(lua_State* L, void* object)
+{
+    ObjectHandle* h = static_cast<ObjectHandle*>(lua_newuserdatadtor(L, sizeof(ObjectHandle), ReleaseObject));
+    h->object = object;
+    CallThis<int>(object, kObjAddRef, 0);
+    luaL_getmetatable(L, kGameObject);
+    lua_setmetatable(L, -2);
+}
+
+int ObjectIndex(lua_State* L)
+{
+    ObjectHandle* h = static_cast<ObjectHandle*>(luaL_checkudata(L, 1, kGameObject));
+    const char* key = luaL_checkstring(L, 2);
+    bool destroyed = ObjectDestroyed(h->object);
+    if (strcmp(key, "destroyed") == 0) {
+        lua_pushboolean(L, destroyed);
+    } else if (strcmp(key, "kind") == 0) {
+        lua_pushstring(L, ObjectKind(h->object));
+    } else if (strcmp(key, "isPlayer") == 0) {
+        uintptr_t player = PlayerCreature();
+        lua_pushboolean(L, player && player == reinterpret_cast<uintptr_t>(h->object));
+    } else if (destroyed) {
+        lua_pushnil(L);
+    } else if (strcmp(key, "position") == 0 || strcmp(key, "orientation") == 0) {
+        uintptr_t spatial = reinterpret_cast<uintptr_t>(AsInterface(h->object, kSpatialObjectId));
+        if (!spatial)
+            lua_pushnil(L);
+        else if (key[0] == 'p')
+            PushVector(L, spatial + kPosition);
+        else
+            PushQuaternion(L, spatial + kOrientation);
+    } else if (strcmp(key, "combatant") == 0) {
+        PushCombatant(L, AsInterface(h->object, kCombatantId));
+    } else {
+        luaL_error(L, "a GameObject has no field '%s' (it has kind, position, orientation, combatant, isPlayer and "
+                      "destroyed)", key);
+    }
+    return 1;
+}
+
+int ObjectNewIndex(lua_State* L)
+{
+    luaL_checkudata(L, 1, kGameObject);
+    luaL_error(L, "a GameObject's '%s' can't be set", luaL_checkstring(L, 2));
+    return 0;
+}
+
+int ObjectEq(lua_State* L)
+{
+    auto* a = static_cast<ObjectHandle*>(lua_touserdata(L, 1));
+    auto* b = static_cast<ObjectHandle*>(lua_touserdata(L, 2));
+    lua_pushboolean(L, a && b && a->object == b->object);
+    return 1;
+}
+
+int ObjectToString(lua_State* L)
+{
+    ObjectHandle* h = static_cast<ObjectHandle*>(luaL_checkudata(L, 1, kGameObject));
+    lua_pushfstring(L, "GameObject(%s, %p)", ObjectKind(h->object), h->object);
+    return 1;
+}
+
+// game.objects([kind]): every object in the game now (with a place in the world), or only those of one kind.
+int GameObjects(lua_State* L)
+{
+    const char* only = luaL_optstring(L, 1, nullptr);
+    if (only && strcmp(only, "creature") != 0 && strcmp(only, "vehicle") != 0 && strcmp(only, "other") != 0)
+        luaL_error(L, "game.objects(\"%s\"): the kinds are \"creature\", \"vehicle\" and \"other\"", only);
+    lua_newtable(L);
+    uintptr_t nm = NounManagerNow();
+    if (!nm)
+        return 1;
+    uintptr_t anchor = nm + kAllNouns, node = 0;
+    if (!ReadMem(anchor, &node, sizeof node))
+        return 1;
+    int n = 0, walked = 0;
+    while (node && node != anchor && walked++ < kMaxObjects) {
+        void* object = reinterpret_cast<void*>(node - kNounNode);
+        if (!ObjectDestroyed(object) && (!only || strcmp(ObjectKind(object), only) == 0) &&
+            AsInterface(object, kSpatialObjectId)) {
+            PushObject(L, object);
+            lua_rawseti(L, -2, ++n);
+        }
+        if (!ReadMem(node, &node, sizeof node))
+            break;
+    }
+    return 1;
+}
+
+}  // namespace
 
 void RegisterHandles(lua_State* L, const GameBuild& build)
 {
@@ -374,9 +519,26 @@ void RegisterHandles(lua_State* L, const GameBuild& build)
     lua_setfield(L, -2, "__metatable");
     lua_pop(L, 1);
 
+    luaL_newmetatable(L, kGameObject);
+    lua_pushcfunction(L, ObjectIndex, "__index");
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, ObjectNewIndex, "__newindex");
+    lua_setfield(L, -2, "__newindex");
+    lua_pushcfunction(L, ObjectEq, "__eq");
+    lua_setfield(L, -2, "__eq");
+    lua_pushcfunction(L, ObjectToString, "__tostring");
+    lua_setfield(L, -2, "__tostring");
+    lua_pushstring(L, kGameObject);
+    lua_setfield(L, -2, "__type");
+    lua_pushstring(L, "locked");
+    lua_setfield(L, -2, "__metatable");
+    lua_pop(L, 1);
+
     lua_newtable(L);
     lua_pushcfunction(L, GamePlayer, "player");
     lua_setfield(L, -2, "player");
+    lua_pushcfunction(L, GameObjects, "objects");
+    lua_setfield(L, -2, "objects");
     lua_setglobal(L, "game");
 }
 

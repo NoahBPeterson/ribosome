@@ -17,6 +17,7 @@ description of the API (editors and `ribosome-check` read the same file). Don't 
 ### `game`
 
 - **`game.player`** `() -> Combatant?`: The player's creature's combatant, or nil when there is none.
+- **`game.objects`** `(kind: ("creature" | "vehicle" | "other")?) -> { GameObject }`: Every object in the game now that has a place in the world (creatures, vehicles, buildings, ...), or only those of one kind. Empty outside a game.
 
 ### `task`
 
@@ -83,6 +84,17 @@ A creature. A handle keeps it in memory while a script holds it; when the game r
 - **`position`** `vector?`: Where it is: a vector from the centre of the planet. Read only.
 - **`orientation`** `{x: number, y: number, z: number, w: number}?`: Which way it faces: a unit quaternion (x, y, z, w), as the game stores it. Read only.
 - **`combatant`** `Combatant`: Its combatant: health and damage state.
+- **`isPlayer`** `boolean`: True when this is the player's creature.
+- **`destroyed`** `boolean`: True once the game has removed it.
+
+### `GameObject`
+
+Any object in the game, from game.objects(). A handle keeps it in memory while a script holds it; when the game removes it, `destroyed` becomes true and the other fields read as nil.
+
+- **`kind`** `"creature" | "vehicle" | "other"`: "creature", "vehicle", or "other" (a building, a ship, a plant, ...).
+- **`position`** `vector?`: Where it is: a vector from the centre of the planet. Read only.
+- **`orientation`** `{x: number, y: number, z: number, w: number}?`: Which way it faces: a unit quaternion (x, y, z, w). Read only.
+- **`combatant`** `Combatant?`: Its combatant (health, damage state), or nil when it doesn't fight.
 - **`isPlayer`** `boolean`: True when this is the player's creature.
 - **`destroyed`** `boolean`: True once the game has removed it.
 

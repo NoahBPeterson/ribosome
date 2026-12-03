@@ -129,7 +129,13 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       combatant at +0x508). Seen in base Spore's creature stage (2026-12-03): the player's combatant said
       "creature" and the same place as `creature.position` at every sample. Not yet seen: a vehicle or a building
       (they come from the combat events of the tribal, civilization and space stages)
-- [ ] More kinds of handles: planets, cities, tribes, and a way to get objects other than from the combat events
+- [~] `game.objects([kind])`: every game object with a place in the world, as `GameObject` handles (kind,
+      position, orientation, combatant, isPlayer, destroyed), from the noun manager's list of all objects
+      (cGameNounManager::GetAllNouns, +0x78; each object's node at +0x0c). Destroyed is the byte at +0x21 (the
+      shipped getter); the header's +0x14 isn't it. Seen in base Spore's creature stage (2026-12-03,
+      `examples/objects-test`): 101 creatures among 831 objects, the player's object with the player's combatant
+      and place, other creatures' health read. Not yet seen: vehicles and buildings (civilization stage)
+- [ ] More kinds of handles: planets, cities, tribes
 - [x] Editor events: `editor.on("enter" | "leave" | "partFromPalette", fn)`, each with the editor (`config`:
       "creature", "cell", "building", ...) and its mode (parts, paint, play), from `cAppModeEditorBase::Activate`,
       `Deactivate` and `PurchaseBlock`; fields only where byte-exact decompiled code proves them

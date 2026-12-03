@@ -195,6 +195,23 @@ declare extern type Creature with
     destroyed: boolean
 end
 
+--- Any object in the game, from game.objects(). A handle keeps it in memory while a script holds it; when the
+--- game removes it, `destroyed` becomes true and the other fields read as nil.
+declare extern type GameObject with
+    --- "creature", "vehicle", or "other" (a building, a ship, a plant, ...).
+    kind: "creature" | "vehicle" | "other"
+    --- Where it is: a vector from the centre of the planet. Read only.
+    position: vector?
+    --- Which way it faces: a unit quaternion (x, y, z, w). Read only.
+    orientation: {x: number, y: number, z: number, w: number}?
+    --- Its combatant (health, damage state), or nil when it doesn't fight.
+    combatant: Combatant?
+    --- True when this is the player's creature.
+    isPlayer: boolean
+    --- True once the game has removed it.
+    destroyed: boolean
+end
+
 --- One hit, in the combat events.
 export type CombatHit = {
     --- The damage. In combat.beforeHit it can be changed.
@@ -258,6 +275,9 @@ declare editor: {
 declare game: {
     --- The player's creature's combatant, or nil when there is none.
     player: () -> Combatant?,
+    --- Every object in the game now that has a place in the world (creatures, vehicles, buildings, ...), or only
+    --- those of one kind. Empty outside a game.
+    objects: (kind: ("creature" | "vehicle" | "other")?) -> { GameObject },
 }
 
 declare task: {
