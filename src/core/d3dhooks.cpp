@@ -391,6 +391,7 @@ void AfterPresent(IDirect3DDevice9* dev)
 {
     RunScheduler();  // script tasks: on the game's main thread, between frames
     PollOptions();   // the Mods tab waiting for a new key
+    ServeUiQuery();  // a test drive looking for a window
     RunPluginFrame(dev);
     if (g_resetAndRestore && InterlockedExchange(&g_rebuild, 0))
         Rebuild();  // without the lock: the game's callbacks run inside

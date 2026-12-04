@@ -1,16 +1,15 @@
-# A new creature-stage game under CrossOver (tools/drive-cx.sh): the console's `levels -unlock` (every stage for new
-# games, this session only), a star with no game on it, the creature stage, herbivore, the Maxis creature Angel Pod,
-# then the green check, the arrow of the theme and difficulty steps, and
-# Play under the planet's name. Needs examples/creature-test in mods/ for the creature lines.
+# A new creature-stage game under CrossOver (tools/drive-cx.sh), from the galaxy menu to the player's creature on
+# land. Every step waits for the game's own windows (wait ui / click ui ... until; src/core/drive.cpp), so a slow
+# load or a busy machine only makes it take longer. Window IDs come from `dump ui` (base Spore, English).
+#   the console's `levels -unlock` (every stage for new games, this session only), the 4th star marker (a star
+#   with no game on it), the creature stage, herbivore, the Maxis creature Angel Pod, the green check, the arrow
+#   of the theme and difficulty pages, Play; then past the opening cinematic and the tutorial's popups.
+# Needs examples/creature-test in mods/ for the creature lines.
 ini startup intro 0
 ini graphics supersample 1
 timeout 120
 wait mode galaxy
-sleep 25
-click 0.805 0.1925
-sleep 5
-click 0.689 0.556
-sleep 3
+wait ui Play
 key Ctrl+Shift+C
 sleep 2
 key Backspace
@@ -18,34 +17,22 @@ type levels -unlock
 key Enter
 sleep 2
 key Ctrl+Shift+C
-sleep 2
-click 0.354 0.296
-sleep 5
-click 0.568 0.348
-sleep 4
-click 0.611 0.497
-sleep 6
-click 0.365 0.301
-sleep 3
-click 0.966 0.971
-sleep 4
-# Choose A Theme: no theme, the arrow
-click 0.8125 0.607
-sleep 4
-# Choose Your Difficulty Level: Easy, the arrow
-click 0.8125 0.607
-sleep 4
-# Name Your Planet: the suggested name, Play (the panel can slide in late: a second click on the loading screen
-# does nothing)
-sleep 4
-click 0.818 0.592
-sleep 6
-click 0.818 0.592
-sleep 4
-timeout 60
-wait mode game
+# the star (a 3D marker's window), then the stage icon
+click ui 0x02e5a4a8 #4 until ui 0x053f06ee
+click ui 0x053f06ee until ui Choose Your Diet
+# herbivore: drawn inside the diet panel, without a window of its own
+click ui Choose Your Diet offset -146 75 until ui Create or Choose a Creature
+click ui Angel Pod
+# the Sporepedia's green check (its toolbar appears once a creature is selected)
+click ui 0x00ad0e52 until ui Choose A Theme
+click ui 0x05384d05 until ui Choose Your Difficulty Level
+click ui 0x05384d05 until ui Name Your Planet
+click ui 0x05951103 until mode game
 wait log creature: at
-sleep 60
+# the opening cinematic's check (the first tutorial popup follows)
+click ui 0x0445c99d until ui Welcome to Land!
+# the tutorial's popups, one after another (their check is 0xfffffff1)
+dismiss ui 0xfffffff1
 shot creature
 # walk forward for 3 s: creature-test logs how far it moved
 key W 3000

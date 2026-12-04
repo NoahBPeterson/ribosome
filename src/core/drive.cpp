@@ -8,10 +8,24 @@
 //   sleep 2.5              wait that long
 //   wait mode <name|0xid>  until the game is in that app mode (appmode.cpp logs each switch as "app mode: ...")
 //   wait log <text>        until a log line written since the previous step began contains the text
+//   wait ui <text|0xID>    until a visible UI window has that text (any case) or window ID; "Play #2" is the
+//                          second match, in the window tree's order
+//   click ui <text|0xID>   wait as `wait ui` does, and until the window has stayed in one place for 0.5 s (it may
+//                          slide in), then click its centre, wherever it is: drives that click what they mean
+//                          don't depend on timing or the window's size
+//   click ui <target> offset <dx> <dy>  the same, that many UI units (screen pixels) from the window's centre: for
+//                          buttons drawn inside a window without one of their own
+//   dismiss ui <text|0xID> [s]  click it whenever it appears (and has settled) until it hasn't for s seconds (5):
+//                          popups that follow one another
+//   wait gone <text|0xID>  until no visible UI window has that text or ID (a popup closed)
+//   dump ui [all]          log every visible window (all: hidden ones too): ID, place on the screen, text, to
+//                          write drives
 //   dump player <hex size> log the player creature's memory (research: finding fields)
 //   absent <text>          fails if a log line written since the drive began contains the text
 //   move <fx> <fy>         put the mouse there: fractions of the game window's inside, 0.5 0.5 is the centre
 //   click <fx> <fy>        move there and click the left button
+//   click ... until <wait> click, then again every 3 s until the wait's condition holds (mode, log, ui or gone, as
+//                          for wait): "click ui 0x053f06ee until ui Choose Your Diet"
 //   key <keys> [ms]        press and release keys as input.bind names them ("F9", "Ctrl+F9"), held ms (80)
 //   type <text>            type the text's characters (ASCII), as into a text field; Enter is "key Enter"
 //   shot <name>            save the screen as <home>\drive\<name>.png, and wait until it is written
@@ -30,6 +44,8 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -186,6 +202,71 @@ void Quit()
     TerminateProcess(GetCurrentProcess(), 0);
 }
 
+// "Angel Pod #2": the text (or 0xID) and which match, counting visible windows in tree order (1: the first).
+void SplitTarget(const std::string& arg, std::string& target, int& nth)
+{
+    target = arg;
+    nth = 1;
+    size_t hash = arg.rfind(" #");
+    if (hash != std::string::npos && hash + 2 < arg.size() && isdigit((unsigned char)arg[hash + 2])) {
+        target = arg.substr(0, hash);
+        nth = atoi(arg.c_str() + hash + 2);
+    }
+}
+
+// What a `wait` (or a click's `until`) waits for: mode <name|0xid>, log <text>, ui <text|0xID>[ #n] (a visible
+// window), or gone <text|0xID> (no such visible window).
+struct Condition {
+    std::string what;  // for messages: "app mode game", "a visible window \"Play\"", ...
+    std::function<bool()> met;
+};
+
+bool ParseCondition(const std::string& text, Condition& c, std::string& why)
+{
+    std::istringstream in(text);
+    std::string kind, arg;
+    in >> kind;
+    std::getline(in >> std::ws, arg);
+    if (arg.empty())
+        return why = "a wait needs mode, log or ui and what to wait for", false;
+    if (kind == "mode") {
+        c.what = "app mode " + arg;
+        c.met = [arg] {
+            unsigned now = CurrentAppMode();
+            return AppModeSwitches() > 0 && (AppModeName(now) == arg || strtoul(arg.c_str(), nullptr, 16) == now);
+        };
+        return true;
+    }
+    if (kind == "log") {
+        c.what = "a log line with \"" + arg + "\"";
+        c.met = [arg] { return LogHasSince(g_stepFrom, arg.c_str()); };
+        return true;
+    }
+    if (kind == "ui") {
+        std::string target;
+        int nth = 1;
+        SplitTarget(arg, target, nth);
+        c.what = "a visible window \"" + arg + "\"";
+        c.met = [target, nth] {
+            float x, y;
+            return UiAsk(0, target, nth, x, y);
+        };
+        return true;
+    }
+    if (kind == "gone") {  // gone <text|0xID>: no visible window like that (a popup closed)
+        std::string target;
+        int nth = 1;
+        SplitTarget(arg, target, nth);
+        c.what = "the window \"" + arg + "\" closing";
+        c.met = [target, nth] {
+            float x, y;
+            return !UiAsk(0, target, nth, x, y) && UiAnswered();
+        };
+        return true;
+    }
+    return why = "a wait takes mode, log, ui or gone", false;
+}
+
 // Runs one step; false (and `why`) when it fails.
 bool Run(const Step& s, std::string& why)
 {
@@ -205,25 +286,22 @@ bool Run(const Step& s, std::string& why)
         return true;
     }
     if (s.verb == "wait") {
-        std::string what, arg;
-        in >> what;
-        std::getline(in >> std::ws, arg);
-        if (what == "mode") {
-            if (arg.empty())
-                return why = "wait mode needs a mode", false;
-            bool ok = Until([&] {
-                unsigned now = CurrentAppMode();
-                return AppModeSwitches() > 0 && (AppModeName(now) == arg || strtoul(arg.c_str(), nullptr, 16) == now);
-            });
-            return ok || (why = "app mode " + arg + " didn't come within the timeout", false);
+        Condition c;
+        if (!ParseCondition(s.rest, c, why))
+            return false;
+        if (Until([&] { return c.met(); }))
+            return true;
+        if (s.rest.rfind("ui ", 0) == 0) {
+            std::string target;
+            int nth = 1;
+            SplitTarget(s.rest.substr(3), target, nth);
+            UiMissing(target);
         }
-        if (what == "log") {
-            if (arg.empty())
-                return why = "wait log needs text", false;
-            bool ok = Until([&] { return LogHasSince(g_stepFrom, arg.c_str()); });
-            return ok || (why = "no log line with \"" + arg + "\" within the timeout", false);
-        }
-        return why = "wait takes mode or log", false;
+        return why = c.what + " didn't come within the timeout", false;
+    }
+    if (s.verb == "dump" && (s.rest == "ui" || s.rest == "ui all")) {
+        float x, y;
+        return UiAsk(s.rest == "ui" ? 1 : 2, "", 1, x, y) || (why = "no frame came to list the windows", false);
     }
     if (s.verb == "dump") {  // dump player <bytes>: research, the player creature's memory as hex and floats
         std::string what;
@@ -257,19 +335,138 @@ bool Run(const Step& s, std::string& why)
             return why = "a log line has \"" + text + "\"", false;
         return true;
     }
-    if (s.verb == "move" || s.verb == "click") {
+    if (s.verb == "dismiss" && s.rest.rfind("ui ", 0) == 0) {
+        // dismiss ui <text|0xID> [seconds]: click it each time it appears (popups that follow one another) until it
+        // hasn't appeared for that long (5 s)
+        std::string arg = s.rest.substr(3), target;
+        double quiet = 5;
+        size_t sp = arg.rfind(' ');
+        if (sp != std::string::npos && arg.find_first_not_of("0123456789.", sp + 1) == std::string::npos) {
+            quiet = atof(arg.c_str() + sp + 1);
+            arg = arg.substr(0, sp);
+        }
+        int nth = 1, clicks = 0;
+        SplitTarget(arg, target, nth);
+        DWORD start = GetTickCount();
+        for (;;) {
+            float x = 0, y = 0, px = -1, py = -1;
+            DWORD seen = GetTickCount(), since = 0;
+            bool found = false;
+            while (GetTickCount() - seen < quiet * 1000) {  // wait for it, settled, or for the quiet time to pass
+                if (UiAsk(0, target, nth, x, y)) {
+                    seen = GetTickCount();
+                    if (fabsf(x - px) > 0.001f || fabsf(y - py) > 0.001f)
+                        px = x, py = y, since = GetTickCount();
+                    if (GetTickCount() - since >= 500) {
+                        found = true;
+                        break;
+                    }
+                }
+                Sleep(100);
+            }
+            if (!found) {
+                Log("drive: dismissed \"%s\" %d time%s", target.c_str(), clicks, clicks == 1 ? "" : "s");
+                return true;
+            }
+            if (GetTickCount() - start > g_timeout * 1000)
+                return why = "\"" + arg + "\" kept coming back for the whole timeout", false;
+            HWND w = GameWindow();
+            if (!w || !MoveTo(w, x, y))
+                return why = "no game window", false;
+            Button(MOUSEEVENTF_LEFTDOWN);
+            Sleep(60);
+            Button(MOUSEEVENTF_LEFTUP);
+            ++clicks;
+            Sleep(500);
+        }
+    }
+    if (s.verb == "click") {
+        // click <fx> <fy> | click ui <text|0xID>[ #n][ offset <dx> <dy>], then optionally until <condition>: click
+        // again every 3 s until it holds (a button that slides in, a load that eats the first click)
+        std::string arg = s.rest;
+        Condition until;
+        size_t u = arg.find(" until ");
+        if (u != std::string::npos) {
+            if (!ParseCondition(arg.substr(u + 7), until, why))
+                return false;
+            arg = arg.substr(0, u);
+        }
+        bool byUi = arg.rfind("ui ", 0) == 0;
+        std::string target;
+        int nth = 1;
+        double dx = 0, dy = 0, fx = -1, fy = -1;  // offset <dx> <dy>: UI units (screen pixels) from the centre
+        if (byUi) {
+            arg = arg.substr(3);
+            size_t off = arg.rfind(" offset ");
+            if (off != std::string::npos) {
+                std::istringstream o(arg.substr(off + 8));
+                if (!(o >> dx >> dy))
+                    return why = "offset needs two numbers (UI units from the window's centre)", false;
+                arg = arg.substr(0, off);
+            }
+            SplitTarget(arg, target, nth);
+        } else {
+            std::istringstream o(arg);
+            if (!(o >> fx >> fy) || fx < 0 || fx > 1 || fy < 0 || fy > 1)
+                return why = "click needs two fractions between 0 and 1, or ui <text|0xID>", false;
+        }
+        DWORD start = GetTickCount();
+        for (;;) {
+            float x = float(fx), y = float(fy);
+            if (byUi) {
+                // Found, and in the same place for half a second: windows slide in and lists lay themselves out
+                // after they appear, and a click before they settle lands beside them.
+                bool done = false;  // the click before this one worked after all (a slow load)
+                float px = -1, py = -1;
+                DWORD since = 0;
+                bool ok = Until([&] {
+                    if ((done = !until.what.empty() && until.met()))
+                        return true;
+                    if (!UiAsk(0, target, nth, x, y))
+                        return px = -1, false;
+                    if (fabsf(x - px) > 0.001f || fabsf(y - py) > 0.001f)
+                        px = x, py = y, since = GetTickCount();
+                    return GetTickCount() - since >= 500;
+                });
+                if (!ok)
+                    return UiMissing(target), why = "no visible window \"" + arg + "\" within the timeout", false;
+                if (done)
+                    return true;
+                float uw = 0, uh = 0;
+                UiSize(uw, uh);
+                if (uw > 0 && uh > 0)
+                    x += float(dx / uw), y += float(dy / uh);
+            }
+            HWND w = GameWindow();
+            if (!w || !MoveTo(w, x, y))
+                return why = "no game window", false;
+            if (byUi)
+                Log("drive: clicking \"%s\" at %.3f %.3f", target.c_str(), x, y);
+            Button(MOUSEEVENTF_LEFTDOWN);
+            Sleep(60);
+            Button(MOUSEEVENTF_LEFTUP);
+            Sleep(100);
+            if (until.what.empty())
+                return true;
+            for (int i = 0; i < 30; ++i) {
+                if (until.met())
+                    return true;
+                Sleep(100);
+            }
+            if (GetTickCount() - start > g_timeout * 1000)
+                return why = until.what + " didn't come after clicking, within the timeout", false;
+            if (until.met())  // it came while the click's wait above was ending
+                return true;
+            Log("drive: %s not yet; clicking again", until.what.c_str());
+        }
+    }
+    if (s.verb == "move") {
         double fx = -1, fy = -1;
         if (!(in >> fx >> fy) || fx < 0 || fx > 1 || fy < 0 || fy > 1)
             return why = s.verb + " needs two fractions between 0 and 1", false;
         HWND w = GameWindow();
         if (!w || !MoveTo(w, fx, fy))
             return why = "no game window", false;
-        if (s.verb == "click") {
-            Button(MOUSEEVENTF_LEFTDOWN);
-            Sleep(60);
-            Button(MOUSEEVENTF_LEFTUP);
-            Sleep(100);
-        }
         return true;
     }
     if (s.verb == "key") {
@@ -489,7 +686,7 @@ void PatchWineInput()
     Log("drive: under Wine; %d of the game's cursor, key and window imports answer from the drive", n);
 }
 
-void StartDrive(const GameBuild&)
+void StartDrive(const GameBuild& build)
 {
     std::ifstream f((HomeDir() + L"drive.txt").c_str());
     if (!f)
@@ -512,6 +709,7 @@ void StartDrive(const GameBuild&)
         steps->push_back(s);
     }
     Log("drive: %u steps from drive.txt", unsigned(steps->size()));
+    StartUiTree(build);
     if (OnWine())
         PatchWineInput();
     HANDLE t = CreateThread(nullptr, 0, Drive, steps, 0, nullptr);

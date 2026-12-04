@@ -213,6 +213,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       `mac-keys.txt`; 2026-11-28; `mac-creature.txt` starts a new creature-stage game through the console's
       `levels -unlock`, which opens every stage for new games, 2026-12-03). Shots while supersampling hold only the 3D scene (that is the high-resolution
       screenshot), so drives that look at the interface set `ini graphics supersample 1`.
+- [x] Drives that wait for the game instead of the clock (2026-12-04): `wait ui` / `click ui <text|0xID>` find the
+      game's own UI windows (src/core/uitree.cpp, on the main thread after Present) and click a window once it has
+      stayed in place for 0.5 s; `click ... until <mode|log|ui|gone ...>` clicks again until the result shows;
+      `dismiss ui` clicks away popups that follow one another; `dump ui [all]` lists the windows to write drives
+      from. `mac-creature.txt` was rewritten with them: from the galaxy menu to a walking creature with no fixed
+      sleeps (the old one failed on a loaded Mac when the creature picker filled in late)
 - [x] `ribosome.ini` `[startup] intro=0` stops the opening movie as it starts, so the galaxy menu is up about 10 s
       sooner (src/core/appmode.cpp). Seen working 2026-11-27.
 - [x] CI on GitHub Actions (`.github/workflows/build.yml`): on every push and pull request, the DLLs built with

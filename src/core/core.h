@@ -189,6 +189,15 @@ std::string AppModeName(unsigned id);
 
 // ---- test drives (drive.cpp): <home>\drive.txt, when present, steers the game (see the file's header) ----
 void StartDrive(const GameBuild& build);
+// The game's UI windows, for drives (uitree.cpp): ServeUiQuery runs after each Present; UiAsk, on the drive's
+// thread, finds the nth visible window with that text or ID (0x...) and gives its centre as fractions of the
+// screen, or (dump) logs every visible window (2: hidden ones too, marked).
+void StartUiTree(const GameBuild& build);
+void ServeUiQuery();
+bool UiAsk(int dump, const std::string& target, int nth, float& x, float& y);  // dump: 1 visible, 2 all
+void UiSize(float& w, float& h);
+void UiMissing(const std::string& target);  // log what the last failed search saw
+bool UiAnswered();                          // the last UiAsk got an answer (a frame came)
 // Every log line gets a number; the driver waits for lines after a step began.
 uint64_t LogLineCount();
 bool LogHasSince(uint64_t first, const char* text);  // a line numbered >= first (not the driver's own) has text
