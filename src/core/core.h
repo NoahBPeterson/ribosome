@@ -93,6 +93,7 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
                const std::function<void(lua_State*)>& read);
 // Handles (handles.cpp): the `game` table and the Combatant type, registered before the sandbox is sealed.
 void RegisterHandles(lua_State* L, const GameBuild& build);
+void RegisterUi(lua_State* L);  // ui.message (ui.cpp)
 // Pushes a Combatant handle (holding one reference), or nil for nullptr. Game thread, inside an event.
 void PushCombatant(lua_State* L, void* combatant);
 // The player creature's combatant (live address), or 0.
@@ -193,6 +194,7 @@ void StartDrive(const GameBuild& build);
 // thread, finds the nth visible window with that text or ID (0x...) and gives its centre as fractions of the
 // screen, or (dump) logs every visible window (2: hidden ones too, marked).
 void StartUiTree(const GameBuild& build);
+bool UiToFront(uint32_t id);  // game thread: the top-level window holding window `id` goes in front
 void ServeUiQuery();
 bool UiAsk(int dump, const std::string& target, int nth, float& x, float& y);  // dump: 1 visible, 2 all
 void UiSize(float& w, float& h);

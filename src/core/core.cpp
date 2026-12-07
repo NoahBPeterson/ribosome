@@ -145,6 +145,7 @@ extern "C" __declspec(dllexport) void ribosome_start()
     WaitForSteamStub();
     LogRegistryFix();
     StartAppModes(b);  // first: the opening movie starts early
+    StartUiTree(b);    // before the scripts: ui.message uses the window tree
     LoadPlugins(b);    // before the scripts: their script functions go into the scripts' `plugins` table
     RunScripts(b);
     Log("startup scripts finished");

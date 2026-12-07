@@ -1,9 +1,10 @@
-// The game's UI windows, for test drives: find a visible window by its text or ID and say where it is on the
+// The game's UI windows. For test drives: find a visible window by its text or ID and say where it is on the
 // screen, or log every visible window. Drives click what they mean ("click ui Angel Pod") instead of a place at a
 // time, so a slow load or a busy machine changes nothing but how long the step waits.
 //
 // The window tree belongs to the game's main thread: the drive's thread asks (UiFind, UiDump), and the search runs
 // right after the next Present (ServeUiQuery, from d3dhooks.cpp's AfterPresent), where nothing else changes it.
+// ui.message (ui.cpp), already on the game's thread, brings the notices' layer to the front (UiToFront).
 //
 // From the shipped code (Spore addresses; Galactic Adventures' functions come by name from data/functions.tsv):
 //   SP::WindowManager 0x0067caa0: `mov eax, [0x015fcc4c]; ret`, the IWindowManager
@@ -11,7 +12,7 @@
 //     IWindow (SPUIHelpers::GetMainWindowArea calls it so and reads the root's area)
 //   IWindow vtable (EA::UTFWin::Window's, 0x014431f8): 7 GetId (+0x7c), 10 GetFlags (+0x28; 1 = visible),
 //     13 the area as declared (+0x94), 14 the area after layout (+0x84), both in the parent's coordinates (the
-//     screen's is the sum down the tree; the Sporepedia's titles have slot 13 inverted), 15 GetText,
+//     screen's is the sum down the tree; the Sporepedia's titles have slot 13 inverted), 15 GetText, 58 ChildToFront,
 //     51/52 the children's node list (the window is at node + the offset stored at 0x01440aec), 70 the class name
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -176,7 +177,34 @@ void Dump(void* w, int depth, int& budget, float ox, float oy, bool all)
     ForChildren(w, [&](void* c) { Dump(c, depth + 1, budget, r.left, r.top, all); });
 }
 
+bool Contains(void* w, uint32_t id, int depth)
+{
+    if (Virtual<uint32_t>(w, 7) == id)
+        return true;
+    bool found = false;
+    if (depth < 12)
+        ForChildren(w, [&](void* c) { found = found || Contains(c, id, depth + 1); });
+    return found;
+}
+
 }  // namespace
+
+// On the game's thread: the main window's child that holds a window with this ID goes in front of its siblings
+// (IWindow slot 58, ChildToFront: the head of the children's list, which is drawn last). False when there is none.
+bool UiToFront(uint32_t id)
+{
+    void* root = Ready() ? MainWindow() : nullptr;
+    if (!root)
+        return false;
+    void* holder = nullptr;
+    ForChildren(root, [&](void* c) {
+        if (!holder && Contains(c, id, 0))
+            holder = c;
+    });
+    if (holder)
+        Virtual<void>(root, 58, holder);
+    return holder != nullptr;
+}
 
 void ServeUiQuery()
 {
@@ -211,7 +239,7 @@ void ServeUiQuery()
     SetEvent(g_answered);
 }
 
-// Before the drive starts (only drives use this).
+// At startup, before the scripts run.
 void StartUiTree(const GameBuild& build)
 {
     g_nodeOffsetAt = strcmp(build.id, "ga-2024") == 0 ? 0x01440cb4 : strcmp(build.id, "spore-2024") == 0 ? 0x01440aec : 0;

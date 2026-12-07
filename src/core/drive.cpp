@@ -571,9 +571,14 @@ DWORD WINAPI Drive(void* p)
 
 }  // namespace
 
+// A drive under Wine sees only its own keys: there GetAsyncKeyState reads the Mac's keyboard, so a key someone
+// holds in another app (Option comes through as Alt) would change which hotkeys match.
+bool g_ownKeysOnly = false;
+
 bool KeyHeld(int vk)
 {
-    return (GetAsyncKeyState(vk) & 0x8000) != 0 || (vk > 0 && vk < 256 && g_held[vk]);
+    bool driven = vk > 0 && vk < 256 && g_held[vk];
+    return g_ownKeysOnly ? driven : (GetAsyncKeyState(vk) & 0x8000) != 0 || driven;
 }
 
 bool GameInFront()
@@ -709,9 +714,10 @@ void StartDrive(const GameBuild& build)
         steps->push_back(s);
     }
     Log("drive: %u steps from drive.txt", unsigned(steps->size()));
-    StartUiTree(build);
-    if (OnWine())
+    if (OnWine()) {
         PatchWineInput();
+        g_ownKeysOnly = true;
+    }
     HANDLE t = CreateThread(nullptr, 0, Drive, steps, 0, nullptr);
     if (t)
         CloseHandle(t);

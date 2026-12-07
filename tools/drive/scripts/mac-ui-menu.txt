@@ -1,0 +1,18 @@
+# ui.message on the galaxy screen (examples/ui-test in mods/): F8 shows a message, and the mod one every 4 seconds;
+# the shots should show them at the bottom left. (The editor: mac-ui-editor.txt.)
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+wait ui Play
+# "Network play disabled" comes up when the game can't reach its servers; its check is 0xfffffff1
+dismiss ui 0xfffffff1
+key F8 300
+wait log ui-test: F8 message 1 shown: true
+sleep 1
+shot galaxy
+wait log ui-test: tick
+sleep 1
+shot ticks
+dump ui
+quit

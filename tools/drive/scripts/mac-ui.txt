@@ -1,0 +1,45 @@
+# ui.message in the creature stage (examples/ui-test, with examples/creature-test in mods/): mac-creature.txt's way
+# into a new creature-stage game, then F8 shows a message (the mod shows one every 4 seconds too); the shots should show
+# them in the game's event log, clear of the minimap.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+wait ui Play
+# "Network play disabled" comes up when the game can't reach its servers; its check is 0xfffffff1
+dismiss ui 0xfffffff1
+key Ctrl+Shift+C
+sleep 2
+key Backspace
+type levels -unlock
+key Enter
+sleep 2
+key Ctrl+Shift+C
+# the star (a 3D marker's window), then the stage icon
+click ui 0x02e5a4a8 #4 until ui 0x053f06ee
+click ui 0x053f06ee until ui Choose Your Diet
+# herbivore: drawn inside the diet panel, without a window of its own
+click ui Choose Your Diet offset -146 75 until ui Create or Choose a Creature
+click ui Angel Pod
+# the Sporepedia's green check (its toolbar appears once a creature is selected)
+click ui 0x00ad0e52 until ui Choose A Theme
+click ui 0x05384d05 until ui Choose Your Difficulty Level
+click ui 0x05384d05 until ui Name Your Planet
+click ui 0x05951103 until mode game
+wait log creature: at
+# the opening cinematic's check (the first tutorial popup follows)
+click ui 0x0445c99d until ui Welcome to Land!
+# the tutorial's popups, one after another (their check is 0xfffffff1)
+dismiss ui 0xfffffff1
+key F8 300
+wait log ui-test: F8 message 1 shown: true
+sleep 1
+shot message
+wait log ui-test: tick
+sleep 1
+shot tick
+# the notices' layer is in front now: a click on the ground must still reach the game (the log's "moved" grows)
+click 0.75 0.45
+sleep 4
+shot walked
+quit

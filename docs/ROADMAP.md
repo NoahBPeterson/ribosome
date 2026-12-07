@@ -252,7 +252,7 @@ Only the first row exists. The rest is the intended shape; what other modders ne
 | events | `ribosome.on(event, handler)`; `combat.beforeHit`, `combat.afterHit` | started (milestone 2) |
 | game | current stage, game mode, pause, time | planned |
 | creatures, combat | read and change creatures; hit events | planned, needs `cCombatant` verified |
-| ui | options rows, messages on screen | planned (milestone 3) |
+| ui | `ui.message`: a notice for the player (2026-12-06); options rows | message built; options planned |
 | input | hotkeys | planned (milestone 3) |
 | graphics | render scale, anti-aliasing settings | planned |
 | storage | per-mod saved data: `storage.get` / `storage.set` | built (milestone 3) |

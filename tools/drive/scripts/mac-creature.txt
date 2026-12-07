@@ -10,6 +10,8 @@ ini graphics supersample 1
 timeout 120
 wait mode galaxy
 wait ui Play
+# "Network play disabled" comes up when the game can't reach its servers; its check is 0xfffffff1
+dismiss ui 0xfffffff1
 key Ctrl+Shift+C
 sleep 2
 key Backspace

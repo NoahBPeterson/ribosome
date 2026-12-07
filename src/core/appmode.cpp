@@ -40,7 +40,8 @@ const ModeName kModes[] = {
     {0x01654c01u, "game"},           // a saved game, creature stage (seen 2026-11-27)
     {0x8916f92du, "new game"},       // base Spore: after picking a planet for a new game, before the cell stage
     {0x01654c00u, "cell"},           // base Spore: the cell stage (seen 2026-11-28)
-    {0x00dbdba1u, "cell editor"},    // base Spore: after mating in the cell stage (seen 2026-11-28)
+    {0x00dbdba1u, "editor"},         // the editors: after mating in the cell stage (2026-11-28), the creature
+                                     // editor from a new game's Sporepedia (2026-12-06)
 };
 
 using SwitchModeFn = void(__fastcall*)(void* app, void* edx, int index);

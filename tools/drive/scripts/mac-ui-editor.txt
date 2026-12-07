@@ -1,0 +1,35 @@
+# ui.message in the creature editor (examples/ui-test in mods/): mac-creature.txt's way to the Sporepedia, then
+# "Create Your Own" opens the editor, where the
+# mod's message every 4 seconds should show.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+wait ui Play
+# "Network play disabled" comes up when the game can't reach its servers; its check is 0xfffffff1
+dismiss ui 0xfffffff1
+key Ctrl+Shift+C
+sleep 2
+key Backspace
+type levels -unlock
+key Enter
+sleep 2
+key Ctrl+Shift+C
+click ui 0x02e5a4a8 #4 until ui 0x053f06ee
+click ui 0x053f06ee until ui Choose Your Diet
+click ui Choose Your Diet offset -146 75 until ui Create or Choose a Creature
+# the "Create Your Own" card (a picture, without a window of its own text): a new creature in the editor
+click 0.229 0.318
+click 0.229 0.318
+wait mode editor
+wait ui Name Your Creature
+# the editor still loads for a few seconds after its windows appear (frames of over half a second)
+sleep 10
+wait log ui-test: tick
+sleep 1
+shot editor
+wait log ui-test: tick
+sleep 1
+shot editor-ticks
+dump ui
+quit

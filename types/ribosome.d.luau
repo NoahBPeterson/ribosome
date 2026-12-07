@@ -280,6 +280,15 @@ declare game: {
     objects: (kind: ("creature" | "vehicle" | "other")?) -> { GameObject },
 }
 
+declare ui: {
+    --- Show `text` to the player as a notice in the game's event log, at the bottom left of the screen, in front
+    --- of the stage's own windows (in the creature stage, over the minimap), for `seconds` (at most 60; 0 or none:
+    --- the game's own duration, two minutes). A notice is one line about 30 characters wide: longer text is cut
+    --- short with "…" (at most 500 bytes). Returns true when it was shown, false when the game has no event log
+    --- yet (the first seconds after start).
+    message: (text: string, seconds: number?) -> boolean,
+}
+
 declare task: {
     --- Pause the running task for `seconds` (0 or none: until the next frame). Not in event handlers.
     wait: (seconds: number?) -> (),
