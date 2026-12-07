@@ -24,6 +24,7 @@
 #include <string>
 
 #include "lua.h"
+#include "guard.h"
 
 #include "core.h"
 

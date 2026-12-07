@@ -24,6 +24,7 @@
 
 #include "lua.h"
 #include "lualib.h"
+#include "guard.h"
 
 #include "core.h"
 

@@ -106,6 +106,13 @@ An error in a handler ends that call; the line names the event, and the handler 
 [game.stageChanged] error: first-mod/init.luau:5: attempt to call a nil value
 ```
 
+If a Ribosome function crashes inside the game's code (or a plugin's), that call fails with an error like any other,
+and `pcall` catches it. The game keeps running, but it may be unsteady afterwards, and the log says so:
+
+```
+error: my-mod/init.luau:21: bakeEditing crashed: access violation reading 0x00000000 at SporeApp.exe+0x1234
+```
+
 A mistake in `mod.luau` keeps the mod from loading, and the log lists each one:
 
 ```

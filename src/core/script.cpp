@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "lua.h"
+#include "guard.h"
 #include "luacode.h"
 #include "lualib.h"
 
@@ -177,10 +178,24 @@ struct Task {
 };
 std::vector<Task> g_tasks;
 
+// crashTest(kind): crashes as native code can ([debug] crash_test=1 only): "read" reads address 0, "call" calls
+// it.
+int CrashTest(lua_State* L)
+{
+    std::string kind = luaL_optstring(L, 1, "read");
+    volatile int zero = 0;
+    if (kind == "call")
+        reinterpret_cast<void (*)()>(static_cast<uintptr_t>(zero))();
+    else
+        lua_pushinteger(L, *reinterpret_cast<volatile int*>(static_cast<uintptr_t>(zero)));
+    return 1;
+}
+
 // Resume a task's thread; logs its error, and keeps a registry reference only while it is waiting.
 void Resume(lua_State* T, int ref, int nargs, double budgetMs)
 {
     StartLimit(budgetMs);
+    GuardScope guard;
     int rc = lua_resume(T, nullptr, nargs);
     g_deadline = 0;
     if (rc == LUA_YIELD) {
@@ -728,6 +743,7 @@ bool Deserialize(lua_State* L, const std::string& text, const std::string& name,
     free(bytecode);
     if (rc == 0) {
         StartLimit(kBudgetMs);
+        GuardScope guard;
         rc = lua_pcall(T, 0, 1, 0);
         g_deadline = 0;
     }
@@ -1263,6 +1279,11 @@ void RunScripts(const GameBuild& build)
     lua_State* L = luaL_newstate();
     lua_callbacks(L)->interrupt = Interrupt;
     luaL_openlibs(L);  // Luau's standard libraries hold no file, process or network access
+    InstallGuard();    // a crash in a native call: that call's Lua error (guard.cpp)
+    if (IniInt(L"debug", L"crash_test", 0) == 1) {  // for examples/crash-test: a native function that crashes
+        lua_pushcfunction(L, CrashTest, "crashTest");
+        lua_setglobal(L, "crashTest");
+    }
     lua_pushcfunction(L, LuaPrint, "print");
     lua_setglobal(L, "print");
     lua_newtable(L);
@@ -1398,6 +1419,7 @@ void EmitTo(const char* event, const std::string* onlyMod, const std::function<v
             lua_getref(L, h.ref);
             lua_pushvalue(L, top + 1);  // every handler gets the same table: changes pass along
             StartLimit(kBudgetMs);
+            GuardScope guard;
             int rc = lua_pcall(L, 1, 0, 0);
             g_deadline = 0;
             if (rc != 0) {

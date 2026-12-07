@@ -19,6 +19,7 @@
 
 #include "lua.h"
 #include "lualib.h"
+#include "guard.h"
 
 #include "core.h"
 #include "ribosome_plugin.h"
@@ -384,7 +385,7 @@ DWORD WINAPI RegisterLayers(void*)
 }
 
 // A script's call of a plugin function: the arguments become RibosomeValues, the result a Luau value.
-int CallScriptFunction(lua_State* L)
+int CallScriptFunctionUnguarded(lua_State* L)
 {
     auto* f = static_cast<ScriptFunction*>(lua_touserdata(L, lua_upvalueindex(1)));
     int n = lua_gettop(L);
@@ -585,6 +586,13 @@ void ChoosePluginChoice(size_t index, int item)
     Log("options: %s's %s set to %d (%s)", c.plugin.c_str(), c.key.c_str(), c.first + item, c.items[item].c_str());
     if (c.changed)
         c.changed(c.user, c.first + item);
+}
+
+// A plugin's function, with the guard: a crash in the plugin is the call's Lua error.
+int CallScriptFunction(lua_State* L)
+{
+    auto* f = static_cast<ScriptFunction*>(lua_touserdata(L, lua_upvalueindex(1)));
+    return GuardedCall(L, CallScriptFunctionUnguarded, f->name.c_str());
 }
 
 void RegisterPluginFunctions(lua_State* L)
