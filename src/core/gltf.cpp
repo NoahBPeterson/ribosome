@@ -21,8 +21,10 @@
 #include "gltf.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
 
 namespace ribosome {
 
@@ -341,6 +343,120 @@ std::string Num(double v)
     return b;
 }
 
+// ---- the skeleton, estimated from the weights ----
+//
+// A baked model has the bones' weights but not where the bones are: the game builds the skinning skeleton when it
+// animates the creature. Until Ribosome reads that, the skeleton is estimated: a bone's head is where its
+// vertices blend with its parent's (the weighted mean of the vertices both move), the root is the bone that moves
+// the most, and the tree joins the bones that share the most weight (a maximum spanning tree); a bone that shares
+// none (a rigid part: a foot, a mouth) hangs from the bone nearest its centre. Good enough to
+// pose and re-rig; the glTF says it is estimated (the skin's extras).
+struct Rig {
+    std::vector<double> weight;
+    std::vector<std::array<double, 3>> sum;
+    std::map<std::pair<int, int>, std::pair<double, std::array<double, 3>>> shared;
+
+    void Add(const float* pos, const uint8_t* joint, const float* w)
+    {
+        for (int k = 0; k < 4; ++k) {
+            if (w[k] <= 0)
+                continue;
+            size_t j = joint[k];
+            if (weight.size() <= j) {
+                weight.resize(j + 1, 0.0);
+                sum.resize(j + 1, {0, 0, 0});
+            }
+            weight[j] += w[k];
+            for (int c = 0; c < 3; ++c)
+                sum[j][c] += w[k] * pos[c];
+        }
+        for (int a = 0; a < 4; ++a)
+            for (int b = a + 1; b < 4; ++b) {
+                if (w[a] < 0.1f || w[b] < 0.1f || joint[a] == joint[b])
+                    continue;
+                auto key = std::make_pair(std::min<int>(joint[a], joint[b]), std::max<int>(joint[a], joint[b]));
+                auto& e = shared[key];
+                double m = std::min(w[a], w[b]);
+                e.first += m;
+                for (int c = 0; c < 3; ++c)
+                    e.second[c] += m * pos[c];
+            }
+    }
+
+    // Each bone's head (glTF space) and parent (-1 for the root).
+    void Solve(uint32_t joints, std::vector<std::array<float, 3>>& head, std::vector<int>& parent) const
+    {
+        head.assign(joints, {0, 0, 0});
+        parent.assign(joints, -1);
+        auto centroid = [&](uint32_t j) {
+            std::array<float, 3> c = {0, 0, 0};
+            if (j < weight.size() && weight[j] > 0)
+                for (int k = 0; k < 3; ++k)
+                    c[k] = float(sum[j][k] / weight[j]);
+            return c;
+        };
+        uint32_t root = 0;
+        for (uint32_t j = 0; j < joints && j < weight.size(); ++j)
+            if (weight[j] > weight[root])
+                root = j;
+        head[root] = centroid(root);
+        std::vector<bool> in(joints, false);
+        in[root] = true;
+        for (;;) {  // Prim: the heaviest shared edge from the tree to a bone outside it
+            double best = 0;
+            int from = -1, to = -1;
+            for (const auto& e : shared) {
+                int a = e.first.first, b = e.first.second;
+                if (a >= int(joints) || b >= int(joints) || in[a] == in[b] || e.second.first <= best)
+                    continue;
+                best = e.second.first;
+                from = in[a] ? a : b;
+                to = in[a] ? b : a;
+            }
+            if (to < 0)
+                break;
+            const auto& e = shared.at(std::make_pair(std::min(from, to), std::max(from, to)));
+            for (int k = 0; k < 3; ++k)
+                head[to][k] = float(e.second[k] / e.first);
+            parent[to] = from;
+            in[to] = true;
+        }
+        // Bones that share no weight with the tree (the rigid parts: feet, hands, mouths, eyes), nearest first: at
+        // their own centre, under the bone whose head is nearest; bones with no weight at all, under the root.
+        for (;;) {
+            float best = 1e30f;
+            int pick = -1, to = -1;
+            for (uint32_t j = 0; j < joints; ++j) {
+                if (in[j] || j >= weight.size() || weight[j] <= 0)
+                    continue;
+                std::array<float, 3> c = centroid(j);
+                for (uint32_t t = 0; t < joints; ++t) {
+                    if (!in[t])
+                        continue;
+                    float d = 0;
+                    for (int k = 0; k < 3; ++k)
+                        d += (c[k] - head[t][k]) * (c[k] - head[t][k]);
+                    if (d < best) {
+                        best = d;
+                        pick = int(j);
+                        to = int(t);
+                    }
+                }
+            }
+            if (pick < 0)
+                break;
+            head[pick] = centroid(uint32_t(pick));
+            parent[pick] = to;
+            in[pick] = true;
+        }
+        for (uint32_t j = 0; j < joints; ++j)
+            if (!in[j]) {
+                parent[j] = int(root);
+                head[j] = head[root];
+            }
+    }
+};
+
 }  // namespace
 
 bool DecodeRaster(const std::vector<uint8_t>& raster, Image& out, std::string& error)
@@ -484,6 +600,7 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const std:
         return nAccessors - 1;
     };
     uint32_t joints = 0;
+    Rig rig;
     for (const Model::Mesh& mesh : m.meshes) {
         const VertexBuffer& vb = m.vertexBuffers[mesh.vertexBuffer];
         const IndexBuffer& ib = m.indexBuffers[mesh.indexBuffer];
@@ -561,6 +678,7 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const std:
                 }
                 for (int k = 0; k < 4; ++k)
                     W[i * 4 + k] /= sum;
+                rig.Add(&P[i * 3], &J[i * 4], &W[i * 4]);
             }
         }
         std::string attrs;
@@ -613,26 +731,49 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const std:
                  ",\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0," +
                  "\"roughnessFactor\":0.8}}]";
     }
-    // Nodes: 0 the model (mesh and skin), 1 the skeleton's root, then one per bone, children of the root.
+    // Nodes: 0 the model (mesh and skin), 1 the skeleton's root, then one per bone (node 2 + j) in the estimated
+    // tree (Rig), each placed relative to its parent.
     std::string nodes = "{\"name\":" + JsonString(name) + ",\"mesh\":0";
     std::string skins;
     if (joints) {
-        nodes += ",\"skin\":0},{\"name\":\"skeleton\",\"children\":[";
+        std::vector<std::array<float, 3>> head;
+        std::vector<int> parent;
+        rig.Solve(joints, head, parent);
+        std::vector<std::vector<uint32_t>> children(joints);
+        std::vector<uint32_t> roots;
         for (uint32_t j = 0; j < joints; ++j)
-            nodes += (j ? "," : "") + std::to_string(2 + j);
-        nodes += "]}";
-        for (uint32_t j = 0; j < joints; ++j)
-            nodes += ",{\"name\":\"bone-" + std::to_string(j) + "\"}";
+            (parent[j] < 0 ? roots : children[parent[j]]).push_back(j);
+        auto list = [](const std::vector<uint32_t>& v) {
+            std::string o;
+            for (size_t i = 0; i < v.size(); ++i)
+                o += (i ? "," : "") + std::to_string(2 + v[i]);
+            return o;
+        };
+        nodes += ",\"skin\":0},{\"name\":\"skeleton\",\"children\":[" + list(roots) + "]}";
+        for (uint32_t j = 0; j < joints; ++j) {
+            std::array<float, 3> at = head[j];
+            if (parent[j] >= 0)
+                for (int k = 0; k < 3; ++k)
+                    at[k] -= head[parent[j]][k];
+            nodes += ",{\"name\":\"bone-" + std::to_string(j) + "\",\"translation\":[" + Num(at[0]) + "," +
+                     Num(at[1]) + "," + Num(at[2]) + "]";
+            if (!children[j].empty())
+                nodes += ",\"children\":[" + list(children[j]) + "]";
+            nodes += "}";
+        }
         std::vector<float> ibm(size_t(joints) * 16, 0.0f);
-        for (uint32_t j = 0; j < joints; ++j)
+        for (uint32_t j = 0; j < joints; ++j) {
             for (int k = 0; k < 4; ++k)
                 ibm[j * 16 + k * 5] = 1.0f;
+            for (int k = 0; k < 3; ++k)
+                ibm[j * 16 + 12 + k] = -head[j][k];
+        }
         int a = accessor(view(Append(bin, ibm), ibm.size() * 4, 0), 5126, joints, "MAT4", "");
-        skins = ",\"skins\":[{\"name\":\"skeleton\",\"skeleton\":1,\"inverseBindMatrices\":" + std::to_string(a) +
-                ",\"joints\":[";
+        std::vector<uint32_t> all(joints);
         for (uint32_t j = 0; j < joints; ++j)
-            skins += (j ? "," : "") + std::to_string(2 + j);
-        skins += "]}]";
+            all[j] = j;
+        skins = ",\"skins\":[{\"name\":\"skeleton\",\"skeleton\":1,\"inverseBindMatrices\":" + std::to_string(a) +
+                ",\"joints\":[" + list(all) + "],\"extras\":{\"bindPose\":\"estimated from the weights\"}}]";
     } else {
         nodes += "}";
     }

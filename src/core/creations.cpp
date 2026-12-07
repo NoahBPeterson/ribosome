@@ -5,7 +5,8 @@
 //
 // A creation's baked model is a resource (GMDL, type 0x00e6bce5) the game keeps in its packages: the creation's
 // property list (type 0x00b1b104) names its four levels of detail, modelMeshLOD0 (0x00f9efbb) the finest, and the
-// model's material names its texture (a raster, type 0x2f4e681c). The export reads those resources' bytes
+// model's material names its texture (a raster, type 0x2f4e681c). The skeleton is estimated from the bones'
+// weights (gltf.cpp): the baked model has none. The export reads those resources' bytes
 // through the game's resource manager and converts them (gltf.cpp). A creation the game hasn't baked yet (one
 // never shown since the cache was last cleared) has no model to export.
 //

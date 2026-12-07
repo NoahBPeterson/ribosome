@@ -32,7 +32,8 @@ struct ModelInfo {
 bool ReadModelInfo(const std::vector<uint8_t>& gmdl, ModelInfo& out, std::string& error);
 
 // The .glb of a model: positions, normals, texture coordinates and indices; the bone indices and weights as a skin
-// (one joint per bone, at the origin: the bind pose isn't read yet); the texture, when given, as its base color.
+// whose skeleton is estimated from the weights (the model has none: gltf.cpp, Rig); the texture, when given, as its
+// base color.
 // Spore's Z-up coordinates become glTF's Y-up. False (and `error`) when the model can't be read.
 bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const std::string& name,
               std::vector<uint8_t>& glb, std::string& error);

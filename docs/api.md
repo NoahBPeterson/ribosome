@@ -59,7 +59,7 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 ### `creations`
 
 - **`creations.list`** `() -> { number }`: The id of every creation (creature, building, vehicle, ...) the game has a baked model of: one it has shown since its cache (GraphicsCache.package) was last cleared, or one that ships baked.
-- **`creations.export`** `(id: number) -> (string?, string?)`: Write the creation's baked model to <ribosome>\exports\0x<id>.glb (glTF 2.0: its finest level of detail, normals, texture coordinates, the baked texture, and the bones' weights as a skin). Returns the file's path, or nil and why not (no baked model yet, a format it can't read).
+- **`creations.export`** `(id: number) -> (string?, string?)`: Write the creation's baked model to <ribosome>\exports\0x<id>.glb (glTF 2.0: its finest level of detail, normals, texture coordinates, the baked texture, and the bones' weights as a skin, on a skeleton estimated from the weights). Returns the file's path, or nil and why not (no baked model yet, a format it can't read).
 
 ## Types
 
