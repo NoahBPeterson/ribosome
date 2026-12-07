@@ -109,6 +109,14 @@ std::string g_home, g_locale;
 GameBuild g_build;
 Plugin* g_initializing = nullptr;  // the plugin inside ribosome_plugin_init
 
+// The binary layout version 2 promises (32-bit): plugins built with MSVC or MinGW must agree with it.
+static_assert(sizeof(void*) == 4, "Ribosome and its plugins are 32-bit");
+static_assert(offsetof(RibosomeValue, number) == 8 && sizeof(RibosomeValue) == 24, "RibosomeValue's layout");
+static_assert(offsetof(RibosomeChoice, key) == 4 && sizeof(RibosomeChoice) == 40, "RibosomeChoice's layout");
+static_assert(offsetof(RibosomeApi, home) == 60 && sizeof(RibosomeApi) == 120, "RibosomeApi's version 2 layout");
+// A version 2 plugin's RibosomeChoice: everything up to `describe`.
+constexpr uint32_t kChoiceV2Size = offsetof(RibosomeChoice, describe) + sizeof(void*);
+
 Plugin* Named(const char* name)
 {
     for (auto& p : g_plugins)
@@ -159,9 +167,19 @@ void* ApiDevice()
     return dev;
 }
 
+// Only during ribosome_plugin_init: the services that shape what the player sees are fixed before scripts start.
+Plugin* Initializing(const char* plugin, const char* what, const char* name)
+{
+    Plugin* p = Named(plugin);
+    if (p && p == g_initializing)
+        return p;
+    Log("plugins: %s %s refused: %s", what, name ? name : "", p ? "only during ribosome_plugin_init" : "no plugin name");
+    return nullptr;
+}
+
 int ApiOnFrame(const char* plugin, RibosomeFrameCallback callback, void* user)
 {
-    if (!Named(plugin) || !callback)
+    if (!Initializing(plugin, "frame callback", nullptr) || !callback)
         return 1;
     g_frame.push_back({callback, user});  // startup only (before the first frame), so no lock
     return 0;
@@ -169,7 +187,7 @@ int ApiOnFrame(const char* plugin, RibosomeFrameCallback callback, void* user)
 
 int ApiOnReset(const char* plugin, RibosomeResetCallback callback, void* user)
 {
-    if (!Named(plugin) || !callback)
+    if (!Initializing(plugin, "reset callback", nullptr) || !callback)
         return 1;
     g_reset.push_back({callback, user});
     return 0;
@@ -218,16 +236,6 @@ void ApiSetSetting(const char* plugin, const char* key, int value)
                                (HomeDir() + L"ribosome.ini").c_str());
 }
 
-// Only during ribosome_plugin_init: the services that shape what the player sees are fixed before scripts start.
-Plugin* Initializing(const char* plugin, const char* what, const char* name)
-{
-    Plugin* p = Named(plugin);
-    if (p && p == g_initializing)
-        return p;
-    Log("plugins: %s %s refused: %s", what, name ? name : "", p ? "only during ribosome_plugin_init" : "no plugin name");
-    return nullptr;
-}
-
 int ApiAddRenderLayer(const char* plugin, uint32_t number, RibosomeLayerCallback callback, void* user)
 {
     char name[16];
@@ -269,12 +277,17 @@ int ApiAddHotkey(const char* plugin, const char* keys, const char* what, Ribosom
 
 int ApiAddChoice(const char* plugin, const RibosomeChoice* c)
 {
-    Plugin* p = Initializing(plugin, "choice", c && c->key ? c->key : nullptr);
+    bool sized = c && c->size >= kChoiceV2Size;
+    Plugin* p = Initializing(plugin, "choice", sized && c->key ? c->key : nullptr);
     if (!p)
         return 1;
-    if (!c || !c->key || !*c->key || !c->label || !c->items || c->count < 1 || c->count > 16) {
+    if (!sized) {
+        Log("[%s] choice refused: set its size to sizeof(RibosomeChoice)", p->name.c_str());
+        return 1;
+    }
+    if (!c->key || !*c->key || !c->label || !c->items || c->count < 1 || c->count > 16) {
         Log("[%s] choice %s refused: it needs a key, a label and 1 to 16 items", p->name.c_str(),
-            c && c->key ? c->key : "(no key)");
+            c->key ? c->key : "(no key)");
         return 1;
     }
     PluginChoice pc{p->name, c->key, c->label, {}, c->first, c->fallback, c->changed, c->user, c->describe};
@@ -486,7 +499,7 @@ void LoadPlugins(const GameBuild& build)
         a.backbuffer_size = ApiBackbufferSize;
         a.hook_device = ApiHookDevice;
         a.on_device_ready = ApiOnDeviceReady;
-        a.supersampling_exempt = ApiExempted;
+        a.is_exempt_from_supersampling = ApiExempted;
         a.request_scene_rebuild = ApiRebuild;
         a.on_screenshot = ApiOnScreenshot;
         a.save_render_target = ApiSaveRenderTarget;

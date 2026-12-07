@@ -17,12 +17,20 @@
    - Game addresses: api->find_function by name, from the decompilation's names (data\functions.tsv). It returns
      the live address in this process, already checked; api->live turns a link-time address (image base
      0x400000) into the live one, for the data the name table doesn't cover.
-   - Callbacks (frame, device reset, script functions) run on the game's main thread.
-   - Strings are UTF-8. Ribosome copies every string it is given; the plugin keeps ownership of its own.
+   - Callbacks (frame, device reset, render layers, hotkeys, choices, screenshots, script functions) run on the
+     game's main thread, which also renders. Functions say when they may be called; "only during
+     ribosome_plugin_init" ones return nonzero afterwards (and the log says so).
+   - Strings are UTF-8. Ribosome copies the strings and structs it is given before the call returns; the plugin
+     keeps ownership of its own. Strings in RibosomeApi stay valid for the life of the process.
+   - 32-bit (x86) only, like the game. The structs have the same C layout under MSVC and MinGW (Ribosome checks
+     it when it is compiled).
 
    Versioning: api->version is RIBOSOME_API_VERSION of the Ribosome that loaded the plugin, and api->size the size
    of its RibosomeApi. Later versions only add fields at the end, so a plugin built against an older header works
-   with a newer Ribosome. A plugin that needs a newer field checks api->size first (RIBOSOME_API_HAS). */
+   with a newer Ribosome. A plugin that needs a newer field checks api->size first (RIBOSOME_API_HAS).
+
+   Version 2 is frozen (2026-12-06, before the first release): its fields, their order, types and meaning stay as
+   they are. RibosomeChoice grows the same way, at the end, behind its `size`. */
 #ifndef RIBOSOME_PLUGIN_H
 #define RIBOSOME_PLUGIN_H
 
@@ -84,6 +92,7 @@ typedef void (*RibosomeChoiceCallback)(void* user, int value);
    item's text (by index) whenever the tab is built, for text that changes, like a resolution; returning 0 keeps
    the item's own text. */
 typedef struct RibosomeChoice {
+    uint32_t size;              /* sizeof(RibosomeChoice), so later versions can add fields at the end */
     const char* key;            /* ribosome.ini key, e.g. "antialiasing" */
     const char* label;          /* the row's label, e.g. "Anti-aliasing" */
     const char* const* items;   /* the drop-down's items */
@@ -111,22 +120,25 @@ typedef struct RibosomeApi {
     const char* build;            /* the address table's build id: "spore-2024", "ga-2024" */
     const char* plugin;           /* this plugin's name: its file name without .dll */
 
-    /* One line in ribosome.log, as "[<plugin>] message". */
+    /* One line in ribosome.log, as "[<plugin>] message". Any thread. */
     void (*log)(const char* plugin, const char* message);
 
     /* The live address of the game function with this name (and declaration, when overloads share a name;
-       else NULL), checked against its fingerprint; 0 when this build doesn't have it or the bytes differ. */
+       else NULL), checked against its fingerprint; 0 when this build doesn't have it or the bytes differ. Any
+       thread. */
     uintptr_t (*find_function)(const char* name, const char* declaration);
-    /* A link-time address (image base 0x400000) as it is in this process. */
+    /* A link-time address (image base 0x400000) as it is in this process. Any thread. */
     uintptr_t (*live)(uintptr_t link_time_address);
 
     /* Hook a game function by name: `detour` runs instead of it (same calling convention), and *original
-       receives what the detour calls to go on. Returns 0 on success; the log says why it failed. */
+       receives what the detour calls to go on. Best during ribosome_plugin_init: a later hook goes in while the
+       game runs, so make it on the main thread (in a frame callback), never on a function that thread is inside.
+       Returns 0 on success; the log says why it failed. */
     int (*hook)(const char* plugin, const char* name, const char* declaration, void* detour, void** original);
 
-    /* The game's IDirect3DDevice9*, or NULL before it exists. */
+    /* The game's IDirect3DDevice9*, or NULL before it exists. Use the device on the main thread. */
     void* (*device)(void);
-    /* Frame and reset callbacks; return 0 on success. */
+    /* Frame and reset callbacks. Only during ribosome_plugin_init; return 0 on success. */
     int (*on_frame)(const char* plugin, RibosomeFrameCallback callback, void* user);
     int (*on_reset)(const char* plugin, RibosomeResetCallback callback, void* user);
 
@@ -139,7 +151,7 @@ typedef struct RibosomeApi {
     const char* locale;  /* the game's language, lower case: "en-us", "fr-fr", "zh-cn" */
 
     /* An integer from ribosome.ini, in the section named after the plugin ([<plugin>]); `fallback` when absent.
-       set_setting stores one there. Any thread. */
+       set_setting stores one there (in the file at once). Any thread. */
     int (*setting)(const char* plugin, const char* key, int fallback);
     void (*set_setting)(const char* plugin, const char* key, int value);
 
@@ -154,14 +166,16 @@ typedef struct RibosomeApi {
     int (*add_hotkey)(const char* plugin, const char* keys, const char* what, RibosomeHotkeyCallback callback,
                       void* user);
 
-    /* A drop-down on the Image quality tab (RibosomeChoice). Only during ribosome_plugin_init; returns 0 on
-       success. */
+    /* A drop-down on the Image quality tab (RibosomeChoice, its `size` set). Only during ribosome_plugin_init;
+       returns 0 on success. */
     int (*add_choice)(const char* plugin, const RibosomeChoice* choice);
 
     /* While set (nonzero) on the calling thread, render-target textures the plugin creates keep the size it asks
-       for. Otherwise Ribosome's supersampling enlarges screen-sized ones, as it does the game's. */
+       for. Otherwise Ribosome's supersampling enlarges screen-sized ones, as it does the game's. Set it around
+       the CreateTexture calls only, and clear it after. */
     void (*exempt_from_supersampling)(int exempt);
-    /* The backbuffer's size (the screen-sized render targets' size); 0 before the device exists. */
+    /* The backbuffer's size (the screen-sized render targets' size): returns 1 with both filled when the device
+       exists, 0 with zeros before. Any thread. */
     int (*backbuffer_size)(unsigned* width, unsigned* height);
 
     /* Hook a method of the game's IDirect3DDevice9 by its vtable slot (Reset 16, Present 17, CreateTexture 23,
@@ -176,16 +190,16 @@ typedef struct RibosomeApi {
     int (*on_device_ready)(const char* plugin, RibosomeFrameCallback callback, void* user);
     /* Whether render-target textures created on this thread now keep their size (exempt_from_supersampling): a
        plugin that enlarges textures leaves those alone. */
-    int (*supersampling_exempt)(void);
+    int (*is_exempt_from_supersampling)(void);
     /* Reset the device through the game's own reset-and-restore, right after the next Present: the game releases
        and recreates its render targets (a plugin that sizes them differently now gets to). Reset callbacks run
-       around it. */
+       around it. Any thread. */
     void (*request_scene_rebuild)(void);
     /* Take screenshot requests (RibosomeScreenshotCallback). Only during ribosome_plugin_init. */
     int (*on_screenshot)(const char* plugin, RibosomeScreenshotCallback callback, void* user);
     /* Save a render target (an IDirect3DSurface9*, A8R8G8B8 or X8R8G8B8) as the requested screenshot: a PNG in
-       <Pictures>\Spore, or where a test drive asked. `what` names it in the log. On the render thread; returns 0
-       on success. */
+       <Pictures>\Spore, or where a test drive asked. `what` names it in the log. On the main thread (in a screenshot or
+       frame callback); returns 0 on success. */
     int (*save_render_target)(void* device, void* surface, const char* what);
 } RibosomeApi;
 

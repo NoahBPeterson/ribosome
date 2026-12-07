@@ -267,7 +267,7 @@ H(HRESULT, HCreateTexture, UINT w, UINT h, UINT levels, DWORD usage, D3DFORMAT f
   IDirect3DTexture9** out, HANDLE* sh)
 {
     UINT cw = w, ch = h;
-    if ((usage & D3DUSAGE_RENDERTARGET) && pool == D3DPOOL_DEFAULT && g_scale > 1 && !api->supersampling_exempt()) {
+    if ((usage & D3DUSAGE_RENDERTARGET) && pool == D3DPOOL_DEFAULT && g_scale > 1 && !api->is_exempt_from_supersampling()) {
         Lock l;
         ReadBackbufferSize(dev);
         if (w == g_bbW && h == g_bbH) {
@@ -537,7 +537,7 @@ bool StartSupersampling()
     const Words& w = WordsFor(api->locale);
     g_off = w.off;
     const char* scales[kMaxScale] = {"1x", "2x", "3x", "4x"};
-    RibosomeChoice c = {"supersample", w.label, scales, kMaxScale, 1, 2, ScaleChosen, nullptr, DescribeScale};
+    RibosomeChoice c = {sizeof(RibosomeChoice), "supersample", w.label, scales, kMaxScale, 1, 2, ScaleChosen, nullptr, DescribeScale};
     api->add_choice(api->plugin, &c);
     return true;
 }

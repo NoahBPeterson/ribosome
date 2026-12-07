@@ -199,6 +199,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       scene screenshot, 1x and then 3x picked on the tab with the scene rebuilt each time, the cell stage at 4x
       with SMAA (the composed frame captured); without graphics.dll, no Image quality tab and screen screenshots.
       Found on the way: at 4x the cell stage's scene screenshot holds only the background (an older bug, issue #4)
+- [x] Version 2 reviewed and frozen (2026-12-06, issue #9): every function says which thread may call it and
+      when; frame and reset callbacks only during `ribosome_plugin_init` like the other registrations (a later
+      call raced the frame loop); `RibosomeChoice` starts with its `size`, so it can grow; the getter is
+      `is_exempt_from_supersampling`; the 32-bit layout is checked when Ribosome compiles
 - [ ] Plugins in the Mods tab (on or off; for now every DLL in `plugins\` loads)
 
 ## Milestone 5: tooling

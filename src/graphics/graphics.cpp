@@ -647,8 +647,8 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
     const Words& w = WordsFor(a->locale);
     const char* methods[] = {w.off, "FXAA", "SMAA"};
     const char* levels[] = {w.off, "#low", "#medium", "#high"};
-    RibosomeChoice aa = {"antialiasing", w.aa, methods, kAACount, 0, kAAOff, MethodChosen, nullptr, nullptr};
-    RibosomeChoice sh = {"sharpening", w.sharpen, levels, kSharpenLevels, 0, 0, SharpeningChosen, nullptr, nullptr};
+    RibosomeChoice aa = {sizeof(RibosomeChoice), "antialiasing", w.aa, methods, kAACount, 0, kAAOff, MethodChosen, nullptr, nullptr};
+    RibosomeChoice sh = {sizeof(RibosomeChoice), "sharpening", w.sharpen, levels, kSharpenLevels, 0, 0, SharpeningChosen, nullptr, nullptr};
     if (!StartSupersampling())  // first: its Render scale row goes above these
         return 1;
     a->add_choice(a->plugin, &aa);
