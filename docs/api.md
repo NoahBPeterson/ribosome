@@ -16,6 +16,9 @@ description of the API (editors and `ribosome-check` read the same file). Don't 
 
 ### `game`
 
+- **`game.mode`** `() -> string?`: The app mode: "galaxy" (the start screen), "loading", "cell", "creature", "tribe", "civilization", "space", "editor" (the creature, cell, building, vehicle, ... editors), or "0x" and the mode's id for one Ribosome has no name for yet. nil in the first seconds after start, before the game sets its first mode.
+- **`game.stage`** `() -> string?`: The stage of the game being played: "cell", "creature", "tribe", "civilization" or "space". It stays the same in that game's editors; nil outside a game (the galaxy screen).
+- **`game.on`** `((event: "modeChanged", handler: (e: ModeChange) -> ()) -> Connection) & ((event: "stageChanged", handler: (e: StageChange) -> ()) -> Connection)`: Call `handler` after each switch of app mode, or each change of stage. Returns its Connection.
 - **`game.player`** `() -> Combatant?`: The player's creature's combatant, or nil when there is none.
 - **`game.objects`** `(kind: ("creature" | "vehicle" | "other")?) -> { GameObject }`: Every object in the game now that has a place in the world (creatures, vehicles, buildings, ...), or only those of one kind. Empty outside a game.
 
@@ -137,6 +140,20 @@ The editor events. "enter": after an editor opens. "leave": before it closes. "p
 The game events scripts can handle with ribosome.on.
 
 `"combat.beforeHit" | "combat.afterHit"`
+
+### `ModeChange`
+
+A switch of app mode, for game.on("modeChanged").
+
+- **`mode`** `string`: The new mode: see game.mode().
+- **`previous`** `string?`: The mode before it; nil for the first switch after start.
+
+### `StageChange`
+
+A change of stage, for game.on("stageChanged").
+
+- **`stage`** `string?`: The new stage, or nil when the player left the game (to the galaxy screen).
+- **`previous`** `string?`: The stage before it, or nil when there was no game.
 
 ### `SettingChange`
 

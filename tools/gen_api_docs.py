@@ -56,6 +56,10 @@ def parse():
                 t = l.strip()[3:]
                 mdoc.append(t[1:] if t.startswith(" ") else t)
             else:
+                # a member's type may go on over more lines, each further indented, until one ends with ","
+                while not l.rstrip().endswith(",") and i + 1 < len(lines) and lines[i + 1].startswith(" " * 8):
+                    i += 1
+                    l = l.rstrip() + " " + lines[i].strip()
                 mm = MEMBER.match(l)
                 fm = METHOD.match(l)
                 if fm:

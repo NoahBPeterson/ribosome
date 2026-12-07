@@ -185,6 +185,9 @@ void StartAppModes(const GameBuild& build);
 // The current app mode's id (0 before the first switch), and how many switches there have been.
 unsigned CurrentAppMode();
 int AppModeSwitches();
+// The current game's stage ("cell", "creature", "tribe", "civilization", "space"; kept in its editors), or
+// nullptr outside a game.
+const char* CurrentStage();
 // A name for an app mode id ("galaxy", "editor", ...) or "0x<id>".
 std::string AppModeName(unsigned id);
 

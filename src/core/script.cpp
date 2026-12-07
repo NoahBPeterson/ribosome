@@ -516,6 +516,38 @@ int EditorOn(lua_State* L)
     return AddHandler(L, std::string("editor.") + name, 2);
 }
 
+// game.mode(): the app mode's name ("galaxy", "creature", "editor", ...; "0x<id>" for one without a name), or nil
+// before the first switch
+int GameMode(lua_State* L)
+{
+    if (AppModeSwitches() == 0)
+        lua_pushnil(L);
+    else
+        lua_pushstring(L, AppModeName(CurrentAppMode()).c_str());
+    return 1;
+}
+
+// game.stage(): the current game's stage, or nil outside a game
+int GameStage(lua_State* L)
+{
+    const char* stage = CurrentStage();
+    if (stage)
+        lua_pushstring(L, stage);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// game.on(name, handler): "modeChanged" and "stageChanged", raised by appmode.cpp
+int GameOn(lua_State* L)
+{
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (strcmp(name, "modeChanged") != 0 && strcmp(name, "stageChanged") != 0)
+        luaL_error(L, "unknown game event '%s' (game events: modeChanged, stageChanged)", name);
+    return AddHandler(L, std::string("game.") + name, 2);
+}
+
 // settings.on("changed", handler): the mod's own options, changed in the Mods tab while the game runs
 int SettingsOn(lua_State* L)
 {
@@ -1231,7 +1263,15 @@ void RunScripts(const GameBuild& build)
     lua_pushcfunction(L, LuaOn, "on");
     lua_setfield(L, -2, "on");
     lua_setglobal(L, "ribosome");
-    RegisterHandles(L, build);
+    RegisterHandles(L, build);  // makes the `game` table
+    lua_getglobal(L, "game");
+    lua_pushcfunction(L, GameMode, "mode");
+    lua_setfield(L, -2, "mode");
+    lua_pushcfunction(L, GameStage, "stage");
+    lua_setfield(L, -2, "stage");
+    lua_pushcfunction(L, GameOn, "on");
+    lua_setfield(L, -2, "on");
+    lua_pop(L, 1);
     RegisterUi(L);
     lua_newtable(L);
     lua_pushcfunction(L, TaskWait, "wait");

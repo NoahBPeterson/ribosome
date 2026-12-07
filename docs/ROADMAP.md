@@ -250,7 +250,7 @@ Only the first row exists. The rest is the intended shape; what other modders ne
 |---|---|---|
 | `ribosome` | version, game, store, build; `print` | done |
 | events | `ribosome.on(event, handler)`; `combat.beforeHit`, `combat.afterHit` | started (milestone 2) |
-| game | current stage, game mode, pause, time | planned |
+| game | `game.mode()`, `game.stage()`, `game.on("modeChanged" \| "stageChanged")` (2026-12-06); pause, time | mode and stage built; pause, time planned |
 | creatures, combat | read and change creatures; hit events | planned, needs `cCombatant` verified |
 | ui | `ui.message`: a notice for the player (2026-12-06); options rows | message built; options planned |
 | input | hotkeys | planned (milestone 3) |

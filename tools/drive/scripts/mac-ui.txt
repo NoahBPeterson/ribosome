@@ -25,7 +25,7 @@ click ui Angel Pod
 click ui 0x00ad0e52 until ui Choose A Theme
 click ui 0x05384d05 until ui Choose Your Difficulty Level
 click ui 0x05384d05 until ui Name Your Planet
-click ui 0x05951103 until mode game
+click ui 0x05951103 until mode creature
 wait log creature: at
 # the opening cinematic's check (the first tutorial popup follows)
 click ui 0x0445c99d until ui Welcome to Land!

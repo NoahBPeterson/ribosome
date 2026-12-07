@@ -6,7 +6,7 @@ sleep 13
 click 0.334 0.528
 sleep 4
 click 0.6215 0.4995
-wait mode game
+wait mode creature
 sleep 25
 dump player 200
 key W 2500

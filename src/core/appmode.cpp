@@ -2,7 +2,8 @@
 //
 // SP::cApp holds the app modes (the galaxy screen, each editor, space, cinematics, ...) and switches between them
 // in SwitchMode(int index). Each switch is logged as "app mode: <name> (0x<id>)": test drives wait on those lines
-// (drive.cpp), and a mode Ribosome doesn't know yet shows its id, to be named in kModes.
+// (drive.cpp), and a mode Ribosome doesn't know yet shows its id, to be named in kModes. Scripts see the same
+// names: game.mode(), game.stage() and game.on("modeChanged" | "stageChanged") (script.cpp).
 //
 // The opening movie: with ribosome.ini [startup] intro=0, the movie the galaxy screen plays when the game starts
 // (cGalaxyGameEntryImpl::PlayOpeningMovie: the Spore and Galactic Adventures titles) is stopped as soon as it
@@ -20,6 +21,9 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <string>
+
+#include "lua.h"
 
 #include "core.h"
 
@@ -37,7 +41,10 @@ struct ModeName {
 const ModeName kModes[] = {
     {0x02ccd1d2u, "galaxy"},         // the galaxy screen with the saved games, first after start
     {0x01654c08u, "loading"},        // briefly, between the galaxy and a game (seen 2026-11-27)
-    {0x01654c01u, "game"},           // a saved game, creature stage (seen 2026-11-27)
+    {0x01654c01u, "creature"},       // the stages: the IDs each stage's strategy checks in its
+    {0x01654c02u, "tribe"},          // Pre/PostGameModeTransition (cCreatureModeStrategy 0x01654c01,
+    {0x01654c04u, "civilization"},   // cTribeModeStrategy 0x01654c02, cCivModeStrategy 0x01654c04,
+    {0x01654c05u, "space"},          // cAppModeSpace 0x01654c05); creature and cell seen in the game
     {0x8916f92du, "new game"},       // base Spore: after picking a planet for a new game, before the cell stage
     {0x01654c00u, "cell"},           // base Spore: the cell stage (seen 2026-11-28)
     {0x00dbdba1u, "editor"},         // the editors: after mating in the cell stage (2026-11-28), the creature
@@ -58,6 +65,21 @@ volatile LONG g_mode = 0;
 volatile LONG g_switches = 0;
 bool g_skipIntro = false;
 
+// The stage a game mode is, or nullptr for the galaxy screen, the editors, loading, ...
+const char* StageOf(unsigned id)
+{
+    switch (id) {
+    case 0x01654c00u: return "cell";
+    case 0x01654c01u: return "creature";
+    case 0x01654c02u: return "tribe";
+    case 0x01654c04u: return "civilization";
+    case 0x01654c05u: return "space";
+    default: return nullptr;
+    }
+}
+constexpr unsigned kGalaxy = 0x02ccd1d2u;
+const char* volatile g_stage = nullptr;  // the game's stage: kept in its editors, gone at the galaxy screen
+
 unsigned ModeId(void* app, int index)
 {
     uintptr_t begin = 0;
@@ -75,11 +97,38 @@ void __fastcall SwitchMode(void* app, void* edx, int index)
     if (index == before)
         return;
     unsigned id = ModeId(app, index);
-    InterlockedExchange(&g_mode, (LONG)id);
+    unsigned old = (unsigned)InterlockedExchange(&g_mode, (LONG)id);
     InterlockedIncrement(&g_switches);
     Log("app mode: %s (0x%08x, index %d)", AppModeName(id).c_str(), id, index);
     if (InterlockedCompareExchange(&g_switches, 0, 0) == 1)
         LogRegistryFix();  // the game has read its install keys by now
+    const char* stage = StageOf(id) ? StageOf(id) : id == kGalaxy ? nullptr : g_stage;
+    const char* oldStage = g_stage;
+    g_stage = stage;
+    // Scripts: game.on("modeChanged") and ("stageChanged"), on the game's thread, after the switch.
+    if (id != old && HasHandlers("game.modeChanged")) {
+        std::string now = AppModeName(id), before = old ? AppModeName(old) : std::string();
+        EmitEvent("game.modeChanged", [&](lua_State* L) {
+            lua_pushstring(L, now.c_str());
+            lua_setfield(L, -2, "mode");
+            if (!before.empty()) {
+                lua_pushstring(L, before.c_str());
+                lua_setfield(L, -2, "previous");
+            }
+        }, nullptr);
+    }
+    if (stage != oldStage && HasHandlers("game.stageChanged")) {
+        EmitEvent("game.stageChanged", [&](lua_State* L) {
+            if (stage) {
+                lua_pushstring(L, stage);
+                lua_setfield(L, -2, "stage");
+            }
+            if (oldStage) {
+                lua_pushstring(L, oldStage);
+                lua_setfield(L, -2, "previous");
+            }
+        }, nullptr);
+    }
 }
 
 bool __fastcall PlayMovie(void* self, void* edx, const unsigned* key, void* options)
@@ -109,6 +158,11 @@ void __fastcall PlayOpeningMovie(void* self, void* edx)
 unsigned CurrentAppMode()
 {
     return (unsigned)InterlockedCompareExchange(&g_mode, 0, 0);
+}
+
+const char* CurrentStage()
+{
+    return g_stage;
 }
 
 int AppModeSwitches()

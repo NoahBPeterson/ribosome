@@ -272,7 +272,33 @@ declare editor: {
     on: (event: EditorEventName, handler: (e: EditorEvent) -> ()) -> Connection,
 }
 
+--- A switch of app mode, for game.on("modeChanged").
+export type ModeChange = {
+    --- The new mode: see game.mode().
+    mode: string,
+    --- The mode before it; nil for the first switch after start.
+    previous: string?,
+}
+
+--- A change of stage, for game.on("stageChanged").
+export type StageChange = {
+    --- The new stage, or nil when the player left the game (to the galaxy screen).
+    stage: string?,
+    --- The stage before it, or nil when there was no game.
+    previous: string?,
+}
+
 declare game: {
+    --- The app mode: "galaxy" (the start screen), "loading", "cell", "creature", "tribe", "civilization",
+    --- "space", "editor" (the creature, cell, building, vehicle, ... editors), or "0x" and the mode's id for one
+    --- Ribosome has no name for yet. nil in the first seconds after start, before the game sets its first mode.
+    mode: () -> string?,
+    --- The stage of the game being played: "cell", "creature", "tribe", "civilization" or "space". It stays the
+    --- same in that game's editors; nil outside a game (the galaxy screen).
+    stage: () -> string?,
+    --- Call `handler` after each switch of app mode, or each change of stage. Returns its Connection.
+    on: ((event: "modeChanged", handler: (e: ModeChange) -> ()) -> Connection)
+        & ((event: "stageChanged", handler: (e: StageChange) -> ()) -> Connection),
     --- The player's creature's combatant, or nil when there is none.
     player: () -> Combatant?,
     --- Every object in the game now that has a place in the world (creatures, vehicles, buildings, ...), or only
