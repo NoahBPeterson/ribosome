@@ -5,7 +5,7 @@
 //
 // A creation's baked model is a resource (GMDL, type 0x00e6bce5) the game keeps in its packages: the creation's
 // property list (type 0x00b1b104) names its four levels of detail, modelMeshLOD0 (0x00f9efbb) the finest, and the
-// model's material names its texture (a raster, type 0x2f4e681c). The skeleton is estimated from the bones'
+// model's material names its textures (rasters, type 0x2f4e681c): the color and the normal map. The skeleton is estimated from the bones'
 // weights (gltf.cpp): the baked model has none. The export reads those resources' bytes
 // through the game's resource manager and converts them (gltf.cpp). A creation the game hasn't baked yet (one
 // never shown since the cache was last cleared) has no model to export.
@@ -235,7 +235,7 @@ Key ModelKey(uint32_t creation)
 }
 
 // [creations] keep_raw=1 in ribosome.ini: each export also writes the resources it read, as the game stores them
-// (0x<id>.gmdl, 0x<id>.raster), for working on the formats.
+// (0x<id>.gmdl, 0x<id>.raster, 0x<id>.normal.raster), for working on the formats.
 void KeepRaw(const std::wstring& base, const wchar_t* ext, const std::vector<uint8_t>& data)
 {
     if (IniInt(L"creations", L"keep_raw", 0) != 1)
@@ -299,23 +299,44 @@ int CreationsExport(lua_State* L)
     ModelInfo info;
     if (!ReadModelInfo(model, info, error))
         return fail(error);
-    Image texture;
-    bool textured = false;
-    if (info.textures.empty())
+    // The color is the texture of the color's group (else the first the material names); the normal map the
+    // normal group's.
+    const TextureKey* colorKey = info.textures.empty() ? nullptr : &info.textures[0];
+    const TextureKey* normalKey = nullptr;
+    for (const TextureKey& t : info.textures) {
+        if (t.group == kGroupColorTexture && colorKey->group != kGroupColorTexture)
+            colorKey = &t;
+        if (t.group == kGroupNormalTexture && !normalKey)
+            normalKey = &t;
+    }
+    if (!colorKey)
         Log("creations: %s: its model names no texture (or a material Ribosome can't read yet)", name);
-    if (!info.textures.empty()) {
+    // The game's own bakes name only the color; their normal map is kept beside it, under the normal group.
+    TextureKey besideColor;
+    bool normalNamed = normalKey != nullptr;
+    if (!normalKey && colorKey && colorKey->group == kGroupColorTexture) {
+        besideColor = {colorKey->instance, kGroupNormalTexture};
+        normalKey = &besideColor;
+    }
+    auto load = [&](const TextureKey* key, const wchar_t* ext, const char* what, bool named, Image& image) {
+        if (!key)
+            return false;
         std::vector<uint8_t> raster;
         std::string why;
-        bool read = ReadResource({info.textures[0].instance, kTypeRaster, info.textures[0].group}, raster, why);
+        bool read = ReadResource({key->instance, kTypeRaster, key->group}, raster, why);
         if (read)
-            KeepRaw(base, L".raster", raster);
-        if (read && DecodeRaster(raster, texture, why))
-            textured = true;
-        else
-            Log("creations: %s: its texture isn't exported: %s", name, why.c_str());
-    }
+            KeepRaw(base, ext, raster);
+        if (read && DecodeRaster(raster, image, why))
+            return true;
+        if (named || read)
+            Log("creations: %s: its %s isn't exported: %s", name, what, why.c_str());
+        return false;
+    };
+    Image texture, normal;
+    bool textured = load(colorKey, L".raster", "texture", true, texture);
+    bool bumped = load(normalKey, L".normal.raster", "normal map", normalNamed, normal);
     std::vector<uint8_t> glb;
-    if (!WriteGlb(model, textured ? &texture : nullptr, name, glb, error))
+    if (!WriteGlb(model, textured ? &texture : nullptr, bumped ? &normal : nullptr, name, glb, error))
         return fail(error);
     std::wstring path = base + L".glb";
     HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -326,9 +347,11 @@ int CreationsExport(lua_State* L)
         CloseHandle(h);
     if (!ok)
         return fail("can't write " + Utf8(path));
-    Log("creations: %s exported: %u vertices, %u triangles, %u bones, texture %s, %u bytes, %u ms", name,
-        info.vertices, info.triangles, info.bones,
-        textured ? (std::to_string(texture.width) + "x" + std::to_string(texture.height)).c_str() : "none",
+    auto size = [](bool has, const Image& i) {
+        return has ? std::to_string(i.width) + "x" + std::to_string(i.height) : std::string("none");
+    };
+    Log("creations: %s exported: %u vertices, %u triangles, %u bones, texture %s, normal map %s, %u bytes, %u ms",
+        name, info.vertices, info.triangles, info.bones, size(textured, texture).c_str(), size(bumped, normal).c_str(),
         unsigned(glb.size()), unsigned(GetTickCount() - started));
     std::string out = Utf8(path);
     lua_pushstring(L, out.c_str());

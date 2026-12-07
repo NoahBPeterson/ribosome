@@ -16,6 +16,11 @@
 // UBYTE4 tangent, UBYTE4 bone indices (3 per bone: they index rows of the bone matrices), UBYTE4N weights.
 // Triangles are counter-clockwise in Spore's Z-up, right-handed space.
 //
+// A creation's normal map (group 0x40622901, the color's half size, A8R8G8B8) is in tangent space with X along +u
+// and Y along +v: its gradients are curl-free that way in all 97 of Spore's creatures and in the game's own bakes
+// (+0.85 to +0.97 correlation; flipping one axis makes it -). The model's tangents (UBYTE4, usage 6) follow +u but
+// carry no handedness, so the .glb has none: a viewer derives them from the texture coordinates (MikkTSpace).
+//
 // Raster (type 0x2f4e681c): u32 version, u32 width, u32 height, u32 mip levels, u32 bits, u32 format (a FourCC
 // such as DXT5, or a D3DFORMAT number such as 21, A8R8G8B8); then each level: u32 bytes, data.
 #include "gltf.h"
@@ -574,9 +579,13 @@ bool ReadModelInfo(const std::vector<uint8_t>& gmdl, ModelInfo& out, std::string
     return true;
 }
 
-bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const std::string& name,
+bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Image* normal, const std::string& name,
               std::vector<uint8_t>& glb, std::string& error)
 {
+    if (texture && texture->rgba.empty())
+        texture = nullptr;
+    if (normal && normal->rgba.empty())
+        normal = nullptr;
     Model m;
     if (!ParseModel(gmdl, m, error))
         return false;
@@ -718,18 +727,37 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const std:
         if (!primitives.empty())
             primitives += ",";
         primitives += "{\"attributes\":{" + attrs + "},\"indices\":" + std::to_string(indices) +
-                      (texture ? ",\"material\":0" : "") + "}";
+                      (texture || normal ? ",\"material\":0" : "") + "}";
     }
     joints = std::max(joints, m.bones);
     std::string images, extra;
-    if (texture && !texture->rgba.empty()) {
-        std::vector<uint8_t> png = EncodePng(*texture);
-        int v = view(Append(bin, png), png.size(), 0);
-        images = ",\"images\":[{\"bufferView\":" + std::to_string(v) + ",\"mimeType\":\"image/png\"}]" +
-                 ",\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987}],\"textures\":[{\"source\":0,\"sampler\":0}]" +
-                 ",\"materials\":[{\"name\":" + JsonString(name) +
-                 ",\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0," +
-                 "\"roughnessFactor\":0.8}}]";
+    if (texture || normal) {
+        // Images and textures in the same order: the color, then the normal map.
+        std::string imageList, textureList, color, bumps;
+        auto add = [&](const Image& image) {
+            std::vector<uint8_t> png = EncodePng(image);
+            int v = view(Append(bin, png), png.size(), 0);
+            int index = imageList.empty() ? 0 : 1;
+            imageList += std::string(index ? "," : "") + "{\"bufferView\":" + std::to_string(v) +
+                         ",\"mimeType\":\"image/png\"}";
+            textureList += std::string(index ? "," : "") + "{\"source\":" + std::to_string(index) + ",\"sampler\":0}";
+            return std::to_string(index);
+        };
+        if (texture)
+            color = ",\"baseColorTexture\":{\"index\":" + add(*texture) + "}";
+        if (normal) {
+            // Spore's Y runs along +v (down the image), glTF's up it: green is flipped. Its alpha isn't a normal's.
+            Image n = *normal;
+            for (size_t i = 0; i + 3 < n.rgba.size(); i += 4) {
+                n.rgba[i + 1] = uint8_t(255 - n.rgba[i + 1]);
+                n.rgba[i + 3] = 255;
+            }
+            bumps = ",\"normalTexture\":{\"index\":" + add(n) + "}";
+        }
+        images = ",\"images\":[" + imageList + "]" +
+                 ",\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987}],\"textures\":[" + textureList + "]" +
+                 ",\"materials\":[{\"name\":" + JsonString(name) + ",\"pbrMetallicRoughness\":{\"metallicFactor\":0," +
+                 "\"roughnessFactor\":0.8" + color + "}" + bumps + "}]";
     }
     // Nodes: 0 the model (mesh and skin), 1 the skeleton's root, then one per bone (node 2 + j) in the estimated
     // tree (Rig), each placed relative to its parent.

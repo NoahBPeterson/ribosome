@@ -1,5 +1,5 @@
 // export-test: src/core/gltf.cpp outside the game, on files taken out of a package.
-//   export-test model.gmdl [texture.raster] out.glb
+//   export-test model.gmdl [texture.raster [normal.raster]] out.glb
 // Prints what the model holds and writes the .glb (and out.png, the texture, when one is given).
 #include <cstdio>
 #include <fstream>
@@ -27,12 +27,12 @@ static bool Save(const std::string& path, const std::vector<uint8_t>& data)
 
 int main(int argc, char** argv)
 {
-    if (argc != 3 && argc != 4) {
-        fprintf(stderr, "usage: export-test model.gmdl [texture.raster] out.glb\n");
+    if (argc < 3 || argc > 5) {
+        fprintf(stderr, "usage: export-test model.gmdl [texture.raster [normal.raster]] out.glb\n");
         return 2;
     }
-    std::vector<uint8_t> gmdl, raster;
-    if (!Load(argv[1], gmdl) || (argc == 4 && !Load(argv[2], raster))) {
+    std::vector<uint8_t> gmdl, raster, normalRaster;
+    if (!Load(argv[1], gmdl) || (argc >= 4 && !Load(argv[2], raster)) || (argc == 5 && !Load(argv[3], normalRaster))) {
         fprintf(stderr, "can't read the input\n");
         return 1;
     }
@@ -49,7 +49,17 @@ int main(int argc, char** argv)
     ribosome::Image image;
     const ribosome::Image* tex = nullptr;
     std::string out = argv[argc - 1];
-    if (argc == 4) {
+    ribosome::Image normal;
+    const ribosome::Image* bumps = nullptr;
+    if (argc == 5) {
+        if (!ribosome::DecodeRaster(normalRaster, normal, error)) {
+            fprintf(stderr, "normal map: %s\n", error.c_str());
+            return 1;
+        }
+        printf("normal map: %u x %u\n", normal.width, normal.height);
+        bumps = &normal;
+    }
+    if (argc >= 4) {
         if (!ribosome::DecodeRaster(raster, image, error)) {
             fprintf(stderr, "texture: %s\n", error.c_str());
             return 1;
@@ -59,7 +69,7 @@ int main(int argc, char** argv)
         Save(out.substr(0, out.rfind('.')) + ".png", ribosome::EncodePng(image));
     }
     std::vector<uint8_t> glb;
-    if (!ribosome::WriteGlb(gmdl, tex, "creation", glb, error)) {
+    if (!ribosome::WriteGlb(gmdl, tex, bumps, "creation", glb, error)) {
         fprintf(stderr, "glb: %s\n", error.c_str());
         return 1;
     }
