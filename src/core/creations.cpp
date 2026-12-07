@@ -6,6 +6,8 @@
 //   creations.editing()        -- the ID of the creation open in an editor, or nil and why not (unsaved: no ID yet)
 //   creations.bake(id)         -- queues a full bake of the creation; true, or false and why not
 //   creations.baking(id)       -- true until the bake it queued has written a new model (or 120 s have passed)
+//   creations.bakeEditing()    -- bakes what the editor shows now, as a temporary copy: its ID, or nil and why not
+//   creations.export(id, name) -- name: the file's name instead of 0x<id> (letters, digits, - and _)
 //
 // Baking, as the game's "baker -bake -force" cheat does (BakerCommand::ParseLine, 0x00404660): in an editor (the
 // active mode SP::App()->slot 14 (+0x38) is 0xdbdba1), the editor (slot 11, +0x2c) gives its model (slot 16,
@@ -292,6 +294,19 @@ int CreationsExport(lua_State* L)
     if (v < 0 || v > 4294967295.0 || v != double(uint32_t(v)))
         luaL_error(L, "creations.export: the id must be a whole number from 0 to 0xffffffff");
     uint32_t id = uint32_t(v);
+    std::wstring fileName;
+    if (!lua_isnoneornil(L, 2)) {
+        const char* n = luaL_checkstring(L, 2);
+        size_t len = strlen(n);
+        if (len == 0 || len > 64)
+            luaL_error(L, "creations.export: the name must be 1 to 64 characters");
+        for (size_t i = 0; i < len; ++i) {
+            char c = n[i];
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
+                luaL_error(L, "creations.export: the name may hold only letters, digits, - and _");
+            fileName += wchar_t(c);
+        }
+    }
     NativeWork work;
     DWORD started = GetTickCount();
     char name[16];
@@ -311,7 +326,7 @@ int CreationsExport(lua_State* L)
     CreateDirectoryW(dir.c_str(), nullptr);
     wchar_t file[32];
     swprintf(file, 32, L"\\0x%08x", id);
-    std::wstring base = dir + file;
+    std::wstring base = dir + (fileName.empty() ? std::wstring(file) : L"\\" + fileName);
     KeepRaw(base, L".gmdl", model);
     ModelInfo info;
     if (!ReadModelInfo(model, info, error))
@@ -459,7 +474,7 @@ bool BakeReady()
 }
 
 // The key of the creation open in an editor. False and why not.
-bool EditorKey(Key& key, std::string& why)
+bool EditorKey(Key& key, std::string& why, void** editorOut = nullptr, bool needSaved = true)
 {
     if (!BakeReady())
         return why = "this build of the game isn't supported", false;
@@ -474,7 +489,9 @@ bool EditorKey(Key& key, std::string& why)
     void* model = Virtual<void*>(editor, 16);
     if (!model || !ReadMem(reinterpret_cast<uintptr_t>(model) + kModelKeyOffset, &key, sizeof key))
         return why = "the editor has no creation", false;
-    if (!key.instance)
+    if (editorOut)
+        *editorOut = editor;
+    if (needSaved && !key.instance)
         return why = "it isn't saved yet: save it first", false;
     return true;
 }
@@ -523,6 +540,113 @@ uint64_t ModelStamp(uint32_t id)
     return ReadResource(ModelKey(id), model, why) ? Fnv(model) | 1 : 0;
 }
 
+// ---- the editor's current state, baked as a temporary copy ----
+//
+// The baker reads a creation from the resource manager by its key, so it bakes the creation as last saved. For what
+// is on screen, the editor's model is serialised as SP::cAppModeEditorBase::SaveModel (0x0057f6c0) does: 0xac bytes
+// from operator new (0x00f473a0, 42 bytes long), SP::cEditorResource's constructor (0x004b9c70), then
+// SP::cSPEditorModel::SaveResource(resource) (0x004af260) on the model being edited, the editor's +0x98 (+0x9c is
+// the saved one). The resource gets a temporary key (its own at +8: the creation's type and group, a new instance)
+// and goes into the resource manager's caches (its slot 27, CacheResource(resource, true): replace), where the baker finds
+// it. Nothing is written to the player's creations; the temporary bake stays in the graphics cache.
+constexpr uintptr_t kEditedModel = 0x98, kSavedModel = 0x9c;
+constexpr uint32_t kEditorResourceSize = 0xac, kOperatorNewSize = 42;
+constexpr uintptr_t kResourceKeyOffset = 8;
+constexpr uint32_t kTempInstanceBase = 0x7b000000;  // temporary copies: 0x7b000000 + a counter
+
+struct {
+    bool tried = false;
+    uintptr_t opNew = 0, ctor = 0, save = 0;
+} gt;
+
+bool TempReady()
+{
+    if (!gt.tried) {
+        gt.tried = true;
+        uintptr_t n = FindFunctionOfSize("operator new", kOperatorNewSize);
+        gt.opNew = n && VerifyFunction("operator new", n) ? Live(n) : 0;
+        gt.ctor = Checked("SP::cEditorResource::cEditorResource");
+        gt.save = Checked("SP::cSPEditorModel::SaveResource");
+        if (!gt.opNew || !gt.ctor || !gt.save)
+            Log("creations: the editor's serialiser wasn't found in this build; creations.bakeEditing is off");
+    }
+    return gt.opNew && gt.ctor && gt.save;
+}
+
+struct TempCopy {
+    uint32_t instance;
+    void* resource;  // our reference, released when its bake is done
+};
+std::vector<TempCopy> g_temps;
+uint32_t g_tempCounter = 0;
+
+void ReleaseTemp(uint32_t instance)
+{
+    for (size_t i = 0; i < g_temps.size(); ++i)
+        if (g_temps[i].instance == instance) {
+            Virtual<int>(g_temps[i].resource, 1);
+            g_temps.erase(g_temps.begin() + i);
+            return;
+        }
+}
+
+bool QueueBake(const Key& key, uint32_t id, std::string& why);
+
+int CreationsBakeEditing(lua_State* L)
+{
+    NativeWork work;
+    auto fail = [&](const std::string& why) {
+        Log("creations: the editor's creation not baked: %s", why.c_str());
+        lua_pushnil(L);
+        lua_pushstring(L, why.c_str());
+        return 2;
+    };
+    if (!Ready() || !TempReady() || !BakeReady())
+        return fail("this build of the game isn't supported");
+    Key key;
+    std::string why;
+    void* editor = nullptr;
+    if (!EditorKey(key, why, &editor, false))
+        return fail(why);
+    if (!key.group || !key.type)
+        return fail("it has never been saved, so its kind isn't known yet: save it once");
+    void* edited = nullptr;
+    void* saved = nullptr;
+    ReadMem(reinterpret_cast<uintptr_t>(editor) + kEditedModel, &edited, sizeof edited);
+    ReadMem(reinterpret_cast<uintptr_t>(editor) + kSavedModel, &saved, sizeof saved);
+    void* model = Virtual<void*>(editor, 16);
+    if (!edited || (model != edited && model != saved))
+        return fail("the editor isn't laid out as Ribosome expects (another build?)");
+    using NewFn = void*(__cdecl*)(uint32_t, const char*, int, int, int, int);
+    using CtorFn = void*(__fastcall*)(void*, void*);
+    using SaveFn = bool(__fastcall*)(void*, void*, void*);
+    static const char kAllocName[] = "Ribosome";
+    void* resource = reinterpret_cast<NewFn>(gt.opNew)(kEditorResourceSize, kAllocName, 0, 0, 0, 0);
+    if (!resource)
+        return fail("out of memory");
+    reinterpret_cast<CtorFn>(gt.ctor)(resource, nullptr);
+    Virtual<int>(resource, 0);  // our reference
+    if (!reinterpret_cast<SaveFn>(gt.save)(edited, nullptr, resource)) {
+        Virtual<int>(resource, 1);
+        return fail("the editor couldn't serialise its creation");
+    }
+    Key temp = {kTempInstanceBase + (++g_tempCounter & 0xffffff), key.type, key.group};
+    memcpy(static_cast<char*>(resource) + kResourceKeyOffset, &temp, sizeof temp);
+    void* manager = g.getManager();
+    if (!Callable(manager, 28) || !Virtual<bool>(manager, 27, resource, true)) {
+        Virtual<int>(resource, 1);
+        return fail("the resource manager didn't take the copy");
+    }
+    g_temps.push_back({temp.instance, resource});
+    if (!QueueBake(temp, temp.instance, why)) {
+        ReleaseTemp(temp.instance);
+        return fail(why);
+    }
+    Log("creations: the editor's creation (0x%08x) copied as 0x%08x for a bake", key.instance, temp.instance);
+    lua_pushnumber(L, temp.instance);
+    return 1;
+}
+
 int CreationsEditing(lua_State* L)
 {
     NativeWork work;
@@ -555,9 +679,18 @@ int CreationsBake(lua_State* L)
     Key key;
     if (!CreationKey(id, key))
         return fail("no creation has this id");
+    std::string why;
+    if (!QueueBake(key, id, why))
+        return fail(why.c_str());
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+bool QueueBake(const Key& key, uint32_t id, std::string& why)
+{
     void* baker = reinterpret_cast<void*(__cdecl*)()>(gb.baker)();
     if (!Callable(baker, 20))
-        return fail("the game's baker isn't running");
+        return why = "the game's baker isn't running", false;
     BakeRequest request = {kBakeRequestId, kBakeForce, kBakePriority};
     if (((key.group >> 16) & 0xff) == 0x6b)
         request.flags |= kBakeCategory6b;
@@ -568,8 +701,7 @@ int CreationsBake(lua_State* L)
     g_bakes.push_back({id, before, GetTickCount(), false});
     Log("creations: 0x%08x queued for a bake (key 0x%08x!0x%08x.0x%08x; %s)", id, key.group, key.instance, key.type,
         before ? "it has a baked model already" : "not baked before");
-    lua_pushboolean(L, 1);
-    return 1;
+    return true;
 }
 
 int CreationsBaking(lua_State* L)
@@ -589,6 +721,7 @@ int CreationsBaking(lua_State* L)
         }
         Log("creations: 0x%08x %s after %u ms", id, done ? "baked" : "no new model", unsigned(took));
         g_bakes.erase(g_bakes.begin() + i);
+        ReleaseTemp(id);
         lua_pushboolean(L, 0);
         if (done)
             return 1;
@@ -616,6 +749,8 @@ void RegisterCreations(lua_State* L)
     lua_setfield(L, -2, "bake");
     lua_pushcfunction(L, CreationsBaking, "baking");
     lua_setfield(L, -2, "baking");
+    lua_pushcfunction(L, CreationsBakeEditing, "bakeEditing");
+    lua_setfield(L, -2, "bakeEditing");
     lua_setglobal(L, "creations");
 }
 

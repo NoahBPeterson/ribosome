@@ -323,8 +323,9 @@ declare creations: {
     --- Write the creation's baked model to <ribosome>\exports\0x<id>.glb (glTF 2.0: its finest level of detail,
     --- normals, texture coordinates, the baked texture and normal map, and the bones' weights as a skin, on a skeleton estimated from
     --- the weights). Returns the file's path,
-    --- or nil and why not (no baked model yet, a format it can't read).
-    export: (id: number) -> (string?, string?),
+    --- or nil and why not (no baked model yet, a format it can't read). `name`: the file's name instead of 0x<id>
+    --- (letters, digits, - and _).
+    export: (id: number, name: string?) -> (string?, string?),
     --- The id of the player's creature's species (its creation: pass it to export), or nil outside a game.
     player: () -> number?,
     --- The id of the creation open in an editor, or nil and why not (not in an editor; not saved yet, so no id).
@@ -335,6 +336,9 @@ declare creations: {
     --- True until the bake that bake(id) queued has written a new model (at most 120 s); then false, and why when
     --- no new model came.
     baking: (id: number) -> (boolean, string?),
+    --- Bake what the editor shows now, unsaved edits included, as a temporary copy (the player's creation isn't
+    --- touched): the copy's id (wait until baking(id) is false, then export it), or nil and why not.
+    bakeEditing: () -> (number?, string?),
 }
 
 declare task: {

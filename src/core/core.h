@@ -54,6 +54,8 @@ uint32_t Renderer();                                // the SP::cRenderer, or 0 b
 bool LoadFunctionTable(const GameBuild& build);
 // The link-time address of the function with this name (and declaration, when overloads share the name), or 0.
 uintptr_t FindFunction(const char* name, const char* declaration = nullptr);
+// The same, for overloads the table gives no declarations: the one of this size in bytes.
+uintptr_t FindFunctionOfSize(const char* name, uint32_t size);
 // True when the bytes in memory match the decompilation's fingerprint of the function.
 bool VerifyFunction(const char* name, uintptr_t address, bool quiet = false);
 // The Steam executables are wrapped in SteamStub, which decrypts the game's code just before the game starts: waits

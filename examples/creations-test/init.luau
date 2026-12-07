@@ -17,27 +17,21 @@ end
 
 input.bind("F10", exportAll)
 
--- F12 in an editor: bake the creation open in it and export it (save it first: an unsaved one has no id).
+-- F12 in an editor: bake what it shows now (unsaved edits too) and export it as editor-0x<id>.glb.
 input.bind("F12", function()
-    local id, why = creations.editing()
-    if not id then
-        print(`creations-test: the editor's creation: {why}`)
+    local id = creations.editing()
+    local copy, why = creations.bakeEditing()
+    if not copy then
+        print(`creations-test: the editor's creation not baked: {why}`)
         return
     end
-    local ok, notBaked = creations.bake(id)
-    if not ok then
-        print(`creations-test: the editor's creation {string.format("0x%08x", id)} not baked: {notBaked}`)
-        return
+    local waited = 0
+    while creations.baking(copy) do
+        task.wait(0.25)
+        waited += 0.25
     end
-    task.spawn(function()
-        local waited = 0
-        while creations.baking(id) do
-            task.wait(0.25)
-            waited += 0.25
-        end
-        local path, failed = creations.export(id)
-        print(`creations-test: the editor's creation {string.format("0x%08x", id)} baked in about {waited} s: {path or failed}`)
-    end)
+    local path, failed = creations.export(copy, string.format("editor-0x%08x", id or copy))
+    print(`creations-test: the editor's creation baked in about {waited} s: {path or failed}`)
 end)
 
 -- F11: just the player's creature.

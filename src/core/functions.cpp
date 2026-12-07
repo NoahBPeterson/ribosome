@@ -165,6 +165,22 @@ uintptr_t FindFunction(const char* name, const char* declaration)
     return 0;
 }
 
+uintptr_t FindFunctionOfSize(const char* name, uint32_t size)
+{
+    auto range = g_table.equal_range(name);
+    const Row* found = nullptr;
+    unsigned n = 0;
+    for (auto it = range.first; it != range.second; ++it)
+        if (it->second.size == size) {
+            found = &it->second;
+            ++n;
+        }
+    if (n == 1)
+        return found->address;
+    Log("functions: %u functions named %s are %u bytes long; one was wanted", n, name, unsigned(size));
+    return 0;
+}
+
 bool VerifyFunction(const char* name, uintptr_t address, bool quiet)
 {
     const Row* row = nullptr;
