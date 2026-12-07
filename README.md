@@ -9,29 +9,43 @@ Spore. It is built with the help of AI tools.
 
 ## Status
 
-Ribosome loads into the game, recognises which executable it is in, and runs the mods in `ribosome/mods/`. Its first feature is graphics: supersampled anti-aliasing (2x to 4x) with a Render scale
-setting in the game's own options screen, high-resolution screenshots, FXAA, SMAA and sharpening. All of it is
-`graphics.dll`, a native plugin that ships with Ribosome (`ribosome/plugins/`; delete it to turn it off). Hooks into game functions for
-scripts come next. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
+Version 0.1, a developer preview: for modders who want to try it and say what they need next.
 
-Tested: Galactic Adventures (GOG) on Windows 11, Spore (GOG) under Wine 11.16 on macOS, and Spore (Steam) under
-CrossOver 26.3 on macOS.
+- **Scripts:** mods in `ribosome/mods/` run in a sandbox, and can react to hits in combat (and change the
+  damage), the editors, the stage and app mode, and hotkeys; read creatures and other objects in the world;
+  show the player messages; keep saved data; and offer options in a Mods tab of the game's own settings
+  screen, where players also turn mods on and off. [`docs/api.md`](docs/api.md) lists all of it.
+- **Native plugins:** for what scripts can't do yet (below).
+- **Graphics:** `graphics.dll`, a plugin that ships with Ribosome, adds supersampled anti-aliasing (2x to 4x)
+  with a Render scale setting in the game's options screen, high-resolution screenshots, FXAA, SMAA and
+  sharpening. Delete it from `ribosome/plugins/` to turn it off.
 
-Supported executables (the 2024 PC release, Steam or GOG): `SporeBin/SporeApp.exe` (Spore) and
-`SporebinEP1/SporeApp.exe` (Galactic Adventures).
+[`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
+
+Tested: Spore (Steam) under CrossOver 26.3 on macOS, Galactic Adventures (GOG) on Windows 11 and Spore (GOG)
+under Wine 11.16 on macOS (the earlier milestones). Supported executables (the 2024 PC release, Steam or GOG):
+`SporeBin/SporeApp.exe` (Spore) and `SporebinEP1/SporeApp.exe` (Galactic Adventures).
+
+## Install
+
+Unzip the release into the folder with `SporeApp.exe` (`SporeBin` for Spore, `SporebinEP1` for Galactic
+Adventures): `version.dll` goes next to the game, and `ribosome/` beside it. Start the game as usual;
+`ribosome/ribosome.log` says what loaded. On a Mac or Linux, see "Running under Wine, CrossOver or Proton"
+below first. Ribosome changes no game files: delete `version.dll` and `ribosome/` to uninstall it.
 
 ## Design
 
 Three tiers:
 
-1. **Scripts (Luau).** The normal way to mod. Sandboxed: no file, process or network access unless a mod's
-   manifest asks for it and the player allows it. Portable to the native ports of the game that the
+1. **Scripts (Luau).** The normal way to mod. Sandboxed: no file, process or network access (later, a mod's
+   manifest will be able to ask for some, and the player to allow it). Portable to the native ports of the game that the
    [Spore decompilation](https://github.com/NoahBPeterson/spore-decomp) is working towards.
 2. **Native plugins.** For mods scripts can't express. A C interface: shared hooks on game functions by name,
    address lookup per game build, new functions for scripts to call, chained hooks on the Direct3D device, render
    layers, hotkeys, settings, drop-downs on the options screen and screenshots. Not sandboxed. [`include/ribosome_plugin.h`](include/ribosome_plugin.h) is
    the interface, and [`examples/plugins/hello-native`](examples/plugins/hello-native/hello_native.c) shows it:
-   build a 32-bit DLL with `ribosome_plugin_init` and put it in `ribosome/plugins/`.
+   build a 32-bit DLL with `ribosome_plugin_init` and put it in `ribosome/plugins/`. Version 2 of the interface
+   is frozen: later versions only add to it.
    [`src/graphics`](src/graphics/), the graphics plugin, uses the rendering services.
 3. **Source changes.** Once the game is rebuilt from source, the largest changes belong in the source.
 

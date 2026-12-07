@@ -6,8 +6,9 @@ What Ribosome is meant to become, and how far it has got. Update this file in th
 - `[~]` built, but untested or incomplete (the note says which)
 - `[ ]` not started
 
-Tested so far on: Galactic Adventures (GOG) on Windows 11, and Spore (GOG) under Wine 11.16 on macOS
-(milestone 1 only).
+Tested so far on: Galactic Adventures (GOG) on Windows 11 (milestone 1), Spore (GOG) under Wine 11.16 on macOS
+(milestone 1), and Spore (Steam) under CrossOver 26.3 on macOS (everything since; test drives in
+`tools/drive/scripts/mac-*.txt`).
 
 ## The design in one paragraph
 
@@ -246,20 +247,24 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [ ] Autosave
 - [ ] Others, with credit, where their licenses allow
 
-## The script API (planned, open for discussion)
+## The script API
 
-Only the first row exists. The rest is the intended shape; what other modders need should decide the order.
+What scripts can use today ([`api.md`](api.md) has every function), and what is planned. What modders ask for
+should decide the order of the rest.
 
-| Namespace | What it gives scripts | Status |
+| Namespace | What scripts get | Status |
 |---|---|---|
-| `ribosome` | version, game, store, build; `print` | done |
-| events | `ribosome.on(event, handler)`; `combat.beforeHit`, `combat.afterHit` | started (milestone 2) |
-| game | `game.mode()`, `game.stage()`, `game.on("modeChanged" \| "stageChanged")` (2026-12-06); pause, time | mode and stage built; pause, time planned |
-| creatures, combat | read and change creatures; hit events | planned, needs `cCombatant` verified |
-| ui | `ui.message`: a notice for the player (2026-12-06); options rows | message built; options planned |
-| input | hotkeys | planned (milestone 3) |
-| graphics | render scale, anti-aliasing settings | planned |
-| storage | per-mod saved data: `storage.get` / `storage.set` | built (milestone 3) |
+| `ribosome` | version, game, store, build; `ribosome.on("combat.beforeHit" \| "combat.afterHit")`, with the hit's damage changeable or cancelled | done |
+| `game` | `game.mode()`, `game.stage()` and their change events; `game.player()`; `game.objects()` with positions and orientations | done |
+| handles | `Combatant` (health, state), `Creature`, `GameObject`: safe references that go stale, not dangling, when the object is destroyed | done |
+| `task` | `wait`, `spawn`, `delay`; a CPU budget per call | done |
+| `input` | `input.bind("Ctrl+Shift+H", fn)`: hotkeys the player can rebind in the Mods tab | done |
+| `ui` | `ui.message`: a notice for the player | done; more of the interface planned |
+| `editor` | `editor.on("enter" \| "leave" \| "partFromPalette")` | done; more editor events planned |
+| `settings` | the mod's options from the Mods tab, `settings.on("changed")` | done |
+| `storage` | per-mod saved data: `storage.get` / `storage.set` | done |
+| `plugins` | functions native plugins add for scripts | done |
+| more of the game | pause and game time, creatures' parts and abilities, tribes, cities, space | planned; generated bindings after 0.1 |
 
 ## Work this needs from the decompilation
 
