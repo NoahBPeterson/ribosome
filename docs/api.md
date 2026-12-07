@@ -61,6 +61,9 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`creations.list`** `() -> { number }`: The id of every creation (creature, building, vehicle, ...) the game has a baked model of: one it has shown since its cache (GraphicsCache.package) was last cleared, or one that ships baked.
 - **`creations.export`** `(id: number) -> (string?, string?)`: Write the creation's baked model to <ribosome>\exports\0x<id>.glb (glTF 2.0: its finest level of detail, normals, texture coordinates, the baked texture and normal map, and the bones' weights as a skin, on a skeleton estimated from the weights). Returns the file's path, or nil and why not (no baked model yet, a format it can't read).
 - **`creations.player`** `() -> number?`: The id of the player's creature's species (its creation: pass it to export), or nil outside a game.
+- **`creations.editing`** `() -> (number?, string?)`: The id of the creation open in an editor, or nil and why not (not in an editor; not saved yet, so no id).
+- **`creations.bake`** `(id: number) -> (boolean, string?)`: Queue a full bake of the creation (as the game's "baker -bake -force" cheat does). True, or false and why not. The bake runs over the next frames: wait until baking(id) is false, then export it.
+- **`creations.baking`** `(id: number) -> (boolean, string?)`: True until the bake that bake(id) queued has written a new model (at most 120 s); then false, and why when no new model came.
 
 ## Types
 

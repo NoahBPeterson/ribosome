@@ -3,6 +3,18 @@
 //   creations.list()           -- the ID of every creation with a baked model, as numbers
 //   creations.export(id)       -- writes <home>\exports\0x<id>.glb; its path, or nil and why not
 //   creations.player()         -- the ID of the player's creature's species (its creation), or nil
+//   creations.editing()        -- the ID of the creation open in an editor, or nil and why not (unsaved: no ID yet)
+//   creations.bake(id)         -- queues a full bake of the creation; true, or false and why not
+//   creations.baking(id)       -- true until the bake it queued has written a new model (or 120 s have passed)
+//
+// Baking, as the game's "baker -bake -force" cheat does (BakerCommand::ParseLine, 0x00404660): in an editor (the
+// active mode SP::App()->slot 14 (+0x38) is 0xdbdba1), the editor (slot 11, +0x2c) gives its model (slot 16,
+// +0x40), whose key is at +0xc; an unsaved creation's is all zeroes. SP::Baker()'s slot 19 (+0x4c) is
+// QueueBake(const Key&, const BakeRequest&), the request {0x2ea8fb98, flags, priority 4}: flags 0x20 for a full bake
+// that ignores what is on disk, 0x10 for a group of category 0x6b. The bake runs over the next frames. The baker
+// finishes each one in SP::cEditorBaker::Update (0x00411e50, despite its name; its one caller is 0x00405be2), which
+// reads the bake's key from +0x228 of the baker first thing: a hook on it marks the bake done (a rebake of an
+// unchanged creation writes the same bytes, so the model alone can't tell).
 //
 // The player's creature (PlayerCreature, handles.cpp) is an SP::cSPCreatureBase, whose species key
 // (mSpeciesKey, a Key) is at +0xb28 in Spore (the development build's +0x558; the retail bases before it are
@@ -383,6 +395,210 @@ int CreationsPlayer(lua_State* L)
     return 1;
 }
 
+// ---- baking ----
+
+constexpr uint32_t kEditorMode = 0xdbdba1;
+constexpr uint32_t kModelKeyOffset = 0xc;  // the editor model's resource key
+// Creation types a creation's key can have: creature, building, vehicle, UFO.
+constexpr uint32_t kCreationTypes[] = {0x2b978c46, 0x2399be55, 0x24682294, 0x476a98c7};
+struct BakeRequest {
+    uint32_t id;
+    uint16_t flags, priority;
+};
+constexpr uint32_t kBakeRequestId = 0x2ea8fb98;
+constexpr uint16_t kBakeForce = 0x20, kBakeCategory6b = 0x10, kBakePriority = 4;
+constexpr DWORD kBakeTimeout = 120000;
+
+struct Bake {
+    uint32_t id;
+    uint64_t before;
+    DWORD started;
+    bool finished;
+};
+std::vector<Bake> g_bakes;
+
+constexpr uintptr_t kBakingKey = 0x228;  // the baker: the key of the bake being finished
+using BakeDoneFn = void(__fastcall*)(void* baker, void* edx);
+BakeDoneFn g_bakeDone = nullptr;
+bool g_bakeDoneHooked = false;
+int g_loggedDone = 0;
+
+void __fastcall BakeDone(void* baker, void* edx)
+{
+    Key key = {};
+    ReadMem(reinterpret_cast<uintptr_t>(baker) + kBakingKey, &key, sizeof key);
+    g_bakeDone(baker, edx);
+    for (Bake& b : g_bakes)
+        if (b.id == key.instance)
+            b.finished = true;
+    if (g_loggedDone < 20) {
+        ++g_loggedDone;
+        Log("creations: the baker finished 0x%08x!0x%08x.0x%08x", key.group, key.instance, key.type);
+    }
+}
+
+struct {
+    bool tried = false;
+    uintptr_t app = 0, baker = 0;
+} gb;
+
+bool BakeReady()
+{
+    if (!gb.tried) {
+        gb.tried = true;
+        gb.app = Checked("SP::App");
+        gb.baker = Checked("SP::Baker");
+        if (!gb.app || !gb.baker)
+            Log("creations: SP::App or SP::Baker wasn't found in this build; creations.bake and editing are off");
+        g_bakeDoneHooked = HookFunction("creations", "SP::cEditorBaker::Update", nullptr,
+                                        reinterpret_cast<void*>(&BakeDone), reinterpret_cast<void**>(&g_bakeDone));
+        if (!g_bakeDoneHooked)
+            Log("creations: SP::cEditorBaker::Update not hooked; a bake is done only when its model changes");
+    }
+    return gb.app && gb.baker;
+}
+
+// The key of the creation open in an editor. False and why not.
+bool EditorKey(Key& key, std::string& why)
+{
+    if (!BakeReady())
+        return why = "this build of the game isn't supported", false;
+    void* app = reinterpret_cast<void*(__cdecl*)()>(gb.app)();
+    if (!Callable(app, 15))
+        return why = "the game isn't ready", false;
+    if (Virtual<uint32_t>(app, 14) != kEditorMode)
+        return why = "not in an editor", false;
+    void* editor = Virtual<void*>(app, 11);
+    if (!Callable(editor, 17))
+        return why = "not in an editor", false;
+    void* model = Virtual<void*>(editor, 16);
+    if (!model || !ReadMem(reinterpret_cast<uintptr_t>(model) + kModelKeyOffset, &key, sizeof key))
+        return why = "the editor has no creation", false;
+    if (!key.instance)
+        return why = "it isn't saved yet: save it first", false;
+    return true;
+}
+
+bool IsCreationKey(const Key& k, const void* user)
+{
+    if (k.instance != *static_cast<const uint32_t*>(user))
+        return false;
+    for (uint32_t t : kCreationTypes)
+        if (k.type == t)
+            return true;
+    return false;
+}
+
+// The full key of a creation: the editor's, the player's species', or one the packages hold.
+bool CreationKey(uint32_t id, Key& key)
+{
+    std::string why;
+    if (EditorKey(key, why) && key.instance == id)
+        return true;
+    uintptr_t creature = PlayerCreature();
+    if (creature && ReadMem(creature + kSpeciesKey, &key, sizeof key) && key.instance == id)
+        return true;
+    std::vector<Key> keys;
+    std::vector<void*> databases;
+    FindKeys(&IsCreationKey, &id, keys, databases);
+    if (keys.empty())
+        return false;
+    key = keys[0];
+    return true;
+}
+
+uint64_t Fnv(const std::vector<uint8_t>& d)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (uint8_t b : d)
+        h = (h ^ b) * 1099511628211ull;
+    return h;
+}
+
+// The baked model's hash, or 0 when there is none.
+uint64_t ModelStamp(uint32_t id)
+{
+    std::vector<uint8_t> model;
+    std::string why;
+    return ReadResource(ModelKey(id), model, why) ? Fnv(model) | 1 : 0;
+}
+
+int CreationsEditing(lua_State* L)
+{
+    NativeWork work;
+    Key key;
+    std::string why;
+    if (!EditorKey(key, why)) {
+        lua_pushnil(L);
+        lua_pushstring(L, why.c_str());
+        return 2;
+    }
+    lua_pushnumber(L, key.instance);
+    return 1;
+}
+
+int CreationsBake(lua_State* L)
+{
+    double v = luaL_checknumber(L, 1);
+    if (v < 0 || v > 4294967295.0 || v != double(uint32_t(v)))
+        luaL_error(L, "creations.bake: the id must be a whole number from 0 to 0xffffffff");
+    uint32_t id = uint32_t(v);
+    NativeWork work;
+    auto fail = [&](const char* why) {
+        Log("creations: 0x%08x not baked: %s", id, why);
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, why);
+        return 2;
+    };
+    if (!BakeReady())
+        return fail("this build of the game isn't supported");
+    Key key;
+    if (!CreationKey(id, key))
+        return fail("no creation has this id");
+    void* baker = reinterpret_cast<void*(__cdecl*)()>(gb.baker)();
+    if (!Callable(baker, 20))
+        return fail("the game's baker isn't running");
+    BakeRequest request = {kBakeRequestId, kBakeForce, kBakePriority};
+    if (((key.group >> 16) & 0xff) == 0x6b)
+        request.flags |= kBakeCategory6b;
+    uint64_t before = ModelStamp(id);
+    Virtual<void>(baker, 19, &key, &request);
+    g_bakes.erase(std::remove_if(g_bakes.begin(), g_bakes.end(), [&](const Bake& b) { return b.id == id; }),
+                  g_bakes.end());
+    g_bakes.push_back({id, before, GetTickCount(), false});
+    Log("creations: 0x%08x queued for a bake (key 0x%08x!0x%08x.0x%08x; %s)", id, key.group, key.instance, key.type,
+        before ? "it has a baked model already" : "not baked before");
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int CreationsBaking(lua_State* L)
+{
+    uint32_t id = uint32_t(luaL_checknumber(L, 1));
+    NativeWork work;
+    for (size_t i = 0; i < g_bakes.size(); ++i) {
+        Bake& b = g_bakes[i];
+        if (b.id != id)
+            continue;
+        uint64_t now = ModelStamp(id);
+        DWORD took = GetTickCount() - b.started;
+        bool done = now && (b.finished || now != b.before);
+        if (!done && took < kBakeTimeout) {
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+        Log("creations: 0x%08x %s after %u ms", id, done ? "baked" : "no new model", unsigned(took));
+        g_bakes.erase(g_bakes.begin() + i);
+        lua_pushboolean(L, 0);
+        if (done)
+            return 1;
+        lua_pushstring(L, now ? "the bake left the model as it was (or hasn't finished)" : "no model was baked");
+        return 2;
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
 }  // namespace
 
 void RegisterCreations(lua_State* L)
@@ -394,6 +610,12 @@ void RegisterCreations(lua_State* L)
     lua_setfield(L, -2, "export");
     lua_pushcfunction(L, CreationsPlayer, "player");
     lua_setfield(L, -2, "player");
+    lua_pushcfunction(L, CreationsEditing, "editing");
+    lua_setfield(L, -2, "editing");
+    lua_pushcfunction(L, CreationsBake, "bake");
+    lua_setfield(L, -2, "bake");
+    lua_pushcfunction(L, CreationsBaking, "baking");
+    lua_setfield(L, -2, "baking");
     lua_setglobal(L, "creations");
 }
 

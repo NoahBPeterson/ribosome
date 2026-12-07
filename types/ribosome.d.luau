@@ -327,6 +327,14 @@ declare creations: {
     export: (id: number) -> (string?, string?),
     --- The id of the player's creature's species (its creation: pass it to export), or nil outside a game.
     player: () -> number?,
+    --- The id of the creation open in an editor, or nil and why not (not in an editor; not saved yet, so no id).
+    editing: () -> (number?, string?),
+    --- Queue a full bake of the creation (as the game's "baker -bake -force" cheat does). True, or false and why not.
+    --- The bake runs over the next frames: wait until baking(id) is false, then export it.
+    bake: (id: number) -> (boolean, string?),
+    --- True until the bake that bake(id) queued has written a new model (at most 120 s); then false, and why when
+    --- no new model came.
+    baking: (id: number) -> (boolean, string?),
 }
 
 declare task: {
