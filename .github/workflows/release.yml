@@ -1,0 +1,140 @@
+# Builds the release zips. A tag vX.Y.Z (matching kVersion in src/core/core.h) publishes them as a GitHub
+# release; run by hand (workflow_dispatch), it only keeps them as the run's artifacts, to try before tagging.
+#   ribosome-X.Y.Z.zip      for players: unzip into the folder with SporeApp.exe (SporeBin or SporebinEP1)
+#     version.dll, ribosome/ (ribosome.dll, plugins/graphics.dll, data/functions.tsv, mods/hello, types/,
+#     include/, tools/ribosome-check.exe, docs/, licenses/)
+#   ribosome-sdk-X.Y.Z.zip  for mod authors: the API's types, the plugin header, the docs, and ribosome-check for
+#     Windows, macOS and Linux
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dlls:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install MinGW-w64 and Ninja
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends g++-mingw-w64-i686 ninja-build
+          sudo update-alternatives --set i686-w64-mingw32-gcc /usr/bin/i686-w64-mingw32-gcc-posix
+          sudo update-alternatives --set i686-w64-mingw32-g++ /usr/bin/i686-w64-mingw32-g++-posix
+      - name: Build and install into a staging folder
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          cmake --install build --prefix stage
+          i686-w64-mingw32-strip stage/version.dll stage/ribosome/ribosome.dll stage/ribosome/plugins/graphics.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage
+          path: stage
+          if-no-files-found: error
+
+  check-tool:
+    strategy:
+      matrix:
+        include:
+          - os: windows-2022
+            name: windows
+            configure: -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+            binary: build/check/Release/ribosome-check.exe
+          - os: macos-14
+            name: macos
+            configure: -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+            binary: build/check/ribosome-check
+          - os: ubuntu-24.04
+            name: linux
+            configure: -DCMAKE_BUILD_TYPE=Release
+            binary: build/check/ribosome-check
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build ribosome-check
+        shell: bash
+        run: |
+          cmake -S tools/check -B build/check ${{ matrix.configure }}
+          cmake --build build/check --config Release -j 4
+          mkdir -p out
+          cp ${{ matrix.binary }} out/
+          out/$(basename ${{ matrix.binary }}) types/ribosome.d.luau mods/hello/mod.luau mods/hello/init.luau
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check-${{ matrix.name }}
+          path: out
+          if-no-files-found: error
+
+  package:
+    needs: [dlls, check-tool]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive  # the third-party licenses
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n 's/.*kVersion = "\(.*\)";.*/\1/p' src/core/core.h)
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            [ "${GITHUB_REF_NAME}" = "v$version" ] || { echo "::error::tag ${GITHUB_REF_NAME} but kVersion is $version"; exit 1; }
+          else
+            version="$version-dev.${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Assemble the zips
+        run: |
+          v=${{ steps.version.outputs.version }}
+          # players
+          p=zip/player
+          mkdir -p $p
+          cp -r artifacts/stage/. $p/
+          mkdir -p $p/ribosome/tools $p/ribosome/docs $p/ribosome/licenses
+          cp artifacts/check-windows/ribosome-check.exe $p/ribosome/tools/
+          cp docs/first-mod.md docs/api.md docs/manifest.md $p/ribosome/docs/
+          cp README.md $p/ribosome/docs/README.md
+          cp LICENSE $p/ribosome/licenses/ribosome.txt
+          cp third_party/luau/LICENSE.txt $p/ribosome/licenses/luau.txt
+          cp third_party/minhook/LICENSE.txt $p/ribosome/licenses/minhook.txt
+          cp third_party/smaa/LICENSE.txt $p/ribosome/licenses/smaa.txt
+          # mod authors
+          s=zip/sdk/ribosome-sdk-$v
+          mkdir -p $s/tools $s/docs
+          cp types/ribosome.d.luau include/ribosome_plugin.h $s/
+          cp artifacts/check-windows/ribosome-check.exe $s/tools/
+          cp artifacts/check-macos/ribosome-check $s/tools/ribosome-check-macos
+          cp artifacts/check-linux/ribosome-check $s/tools/ribosome-check-linux
+          chmod +x $s/tools/ribosome-check-*
+          cp docs/first-mod.md docs/api.md docs/manifest.md README.md $s/docs/
+          cp -r $p/ribosome/licenses $s/licenses
+          (cd zip/player && zip -qr ../../ribosome-$v.zip .)
+          (cd zip/sdk && zip -qr ../../ribosome-sdk-$v.zip .)
+          unzip -l ribosome-$v.zip
+          unzip -l ribosome-sdk-$v.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zips
+          path: '*.zip'
+          if-no-files-found: error
+      - name: Publish the release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.version.outputs.version }}
+          gh release create "${GITHUB_REF_NAME}" ribosome-$v.zip ribosome-sdk-$v.zip --prerelease \
+            --title "Ribosome $v" \
+            --notes "Unzip ribosome-$v.zip into the folder with SporeApp.exe (SporeBin, or SporebinEP1 for Galactic Adventures). ribosome/docs/first-mod.md goes from there to a mod of your own. ribosome-sdk-$v.zip holds the API types, the plugin header and ribosome-check for Windows, macOS and Linux."
