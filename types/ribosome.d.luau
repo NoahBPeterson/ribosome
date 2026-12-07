@@ -311,7 +311,8 @@ declare ui: {
     --- of the stage's own windows (in the creature stage, over the minimap), for `seconds` (at most 60; 0 or none:
     --- the game's own duration, two minutes). A notice is one line about 30 characters wide: longer text is cut
     --- short with "…" (at most 500 bytes). Returns true when it was shown, false when the game has no event log
-    --- yet (the first seconds after start).
+    --- yet (the first seconds after start). The game clears its notices when a stage's opening cinematic ends
+    --- (seen in the creature stage), so a message shown during it is gone by the time the player can play.
     message: (text: string, seconds: number?) -> boolean,
 }
 

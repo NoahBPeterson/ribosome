@@ -40,6 +40,9 @@ against the shipped game.
 
 ## Writing a mod
 
+**New to it? [`docs/first-mod.md`](docs/first-mod.md) goes from the release zip to a mod of your own, step by
+step.**
+
 A mod is a folder in `ribosome/mods/` with two files: `mod.luau`, the manifest, and `init.luau`, the mod's code.
 The manifest is Luau too; [`docs/manifest.md`](docs/manifest.md) describes it, and `mods/hello/` is a minimal
 mod. [`docs/api.md`](docs/api.md) lists everything scripts can use. Both pages are generated from

@@ -1,0 +1,34 @@
+# docs/first-mod.md's mod (examples/first-mod, with only mods/hello beside it, like a fresh install): into a new
+# creature-stage game; the log gets "stage: none -> creature", and F9 shows the stage on screen.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+wait ui Play
+# "Network play disabled" comes up when the game can't reach its servers; its check is 0xfffffff1
+dismiss ui 0xfffffff1
+key Ctrl+Shift+C
+sleep 2
+key Backspace
+type levels -unlock
+key Enter
+sleep 2
+key Ctrl+Shift+C
+# the star (a 3D marker's window), then the stage icon
+click ui 0x02e5a4a8 #4 until ui 0x053f06ee
+click ui 0x053f06ee until ui Choose Your Diet
+# herbivore: drawn inside the diet panel, without a window of its own
+click ui Choose Your Diet offset -146 75 until ui Create or Choose a Creature
+click ui Angel Pod
+# the Sporepedia's green check (its toolbar appears once a creature is selected)
+click ui 0x00ad0e52 until ui Choose A Theme
+click ui 0x05384d05 until ui Choose Your Difficulty Level
+click ui 0x05384d05 until ui Name Your Planet
+click ui 0x05951103 until mode creature
+wait log stage: none -> creature
+click ui 0x0445c99d until ui Welcome to Land!
+dismiss ui 0xfffffff1
+key F9 300
+sleep 1
+shot first-mod
+quit
