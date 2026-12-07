@@ -42,13 +42,14 @@ jobs:
 
   check-tool:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-2022
             name: windows
             configure: -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
             binary: build/check/Release/ribosome-check.exe
-          - os: macos-14
+          - os: macos-15
             name: macos
             configure: -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
             binary: build/check/ribosome-check
