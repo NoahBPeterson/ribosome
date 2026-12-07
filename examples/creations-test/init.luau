@@ -16,3 +16,14 @@ local function exportAll()
 end
 
 input.bind("F10", exportAll)
+
+-- F11: just the player's creature.
+input.bind("F11", function()
+    local id = creations.player()
+    if not id then
+        print("creations-test: no player's creature (not in a game)")
+        return
+    end
+    local path, why = creations.export(id)
+    print(`creations-test: the player's creature {string.format("0x%08x", id)}: {path or why}`)
+end)

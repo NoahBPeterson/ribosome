@@ -2,6 +2,11 @@
 //
 //   creations.list()           -- the ID of every creation with a baked model, as numbers
 //   creations.export(id)       -- writes <home>\exports\0x<id>.glb; its path, or nil and why not
+//   creations.player()         -- the ID of the player's creature's species (its creation), or nil
+//
+// The player's creature (PlayerCreature, handles.cpp) is an SP::cSPCreatureBase, whose species key
+// (mSpeciesKey, a Key) is at +0xb28 in Spore (the development build's +0x558; the retail bases before it are
+// larger). Its instance is the creation's ID.
 //
 // A creation's baked model is a resource (GMDL, type 0x00e6bce5) the game keeps in its packages: the creation's
 // property list (type 0x00b1b104) names its four levels of detail, modelMeshLOD0 (0x00f9efbb) the finest, and the
@@ -358,6 +363,26 @@ int CreationsExport(lua_State* L)
     return 1;
 }
 
+constexpr uintptr_t kSpeciesKey = 0xb28;  // SP::cSPCreatureBase::mSpeciesKey
+bool g_loggedPlayer = false;
+
+int CreationsPlayer(lua_State* L)
+{
+    uintptr_t creature = PlayerCreature();
+    Key key = {};
+    if (!creature || !ReadMem(creature + kSpeciesKey, &key, sizeof key) || !key.instance) {
+        lua_pushnil(L);
+        return 1;
+    }
+    if (!g_loggedPlayer) {
+        g_loggedPlayer = true;
+        Log("creations: the player's creature is species 0x%08x (key 0x%08x!0x%08x.0x%08x)", key.instance, key.group,
+            key.instance, key.type);
+    }
+    lua_pushnumber(L, key.instance);
+    return 1;
+}
+
 }  // namespace
 
 void RegisterCreations(lua_State* L)
@@ -367,6 +392,8 @@ void RegisterCreations(lua_State* L)
     lua_setfield(L, -2, "list");
     lua_pushcfunction(L, CreationsExport, "export");
     lua_setfield(L, -2, "export");
+    lua_pushcfunction(L, CreationsPlayer, "player");
+    lua_setfield(L, -2, "player");
     lua_setglobal(L, "creations");
 }
 
