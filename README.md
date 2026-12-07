@@ -18,7 +18,8 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
 - **Native plugins:** for what scripts can't do yet (below).
 - **Graphics:** `graphics.dll`, a plugin that ships with Ribosome, adds supersampled anti-aliasing (2x to 4x)
   with a Render scale setting in the game's options screen, high-resolution screenshots, FXAA, SMAA and
-  sharpening. Delete it from `ribosome/plugins/` to turn it off.
+  sharpening, and sharper baked creations: 1024 x 1024 textures instead of 256, and skins with 2 to 3 times the
+  triangles. Delete it from `ribosome/plugins/` to turn it off.
 
 [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 

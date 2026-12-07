@@ -84,7 +84,7 @@ come from one builder (`AddTab`): the tab button and panel as above, and rows ma
 
 The tab holds the native plugins' drop-downs (`add_choice` in `include/ribosome_plugin.h`), in load order, at
 most 12; each is saved in the plugin's own `ribosome.ini` section and the plugin is told. With no plugin that
-adds one, there is no tab. `graphics.dll` adds three:
+adds one, there is no tab. `graphics.dll` adds four:
 
 - **Render scale**: 1x (off), then 2x to 4x with the resolution each gives (the choice's `describe`). Saved as
   `[graphics] supersample`; the scene is rebuilt at the new scale right away (RenderWare's device reset, asked
@@ -92,5 +92,9 @@ adds one, there is no tab. `graphics.dll` adds three:
   - **Anti-aliasing**: off, FXAA, SMAA (`[graphics] antialiasing`).
   - **Sharpening**: off, then the game's own words for low, medium and high (`[graphics] sharpening`). Any
     plugin's item `#low`, `#medium` or `#high` shows those words, read from the Graphics tab's column headers.
+- **Creation textures**: 256 (Spore), 512, 1024 (the default), 2048: the size of the textures the game bakes
+  for creations (`[graphics] creation_textures`, read at start, so it applies from the next one). Bakes also get
+  the finest skin mesh the game's tessellator can make (`[graphics] creation_mesh_percent`, ribosome.ini only:
+  the starting cell size as a share of the game's, 12 by default, 100 for the game's own).
 
 Every change applies immediately. The game's Graphics tab is left exactly as the game builds it.

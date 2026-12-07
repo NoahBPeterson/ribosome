@@ -1,0 +1,6 @@
+# Names Ribosome places on Spore functions that spore-decomp has no name for yet, read by tools/gen_addresses.py
+# (source "ribosome" in data/functions.tsv). Each row: the retail address, a name, and the evidence for it.
+# Drop a row once spore-decomp names the function.
+# spore	name	evidence
+004ca430	SP::cSPEditorSkinPart::BuildSkin	called by SP::cSPEditorSkinPart::Update (0x004cc540) with the part's skin cell size (+0x128 for the editor's quick passes, +0x124 for the high-quality one); for -1 it reads property 0x711306ce of the creation type's editor setup (0.028 when the setup has none) and passes the size and the part's model to the baker's virtual at +0x68, which builds it (SP::cBaker::BuildSkinMesh)
+004142e0	SP::cBaker::BuildSkinMesh	builds a model's skin at a cell size: (model, cell size, queued); called with queued 0 by the baker's vtable slot 26 (+0x68 of 0x013eb308, which SP::cSPEditorSkinPart::BuildSkin calls through the "Editor" baker singleton 0x015d0c04) and with queued 1 at 0x00414414, for a request from the baker's queue (+0x84) whose cell size is the request's +0x3c
