@@ -1,0 +1,10 @@
+# A release zip, unzipped into a SporeBin with nothing else of Ribosome's (tools/drive-cx.sh, no -d): the game
+# starts with Ribosome loaded, graphics.dll loaded and mods/hello run (their lines come before the drive starts:
+# read them in the log).
+timeout 120
+# "Network play disabled" comes up when the game can't reach its servers
+wait mode galaxy
+wait ui Play
+dismiss ui 0xfffffff1
+shot release
+quit
