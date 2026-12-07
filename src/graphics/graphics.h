@@ -17,4 +17,8 @@ std::wstring Wide(const char* utf8);
 // false when it could not register them.
 bool StartSupersampling();
 
+// Creation textures (bake.cpp): the size of the textures the game bakes creations into. During
+// ribosome_plugin_init; false when its hook could not be placed.
+bool StartBakeSize();
+
 }  // namespace graphics

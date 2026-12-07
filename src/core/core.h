@@ -85,6 +85,17 @@ std::vector<InstalledMod> InstalledMods();
 bool SaveModSettings(const std::string& id, const ModSettings& settings);
 
 // ---- script events (script.cpp) ----
+// While one exists, the running script's time limit doesn't count the time: a native function that does a long
+// piece of work the script asked for (creations.export) holds one around it.
+class NativeWork {
+public:
+    NativeWork();
+    ~NativeWork();
+    NativeWork(const NativeWork&) = delete;
+    NativeWork& operator=(const NativeWork&) = delete;
+private:
+    double cpu_, wall_;
+};
 bool HasHandlers(const char* event);
 // Resume the script tasks whose time has come (task.wait / task.delay); once per frame, on the game's thread.
 void RunScheduler();
@@ -94,6 +105,7 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
 // Handles (handles.cpp): the `game` table and the Combatant type, registered before the sandbox is sealed.
 void RegisterHandles(lua_State* L, const GameBuild& build);
 void RegisterUi(lua_State* L);  // ui.message (ui.cpp)
+void RegisterCreations(lua_State* L);  // creations.list, creations.export (creations.cpp)
 // Pushes a Combatant handle (holding one reference), or nil for nullptr. Game thread, inside an event.
 void PushCombatant(lua_State* L, void* combatant);
 // The player creature's combatant (live address), or 0.

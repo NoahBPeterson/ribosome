@@ -1,0 +1,32 @@
+# Creation textures (src/graphics/bake.cpp) under CrossOver: mac-creature.txt's way to a new creature-stage game
+# with the Maxis creature Angel Pod, then the camera zoomed in on it. Run it with [graphics] creation_textures 0
+# (the game's 256) and 2 (1024) and compare the two close-ups.
+ini startup intro 0
+ini graphics supersample 1
+timeout 120
+wait mode galaxy
+wait ui Play
+dismiss ui 0xfffffff1
+key Ctrl+Shift+C
+sleep 2
+key Backspace
+type levels -unlock
+key Enter
+sleep 2
+key Ctrl+Shift+C
+click ui 0x02e5a4a8 #4 until ui 0x053f06ee
+click ui 0x053f06ee until ui Choose Your Diet
+click ui Choose Your Diet offset -146 75 until ui Create or Choose a Creature
+click ui Angel Pod
+click ui 0x00ad0e52 until ui Choose A Theme
+click ui 0x05384d05 until ui Choose Your Difficulty Level
+click ui 0x05384d05 until ui Name Your Planet
+click ui 0x05951103 until mode creature
+click ui 0x0445c99d until ui Welcome to Land!
+dismiss ui 0xfffffff1
+sleep 2
+move 0.5 0.5
+wheel 15
+sleep 3
+shot bake-close
+quit

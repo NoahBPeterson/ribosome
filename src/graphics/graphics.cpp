@@ -653,6 +653,7 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
         return 1;
     a->add_choice(a->plugin, &aa);
     a->add_choice(a->plugin, &sh);
+    StartBakeSize();
     Log("anti-aliasing %s, sharpening %d of %d (ribosome.ini); layer %u", kMethodNames[g_method], g_sharpen,
         kSharpenLevels - 1, kLayerNumber);
     return 0;

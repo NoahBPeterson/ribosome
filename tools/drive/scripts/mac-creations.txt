@@ -1,0 +1,11 @@
+# creations.list and creations.export under CrossOver (examples/creations-test in mods/): F10 on the galaxy screen
+# exports every baked creation to ribosome\exports (with the raw resources: [creations] keep_raw).
+ini startup intro 0
+ini creations keep_raw 1
+timeout 120
+wait mode galaxy
+wait ui Play
+dismiss ui 0xfffffff1
+key F10
+wait log creations-test: done
+quit

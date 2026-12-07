@@ -26,6 +26,7 @@
 //   click <fx> <fy>        move there and click the left button
 //   click ... until <wait> click, then again every 3 s until the wait's condition holds (mode, log, ui or gone, as
 //                          for wait): "click ui 0x053f06ee until ui Choose Your Diet"
+//   wheel <notches>        turn the mouse wheel where the mouse is: positive away from the player (zooms in)
 //   key <keys> [ms]        press and release keys as input.bind names them ("F9", "Ctrl+F9"), held ms (80)
 //   type <text>            type the text's characters (ASCII), as into a text field; Enter is "key Enter"
 //   shot <name>            save the screen as <home>\drive\<name>.png, and wait until it is written
@@ -467,6 +468,32 @@ bool Run(const Step& s, std::string& why)
         HWND w = GameWindow();
         if (!w || !MoveTo(w, fx, fy))
             return why = "no game window", false;
+        return true;
+    }
+    if (s.verb == "wheel") {
+        int notches = 0;
+        if (!(in >> notches) || notches == 0 || notches < -50 || notches > 50)
+            return why = s.verb + " needs a number of notches, -50 to 50, not 0", false;
+        HWND w = GameWindow();
+        if (!w)
+            return why = "no game window", false;
+        if (!OnWine())
+            Foreground(w);
+        for (int i = 0; i < (notches < 0 ? -notches : notches); ++i) {
+            int delta = notches < 0 ? -WHEEL_DELTA : WHEEL_DELTA;
+            if (OnWine()) {
+                POINT p = {short(LOWORD(g_mouseAt)), short(HIWORD(g_mouseAt))};
+                ClientToScreen(w, &p);
+                PostMessageW(w, WM_MOUSEWHEEL, MAKEWPARAM(0, delta), MAKELPARAM(p.x, p.y));
+            } else {
+                INPUT in = {};
+                in.type = INPUT_MOUSE;
+                in.mi.dwFlags = MOUSEEVENTF_WHEEL;
+                in.mi.mouseData = DWORD(delta);
+                SendInput(1, &in, sizeof in);
+            }
+            Sleep(120);
+        }
         return true;
     }
     if (s.verb == "key") {

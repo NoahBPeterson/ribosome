@@ -155,6 +155,20 @@ void Interrupt(lua_State* L, int gc)
     luaL_error(L, "ran for more than its time limit without waiting; stopped");
 }
 
+}  // namespace
+
+NativeWork::NativeWork() : cpu_(ThreadCpuMs()), wall_(Now()) {}
+
+NativeWork::~NativeWork()
+{
+    if (g_deadline == 0)
+        return;
+    g_cpuStart += ThreadCpuMs() - cpu_;
+    g_deadline += Now() - wall_;
+}
+
+namespace {
+
 struct Task {
     int thread;       // registry reference
     double wakeAt;    // Now() ms
@@ -1273,6 +1287,7 @@ void RunScripts(const GameBuild& build)
     lua_setfield(L, -2, "on");
     lua_pop(L, 1);
     RegisterUi(L);
+    RegisterCreations(L);
     lua_newtable(L);
     lua_pushcfunction(L, TaskWait, "wait");
     lua_setfield(L, -2, "wait");

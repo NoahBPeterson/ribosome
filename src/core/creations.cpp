@@ -1,0 +1,349 @@
+// creations: the creations the game has baked (creatures, and so on), and their export to glTF.
+//
+//   creations.list()           -- the ID of every creation with a baked model, as numbers
+//   creations.export(id)       -- writes <home>\exports\0x<id>.glb; its path, or nil and why not
+//
+// A creation's baked model is a resource (GMDL, type 0x00e6bce5) the game keeps in its packages: the creation's
+// property list (type 0x00b1b104) names its four levels of detail, modelMeshLOD0 (0x00f9efbb) the finest, and the
+// model's material names its texture (a raster, type 0x2f4e681c). The export reads those resources' bytes
+// through the game's resource manager and converts them (gltf.cpp). A creation the game hasn't baked yet (one
+// never shown since the cache was last cleared) has no model to export.
+//
+// Reading a resource's bytes, as SP::cEditorBaker's initialisation does (Spore 0x00403af0):
+//   EA::ResourceMan::GetManager(): the manager. Its slot 22 (+0x58), Database* FindDatabase(const Key&), asks each
+//     package in turn (Database slot 13 with no record) and returns the first that has the key. Its slot 14 (+0x38) lists the keys a filter accepts, and the
+//     database holding each: (vector<Key>*, KeyFilter*, vector<Database*>*). A KeyFilter is an object whose
+//     vtable's slot 1 is bool IsValid(const Key*) (thiscall); slot 0 its scalar deleting destructor.
+//   Database slot 13 (+0x34): bool OpenRecord(const Key&, Record**, 1, 6, 1, 0); slot 15 (+0x3c): CloseRecord(Record*)
+//   Record slot 6 (+0x18): IStream* GetStream(); slot 2 (+8): Release()
+//   IStream slot 11 (+0x2c): uint32 GetSize(); slot 12 (+0x30): uint32 Read(void*, uint32)
+//   The vectors are eastl's (begin, end, capacity, 8 bytes of allocator); the manager allocates their storage,
+//   which is freed as the game frees it: operator delete[] when the word before the storage isn't 0.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "lua.h"
+#include "lualib.h"
+
+#include "core.h"
+#include "gltf.h"
+
+namespace ribosome {
+
+namespace {
+
+constexpr uint32_t kTypeModel = 0x00e6bce5, kTypePropList = 0x00b1b104, kTypeRaster = 0x2f4e681c;
+constexpr uint32_t kGroupModelLod0 = 0x40627100;
+constexpr uint32_t kPropModelLod0 = 0x00f9efbb;
+// The groups of a creation's property lists that name its models.
+constexpr uint32_t kPropGroups[] = {0x40626200, 0x41626200};
+constexpr size_t kMaxResource = 64u << 20;
+
+struct Key {
+    uint32_t instance, type, group;
+};
+
+struct GameVector {  // eastl::vector with the game's allocator: 0x14 bytes
+    void* begin = nullptr;
+    void* end = nullptr;
+    void* capacity = nullptr;
+    uint32_t allocator[2] = {0, 0};
+};
+
+struct Filter;
+using IsValidFn = bool(__fastcall*)(Filter*, void*, const Key*);
+using DestroyFn = Filter*(__fastcall*)(Filter*, void*, unsigned);
+struct Filter {
+    void* const* vtable;
+    bool (*accept)(const Key&, const void* user);
+    const void* user;
+};
+bool __fastcall FilterIsValid(Filter* f, void*, const Key* k) { return k && f->accept(*k, f->user); }
+Filter* __fastcall FilterDestroy(Filter* f, void*, unsigned) { return f; }  // ours live on the stack
+void* const kFilterVtable[] = {reinterpret_cast<void*>(&FilterDestroy), reinterpret_cast<void*>(&FilterIsValid)};
+
+using GetManagerFn = void*(__cdecl*)();
+using DeleteFn = void(__cdecl*)(void*);
+
+struct Functions {
+    bool tried = false, ok = false;
+    GetManagerFn getManager = nullptr;
+    DeleteFn deleteArray = nullptr;
+} g;
+
+uintptr_t Checked(const char* name)
+{
+    uintptr_t a = FindFunction(name);
+    return a && VerifyFunction(name, a) ? Live(a) : 0;
+}
+
+bool Ready()
+{
+    if (!g.tried) {  // on first use, on the game's thread
+        g.tried = true;
+        g.getManager = reinterpret_cast<GetManagerFn>(Checked("EA::ResourceMan::GetManager"));
+        g.deleteArray = reinterpret_cast<DeleteFn>(Checked("operator delete[]"));
+        g.ok = g.getManager && g.deleteArray;
+        if (!g.ok)
+            Log("creations: the resource manager's functions weren't all found in this build; creations are off");
+    }
+    return g.ok;
+}
+
+// An object whose vtable can be read, and has `slots` entries that can.
+bool Callable(void* obj, int slots)
+{
+    void** vtbl = nullptr;
+    void* last = nullptr;
+    return obj && ReadMem(reinterpret_cast<uintptr_t>(obj), &vtbl, 4) && vtbl &&
+           ReadMem(reinterpret_cast<uintptr_t>(vtbl) + 4u * (slots - 1), &last, 4) && last;
+}
+
+template <class R, class... A> R Virtual(void* obj, int slot, A... args)
+{
+    void** vtbl = *static_cast<void***>(obj);
+    return reinterpret_cast<R(__fastcall*)(void*, void*, A...)>(vtbl[slot])(obj, nullptr, args...);
+}
+
+void FreeVector(GameVector& v)
+{
+    uint32_t header = 0;
+    if (v.begin && ReadMem(reinterpret_cast<uintptr_t>(v.begin) - 4, &header, 4) && header)
+        g.deleteArray(v.begin);
+    v = GameVector();
+}
+
+// Every key the filter accepts, and the database holding each. Game thread.
+bool FindKeys(bool (*accept)(const Key&, const void*), const void* user, std::vector<Key>& keys,
+              std::vector<void*>& databases)
+{
+    keys.clear();
+    databases.clear();
+    if (!Ready())
+        return false;
+    void* manager = g.getManager();
+    if (!Callable(manager, 15))
+        return false;
+    Filter filter = {kFilterVtable, accept, user};
+    GameVector k, d;
+    Virtual<uint32_t>(manager, 14, &k, &filter, &d);
+    size_t nk = (static_cast<char*>(k.end) - static_cast<char*>(k.begin)) / sizeof(Key);
+    size_t nd = (static_cast<char*>(d.end) - static_cast<char*>(d.begin)) / sizeof(void*);
+    if (k.begin && nk && nk == nd) {
+        keys.assign(static_cast<Key*>(k.begin), static_cast<Key*>(k.begin) + nk);
+        databases.assign(static_cast<void**>(d.begin), static_cast<void**>(d.begin) + nd);
+    }
+    FreeVector(k);
+    FreeVector(d);
+    return true;
+}
+
+bool SameKey(const Key& a, const void* user)
+{
+    const Key& b = *static_cast<const Key*>(user);
+    return a.instance == b.instance && a.type == b.type && a.group == b.group;
+}
+
+// The bytes of one resource, from the first database that has it. Game thread.
+bool ReadResource(const Key& key, std::vector<uint8_t>& out, std::string& error)
+{
+    char name[40];
+    snprintf(name, sizeof name, "0x%08x!0x%08x.0x%08x", key.group, key.instance, key.type);
+    if (!Ready())
+        return error = "the resource manager isn't there", false;
+    void* manager = g.getManager();
+    if (!Callable(manager, 23))
+        return error = "the resource manager isn't there", false;
+    Key k = key;
+    void* db = Virtual<void*>(manager, 22, &k);
+    if (!db)
+        return error = std::string("no package has ") + name, false;
+    if (!Callable(db, 16))
+        return error = std::string("the package holding ") + name + " can't be read", false;
+    void* record = nullptr;
+    if (!Virtual<bool>(db, 13, &k, &record, 1, 6, 1, 0) || !record)
+        return error = std::string("can't open ") + name, false;
+    bool ok = false;
+    if (Callable(record, 10)) {
+        void* stream = Virtual<void*>(record, 6);
+        if (Callable(stream, 13)) {
+            uint32_t size = Virtual<uint32_t>(stream, 11);
+            if (size > kMaxResource) {
+                error = std::string(name) + " is " + std::to_string(size) + " bytes";
+            } else {
+                out.resize(size);
+                ok = Virtual<uint32_t>(stream, 12, out.data(), size) == size;
+                if (!ok)
+                    error = std::string("can't read ") + name;
+            }
+        }
+    }
+    Virtual<bool>(db, 15, record);
+    Virtual<int>(record, 2);
+    return ok;
+}
+
+// The key of a creation's finest model, from its property list; LOD 0's usual key when it has none.
+Key ModelKey(uint32_t creation)
+{
+    for (uint32_t group : kPropGroups) {
+        std::vector<uint8_t> p;
+        std::string ignored;
+        if (!ReadResource({creation, kTypePropList, group}, p, ignored) || p.size() < 4)
+            continue;
+        // count (big-endian), then each property: id, type (u16), flags (u16), value (a key: instance, type,
+        // group, 4 bytes more; little-endian)
+        auto big = [&](size_t at) { return uint32_t(p[at]) << 24 | p[at + 1] << 16 | p[at + 2] << 8 | p[at + 3]; };
+        uint32_t n = big(0);
+        size_t at = 4;
+        for (uint32_t i = 0; i < n && at + 8 <= p.size(); ++i) {
+            uint32_t id = big(at);
+            uint16_t type = uint16_t(p[at + 4] << 8 | p[at + 5]);
+            uint16_t flags = uint16_t(p[at + 6] << 8 | p[at + 7]);
+            at += 8;
+            if (flags & 0x30)  // an array: the model keys come before any, so stop at the first
+                break;
+            static const struct {
+                uint16_t type;
+                uint8_t size;
+            } kSizes[] = {{0x01, 1}, {0x02, 1}, {0x05, 1}, {0x06, 1}, {0x07, 2}, {0x08, 2}, {0x09, 4}, {0x0a, 4},
+                          {0x0b, 8}, {0x0c, 8}, {0x0d, 4}, {0x0e, 8}, {0x20, 16}, {0x22, 16}, {0x30, 8},
+                          {0x31, 12}, {0x32, 12}, {0x33, 16}, {0x38, 36}, {0x39, 28}};
+            size_t size = 0;
+            for (const auto& s : kSizes)
+                if (s.type == type)
+                    size = s.size;
+            if (!size || at + size > p.size())
+                break;
+            if (id == kPropModelLod0 && type == 0x20) {
+                Key k;
+                memcpy(&k, &p[at], 12);
+                if (k.type == kTypeModel)
+                    return k;
+            }
+            at += size;
+        }
+    }
+    return {creation, kTypeModel, kGroupModelLod0};
+}
+
+// [creations] keep_raw=1 in ribosome.ini: each export also writes the resources it read, as the game stores them
+// (0x<id>.gmdl, 0x<id>.raster), for working on the formats.
+void KeepRaw(const std::wstring& base, const wchar_t* ext, const std::vector<uint8_t>& data)
+{
+    if (IniInt(L"creations", L"keep_raw", 0) != 1)
+        return;
+    HANDLE h = CreateFileW((base + ext).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    DWORD written = 0;
+    if (h != INVALID_HANDLE_VALUE) {
+        WriteFile(h, data.data(), DWORD(data.size()), &written, nullptr);
+        CloseHandle(h);
+    }
+}
+
+bool IsFinestModel(const Key& k, const void*) { return k.type == kTypeModel && k.group == kGroupModelLod0; }
+
+int CreationsList(lua_State* L)
+{
+    NativeWork work;
+    std::vector<Key> keys;
+    std::vector<void*> databases;
+    FindKeys(&IsFinestModel, nullptr, keys, databases);
+    std::vector<uint32_t> ids;
+    for (const Key& k : keys)
+        ids.push_back(k.instance);
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    lua_createtable(L, int(ids.size()), 0);
+    for (size_t i = 0; i < ids.size(); ++i) {
+        lua_pushnumber(L, ids[i]);
+        lua_rawseti(L, -2, int(i + 1));
+    }
+    return 1;
+}
+
+int CreationsExport(lua_State* L)
+{
+    double v = luaL_checknumber(L, 1);
+    if (v < 0 || v > 4294967295.0 || v != double(uint32_t(v)))
+        luaL_error(L, "creations.export: the id must be a whole number from 0 to 0xffffffff");
+    uint32_t id = uint32_t(v);
+    NativeWork work;
+    DWORD started = GetTickCount();
+    char name[16];
+    snprintf(name, sizeof name, "0x%08x", id);
+    auto fail = [&](const std::string& why) {
+        Log("creations: %s not exported: %s", name, why.c_str());
+        lua_pushnil(L);
+        lua_pushstring(L, why.c_str());
+        return 2;
+    };
+    std::string error;
+    Key mk = ModelKey(id);
+    std::vector<uint8_t> model;
+    if (!ReadResource(mk, model, error))
+        return fail("no baked model (" + error + "): the game bakes a creation when it first shows it");
+    std::wstring dir = HomeDir() + L"exports";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    wchar_t file[32];
+    swprintf(file, 32, L"\\0x%08x", id);
+    std::wstring base = dir + file;
+    KeepRaw(base, L".gmdl", model);
+    ModelInfo info;
+    if (!ReadModelInfo(model, info, error))
+        return fail(error);
+    Image texture;
+    bool textured = false;
+    if (info.textures.empty())
+        Log("creations: %s: its model names no texture (or a material Ribosome can't read yet)", name);
+    if (!info.textures.empty()) {
+        std::vector<uint8_t> raster;
+        std::string why;
+        bool read = ReadResource({info.textures[0].instance, kTypeRaster, info.textures[0].group}, raster, why);
+        if (read)
+            KeepRaw(base, L".raster", raster);
+        if (read && DecodeRaster(raster, texture, why))
+            textured = true;
+        else
+            Log("creations: %s: its texture isn't exported: %s", name, why.c_str());
+    }
+    std::vector<uint8_t> glb;
+    if (!WriteGlb(model, textured ? &texture : nullptr, name, glb, error))
+        return fail(error);
+    std::wstring path = base + L".glb";
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    DWORD written = 0;
+    bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, glb.data(), DWORD(glb.size()), &written, nullptr) &&
+              written == glb.size();
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
+    if (!ok)
+        return fail("can't write " + Utf8(path));
+    Log("creations: %s exported: %u vertices, %u triangles, %u bones, texture %s, %u bytes, %u ms", name,
+        info.vertices, info.triangles, info.bones,
+        textured ? (std::to_string(texture.width) + "x" + std::to_string(texture.height)).c_str() : "none",
+        unsigned(glb.size()), unsigned(GetTickCount() - started));
+    std::string out = Utf8(path);
+    lua_pushstring(L, out.c_str());
+    return 1;
+}
+
+}  // namespace
+
+void RegisterCreations(lua_State* L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, CreationsList, "list");
+    lua_setfield(L, -2, "list");
+    lua_pushcfunction(L, CreationsExport, "export");
+    lua_setfield(L, -2, "export");
+    lua_setglobal(L, "creations");
+}
+
+}  // namespace ribosome
