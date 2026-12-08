@@ -391,6 +391,7 @@ void Rebuild()
 void AfterPresent(IDirect3DDevice9* dev)
 {
     LoadPackages();  // the first time: the packages that replace the game's resources
+    CheckPackages();  // the game's own copies of what they replace
     RunScheduler();  // script tasks: on the game's main thread, between frames
     PollOptions();   // the Mods tab waiting for a new key
     ServeUiQuery();  // a test drive looking for a window

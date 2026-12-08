@@ -163,6 +163,7 @@ uintptr_t PlayerCreature();
 // Registers <home>\packages\*.package and mods\<mod>\packages\*.package above the game's own resources (packages.cpp).
 // Once, on the game's thread, after the resource manager exists (the first frame).
 void LoadPackages();
+void CheckPackages();  // each frame: replaced resources loaded from elsewhere are reloaded from the package
 
 // ---- native plugins (plugins.cpp; the interface is include/ribosome_plugin.h) ----
 // Loads <home>\plugins\*.dll and runs each one's ribosome_plugin_init; before the scripts start.
