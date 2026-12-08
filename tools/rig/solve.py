@@ -46,6 +46,11 @@ d = np.fromfile(path, np.uint8)
 rec = 8 + 256 * 16; n = len(d) // rec
 C = d[:n * rec].reshape(n, rec)[:, 8:].copy().view(np.float32).reshape(n, 256, 4).astype(np.float64)
 M = np.stack([C[:, base + 3 * k:base + 3 * k + 3, :] for k in range(NB)], 1)  # n, NB, 3, 4
+# drop records that aren't bone matrices (now and then a draw of the same size holds other numbers): a bone moves the
+# creature's vertices by no more than its size, and scales them by no more than a few times
+sane = (np.abs(M[:, :, :, :3]).max((1, 2, 3)) < 4) & (np.abs(M[:, :, :, 3] - M[:, :1, :, 3]).max((1, 2)) < 4 * size)
+print("records with other numbers, dropped:", int((~sane).sum()))
+M = M[sane]; n = len(M)
 # drop duplicate records (the same pose drawn twice, e.g. for shadows)
 flat = M.reshape(n, -1)
 _, keep = np.unique(np.round(flat, 4), axis=0, return_index=True)
@@ -77,8 +82,10 @@ for a in range(NB):
         if dist > 0.08 * size:
             continue                              # far from both bones' skin: not their joint
         err[a, b] = err[b, a] = r + 0.05 * dist; joint[a, b] = joint[b, a] = c
-# minimum spanning tree (Prim) from bone 0
-parent = [-1] * NB; inside = {0}
+# minimum spanning tree (Prim), from the bone joined to the most others (bone 0 can be the creature's place in the
+# world rather than a body part, joined to nothing)
+root = int(np.argmax(np.isfinite(err).sum(1)))
+parent = [-1] * NB; inside = {root}
 while len(inside) < NB:
     best = None
     for a in inside:
@@ -87,17 +94,18 @@ while len(inside) < NB:
             if best is None or err[a, b] < best[0]: best = (err[a, b], a, b)
     if best is None:
         rest = [b for b in range(NB) if b not in inside]
-        print("unattached (no relative rotation to any attached bone):", rest)
-        for b in rest: parent[b] = 0; inside.add(b)
+        print("unattached (joined to no attached bone; left as roots):", rest)
+        for b in rest: parent[b] = -1; inside.add(b)
         break
     _, a, b = best; parent[b] = a; inside.add(b)
 heads = [None] * NB
 for b in range(NB):
     heads[b] = joint[parent[b], b].tolist() if parent[b] >= 0 and np.isfinite(err[parent[b], b]) else None
 errs = [float(err[parent[b], b]) if parent[b] >= 0 else 0.0 for b in range(NB)]
-print("joint fit error: median %.5f, max %.5f" % (np.median(errs[1:]), max(errs[1:])))
+fit = [e for b, e in enumerate(errs) if parent[b] >= 0]
+print("root bone %d; joint fit error: median %.5f, max %.5f" % (root, np.median(fit), max(fit)))
 with open(out, "w") as f:
-    f.write("# solved from %d draws (%d distinct poses); joint fit error median %.5f\n" % (n, len(M), float(np.median(errs[1:]))))
+    f.write("# solved from %d draws (%d distinct poses); joint fit error median %.5f\n" % (n, len(M), float(np.median(fit))))
     for b in range(NB):
         h = heads[b] or [float("nan")] * 3
         f.write("%d %d %.6f %.6f %.6f\n" % (b, parent[b], *h))
