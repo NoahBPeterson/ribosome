@@ -7,7 +7,7 @@
 # against each other give fits that are exact but meaningless, far from both.
 #   blender -b -P tools/rig/solve.py -- bones.bin bones base out.txt model.gmdl
 # Writes Skeleton's text (src/core/gltf.h): one bone a line, "index parent x y z" (nan: unknown).
-import sys, json, struct, numpy as np
+import os, sys, json, struct, numpy as np
 argv = sys.argv[sys.argv.index("--") + 1:]
 path, NB, base, out, gmdl = argv[0], int(argv[1]), int(argv[2]), argv[3], argv[4]
 def parse(d):
@@ -79,7 +79,7 @@ for a in range(NB):
         c, *_ = np.linalg.lstsq(A, y, rcond=None)
         r = np.sqrt(np.mean((A @ c - y) ** 2))
         dist = near(c, a, b)
-        if dist > 0.08 * size:
+        if dist > float(os.environ.get("NEAR", 0.08)) * size:   # NEAR: looser when the model is not the one drawn
             continue                              # far from both bones' skin: not their joint
         err[a, b] = err[b, a] = r + 0.05 * dist; joint[a, b] = joint[b, a] = c
 # minimum spanning tree (Prim), from the bone joined to the most others (bone 0 can be the creature's place in the

@@ -660,6 +660,12 @@ void** g_deviceVtbl = nullptr;  // the hooked device's vtable (StartBoneCapture 
 
 void CaptureBones(UINT vertices)
 {
+    if (g_captureVertices == 1) {  // survey: log each mesh size drawn (of 1000 vertices or more), once
+        static std::set<UINT> seen;
+        if (vertices >= 1000 && seen.insert(vertices).second)
+            Log("bones: a draw of %u vertices", vertices);
+        return;
+    }
     if (!g_captureVertices || vertices != g_captureVertices || g_captured >= kCaptureMax)
         return;
     if (g_captureFile == INVALID_HANDLE_VALUE) {
