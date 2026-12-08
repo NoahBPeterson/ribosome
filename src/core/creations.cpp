@@ -368,8 +368,27 @@ int CreationsExport(lua_State* L)
     Image texture, normal;
     bool textured = load(colorKey, L".raster", "texture", true, texture);
     bool bumped = load(normalKey, L".normal.raster", "normal map", normalNamed, normal);
+    // <home>\skeletons\0x<id>.txt: the creature's real skeleton (Skeleton, gltf.h), when one was solved.
+    Skeleton skeleton;
+    bool skeletal = false;
+    {
+        wchar_t sk[48];
+        swprintf(sk, 48, L"skeletons\\0x%08x.txt", id);
+        HANDLE f = CreateFileW((HomeDir() + sk).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            std::string text(GetFileSize(f, nullptr), '\0');
+            DWORD got = 0;
+            ReadFile(f, text.data(), DWORD(text.size()), &got, nullptr);
+            CloseHandle(f);
+            std::string why;
+            skeletal = ParseSkeleton(text, skeleton, why);
+            if (!skeletal)
+                Log("creations: %s: its skeleton file isn't used: %s", name, why.c_str());
+        }
+    }
     std::vector<uint8_t> glb;
-    if (!WriteGlb(model, textured ? &texture : nullptr, bumped ? &normal : nullptr, name, glb, error))
+    if (!WriteGlb(model, textured ? &texture : nullptr, bumped ? &normal : nullptr, name, glb, error,
+                  skeletal ? &skeleton : nullptr))
         return fail(error);
     std::wstring path = base + L".glb";
     HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

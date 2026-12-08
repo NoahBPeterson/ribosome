@@ -3,6 +3,7 @@
 // creations.cpp.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -42,7 +43,16 @@ constexpr uint32_t kGroupColorTexture = 0x40622900, kGroupNormalTexture = 0x4062
 // the normal map, when given, as its normal texture (green flipped to glTF's +Y up) whose alpha, Spore's specular
 // strength, is also the KHR_materials_specular texture.
 // Spore's Z-up coordinates become glTF's Y-up. False (and `error`) when the model can't be read.
+// A creature's real skeleton: each bone's parent (-1 for a root) and its joint with the parent in Spore's model
+// space (NaN where unknown: a root's). Solved from the bone matrices the game draws the creature with (Ribosome's
+// [debug] bone_capture; tools/rig/solve.py); as text, one bone a line: "index parent x y z".
+struct Skeleton {
+    std::vector<int> parent;
+    std::vector<std::array<float, 3>> head;
+};
+bool ParseSkeleton(const std::string& text, Skeleton& out, std::string& error);
+
 bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Image* normal, const std::string& name,
-              std::vector<uint8_t>& glb, std::string& error);
+              std::vector<uint8_t>& glb, std::string& error, const Skeleton* skeleton = nullptr);
 
 }  // namespace ribosome

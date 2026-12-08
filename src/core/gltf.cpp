@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 
@@ -579,8 +581,30 @@ bool ReadModelInfo(const std::vector<uint8_t>& gmdl, ModelInfo& out, std::string
     return true;
 }
 
+bool ParseSkeleton(const std::string& text, Skeleton& out, std::string& error)
+{
+    out = Skeleton();
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        std::string line = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        at = end == std::string::npos ? text.size() : end + 1;
+        if (line.empty() || line[0] == '#')
+            continue;
+        int index = 0, parent = 0;
+        char x[32], y[32], z[32];
+        if (sscanf(line.c_str(), "%d %d %31s %31s %31s", &index, &parent, x, y, z) != 5 || index != int(out.parent.size()))
+            return error = "skeleton line " + std::to_string(out.parent.size()) + " isn't \"index parent x y z\"", false;
+        out.parent.push_back(parent);
+        out.head.push_back({float(atof(x)), float(atof(y)), float(atof(z))});
+    }
+    if (out.parent.empty())
+        return error = "the skeleton has no bones", false;
+    return true;
+}
+
 bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Image* normal, const std::string& name,
-              std::vector<uint8_t>& glb, std::string& error)
+              std::vector<uint8_t>& glb, std::string& error, const Skeleton* skeleton)
 {
     if (texture && texture->rgba.empty())
         texture = nullptr;
@@ -771,6 +795,16 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Imag
         std::vector<std::array<float, 3>> head;
         std::vector<int> parent;
         rig.Solve(joints, head, parent);
+        // A real skeleton, when given, replaces the estimate (a root's unknown joint keeps the estimated one).
+        bool real = skeleton && skeleton->parent.size() >= joints;
+        if (real)
+            for (uint32_t j = 0; j < joints; ++j) {
+                int p = skeleton->parent[j];
+                parent[j] = p >= 0 && uint32_t(p) < joints && uint32_t(p) != j ? p : -1;
+                const std::array<float, 3>& h = skeleton->head[j];
+                if (std::isfinite(h[0]) && std::isfinite(h[1]) && std::isfinite(h[2]))
+                    head[j] = {h[0], h[2], -h[1]};  // Z-up to Y-up
+            }
         std::vector<std::vector<uint32_t>> children(joints);
         std::vector<uint32_t> roots;
         for (uint32_t j = 0; j < joints; ++j)
@@ -805,7 +839,7 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Imag
         for (uint32_t j = 0; j < joints; ++j)
             all[j] = j;
         skins = ",\"skins\":[{\"name\":\"skeleton\",\"skeleton\":1,\"inverseBindMatrices\":" + std::to_string(a) +
-                ",\"joints\":[" + list(all) + "],\"extras\":{\"bindPose\":\"estimated from the weights\"}}]";
+                ",\"joints\":[" + list(all) + "],\"extras\":{\"bindPose\":\"" + std::string(real ? "solved from the game's bone matrices" : "estimated from the weights") + "\"}}]";
     } else {
         nodes += "}";
     }

@@ -1,5 +1,5 @@
 // export-test: src/core/gltf.cpp outside the game, on files taken out of a package.
-//   export-test model.gmdl [texture.raster [normal.raster]] out.glb
+//   export-test [--skeleton bones.txt] model.gmdl [texture.raster [normal.raster]] out.glb
 // Prints what the model holds and writes the .glb (and out.png, the texture, when one is given).
 #include <cstdio>
 #include <fstream>
@@ -27,6 +27,19 @@ static bool Save(const std::string& path, const std::vector<uint8_t>& data)
 
 int main(int argc, char** argv)
 {
+    ribosome::Skeleton skeleton;
+    bool skeletal = false;
+    if (argc > 2 && std::string(argv[1]) == "--skeleton") {
+        std::vector<uint8_t> text;
+        std::string why;
+        if (!Load(argv[2], text) || !ribosome::ParseSkeleton(std::string(text.begin(), text.end()), skeleton, why)) {
+            fprintf(stderr, "skeleton: %s\n", why.empty() ? "can't read it" : why.c_str());
+            return 1;
+        }
+        skeletal = true;
+        argv += 2;
+        argc -= 2;
+    }
     if (argc < 3 || argc > 5) {
         fprintf(stderr, "usage: export-test model.gmdl [texture.raster [normal.raster]] out.glb\n");
         return 2;
@@ -69,7 +82,7 @@ int main(int argc, char** argv)
         Save(out.substr(0, out.rfind('.')) + ".png", ribosome::EncodePng(image));
     }
     std::vector<uint8_t> glb;
-    if (!ribosome::WriteGlb(gmdl, tex, bumps, "creation", glb, error)) {
+    if (!ribosome::WriteGlb(gmdl, tex, bumps, "creation", glb, error, skeletal ? &skeleton : nullptr)) {
         fprintf(stderr, "glb: %s\n", error.c_str());
         return 1;
     }

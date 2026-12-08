@@ -51,11 +51,12 @@ enum Slot {
     kUpdateSurface = 30, kGetRenderTargetData = 32, kStretchRect = 34, kColorFill = 35, kSetRenderTarget = 37,
     kGetRenderTarget = 38, kSetDepthStencil = 39, kGetDepthStencil = 40, kClear = 43, kSetViewport = 47,
     kSetTexture = 65, kSetScissorRect = 75, kDrawPrimitive = 81, kDrawIndexedPrimitive = 82,
-    kDrawPrimitiveUP = 83, kDrawIndexedPrimitiveUP = 84,
+    kDrawPrimitiveUP = 83, kDrawIndexedPrimitiveUP = 84, kSetVertexShaderConstantF = 94,
 };
 constexpr int kSwapChainPresent = 3;
 
 void* g_real[128];  // original device functions, by slot
+unsigned long long g_frameNumber = 0;  // Presents so far (bone capture)
 void* g_realSwapPresent = nullptr;
 struct Hooked {
     int slot;
@@ -428,6 +429,7 @@ void AfterPresent(IDirect3DDevice9* dev)
 
 H(HRESULT, HPresent, const RECT* a, const RECT* b, HWND w, const RGNDATA* r)
 {
+    ++g_frameNumber;
     BeforePresent("the device");
     LONGLONG before = Now();
     HRESULT hr = REAL(kPresent, HRESULT, const RECT*, const RECT*, HWND, const RGNDATA*)(dev, a, b, w, r);
@@ -634,9 +636,50 @@ H(HRESULT, HDrawPrimitive, D3DPRIMITIVETYPE t, UINT a, UINT b)
     return REAL(kDrawPrimitive, HRESULT, D3DPRIMITIVETYPE, UINT, UINT)(dev, t, a, b);
 }
 
+// Bone capture ([debug] bone_capture=<vertex count>, for working out creatures' skeletons): a copy of the vertex
+// shader's 256 constant registers is kept, and each draw of a mesh with that many vertices appends them to
+// <home>\bones.bin (u32 frame, u32 vertices, 256 x float4), at most kCaptureMax records. Spore's skinning shader
+// reads each creature's bone matrices from those registers (SkinBones, 3 float4 rows a bone).
+UINT g_captureVertices = 0;
+float g_vsConst[256][4];
+HANDLE g_captureFile = INVALID_HANDLE_VALUE;
+unsigned g_captured = 0;
+constexpr unsigned kCaptureMax = 4000;
+
+H(HRESULT, HSetVertexShaderConstantF, UINT start, const float* data, UINT count)
+{
+    if (g_captureVertices && data && start < 256) {
+        UINT n = start + count > 256 ? 256 - start : count;
+        memcpy(&g_vsConst[start][0], data, n * 16);
+    }
+    return REAL(kSetVertexShaderConstantF, HRESULT, UINT, const float*, UINT)(dev, start, data, count);
+}
+
+void CaptureBones(UINT vertices)
+{
+    if (!g_captureVertices || vertices != g_captureVertices || g_captured >= kCaptureMax)
+        return;
+    if (g_captureFile == INVALID_HANDLE_VALUE) {
+        g_captureFile = CreateFileW((HomeDir() + L"bones.bin").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                                    CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (g_captureFile == INVALID_HANDLE_VALUE)
+            return;
+        Log("bones: capturing the constants of draws of %u vertices to bones.bin", vertices);
+    }
+    uint32_t head[2] = {uint32_t(g_frameNumber), vertices};
+    DWORD w = 0;
+    WriteFile(g_captureFile, head, sizeof head, &w, nullptr);
+    WriteFile(g_captureFile, g_vsConst, sizeof g_vsConst, &w, nullptr);
+    if (++g_captured == kCaptureMax) {
+        CloseHandle(g_captureFile);
+        Log("bones: %u draws captured", g_captured);
+    }
+}
+
 H(HRESULT, HDrawIndexedPrimitive, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc)
 {
     CountDraw();
+    CaptureBones(nv);
     return REAL(kDrawIndexedPrimitive, HRESULT, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT)(dev, t, bv, mi, nv, si, pc);
 }
 
@@ -719,6 +762,14 @@ void Install(IDirect3DDevice9* dev)
         }
         ok += Patch(vtbl, h.slot, h.hook, &g_real[h.slot]);
         g_hooked.push_back({h.slot, h.hook});
+    }
+    if (int v = IniInt(L"debug", L"bone_capture", 0); v > 0) {
+        g_captureVertices = UINT(v);
+        if (void* after = HotPatch(vtbl[kSetVertexShaderConstantF], (void*)&HSetVertexShaderConstantF))
+            g_real[kSetVertexShaderConstantF] = after;
+        else
+            Patch(vtbl, kSetVertexShaderConstantF, (void*)&HSetVertexShaderConstantF, &g_real[kSetVertexShaderConstantF]);
+        Log("bones: capture on for draws of %u vertices", g_captureVertices);
     }
     Log("hooks: device %p, vtable %p; SetTexture calls %p in %s", (void*)dev, (void*)vtbl, g_real[kSetTexture],
         ModuleOf(g_real[kSetTexture]).c_str());
