@@ -733,7 +733,7 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Imag
     std::string images, extra;
     if (texture || normal) {
         // Images and textures in the same order: the color, then the normal map.
-        std::string imageList, textureList, color, bumps;
+        std::string imageList, textureList, color, bumps, extensions;
         auto add = [&](const Image& image) {
             std::vector<uint8_t> png = EncodePng(image);
             int v = view(Append(bin, png), png.size(), 0);
@@ -746,18 +746,22 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Imag
         if (texture)
             color = ",\"baseColorTexture\":{\"index\":" + add(*texture) + "}";
         if (normal) {
-            // Spore's Y runs along +v (down the image), glTF's up it: green is flipped. Its alpha isn't a normal's.
+            // Spore's Y runs along +v (down the image), glTF's up it: green is flipped. The alpha is the specular
+            // strength (the baked creatures' shader multiplies its specular strength and gloss by it), which
+            // KHR_materials_specular reads from a texture's alpha: the same image serves both.
             Image n = *normal;
-            for (size_t i = 0; i + 3 < n.rgba.size(); i += 4) {
+            for (size_t i = 0; i + 3 < n.rgba.size(); i += 4)
                 n.rgba[i + 1] = uint8_t(255 - n.rgba[i + 1]);
-                n.rgba[i + 3] = 255;
-            }
-            bumps = ",\"normalTexture\":{\"index\":" + add(n) + "}";
+            std::string index = add(n);
+            bumps = ",\"normalTexture\":{\"index\":" + index + "}";
+            extensions = ",\"extensions\":{\"KHR_materials_specular\":{\"specularTexture\":{\"index\":" + index + "}}}";
         }
         images = ",\"images\":[" + imageList + "]" +
                  ",\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987}],\"textures\":[" + textureList + "]" +
                  ",\"materials\":[{\"name\":" + JsonString(name) + ",\"pbrMetallicRoughness\":{\"metallicFactor\":0," +
-                 "\"roughnessFactor\":0.8" + color + "}" + bumps + "}]";
+                 "\"roughnessFactor\":0.8" + color + "}" + bumps + extensions +
+                 ",\"extras\":{\"sporeBaseColorAlpha\":\"tint mask: where the skin's markings are, which the editor recolors\"," +
+                 "\"sporeNormalAlpha\":\"specular strength and gloss\"}}]";
     }
     // Nodes: 0 the model (mesh and skin), 1 the skeleton's root, then one per bone (node 2 + j) in the estimated
     // tree (Rig), each placed relative to its parent.
@@ -806,7 +810,8 @@ bool WriteGlb(const std::vector<uint8_t>& gmdl, const Image* texture, const Imag
         nodes += "}";
     }
     Pad4(bin);
-    std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ribosome\"},\"scene\":0,\"scenes\":[{\"nodes\":[0" +
+    std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ribosome\"}," +
+                       std::string(normal ? "\"extensionsUsed\":[\"KHR_materials_specular\"]," : "") + "\"scene\":0,\"scenes\":[{\"nodes\":[0" +
                        std::string(joints ? ",1" : "") + "]}],\"nodes\":[" + nodes + "],\"meshes\":[{\"name\":" +
                        JsonString(name) + ",\"primitives\":[" + primitives + "]}],\"accessors\":[" + accessors +
                        "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) +
