@@ -32,6 +32,15 @@
 //   shot <name>            save the screen as <home>\drive\<name>.png, and wait until it is written
 //   quit                   save the mods' storage and end the game
 //   ini <section> <key> <value>  set in ribosome.ini by tools/drive.sh before the game starts (skipped here)
+//   capture <vertices>     record the bone matrices of each draw of a mesh with that many vertices to
+//                          <home>\bones.bin, as [debug] bone_capture does from the start (d3dhooks.cpp)
+//   play                   only as the first line: someone plays. The game keeps the real mouse and keyboard
+//                          (under Wine too); the drive's own keys still count as held, so it can press what the
+//                          player can't (F11 is a macOS shortcut)
+//
+// Live requests: after its steps, a drive keeps going. Each <home>\drive.request that appears (checked twice a
+// second) is read, deleted and run, step by step as drive.txt is; a failed step there is logged ("drive: request
+// FAILED ...") and doesn't end the game. A game started once can so be steered for the rest of its run.
 //
 // Each step is logged ("drive: 3/9 click 0.5 0.62"). A wait that runs out logs "drive: FAILED ...", saves the
 // screen as <home>\drive\failed.png and ends the game; the last line is "drive: done" or "drive: FAILED ...", which tools/drive.sh waits for. Input goes through
@@ -561,12 +570,38 @@ bool Run(const Step& s, std::string& why)
         bool ok = Until([&] { return ShotsSaved() > before; });
         return ok || (why = "the screenshot wasn't saved within the timeout", false);
     }
+    if (s.verb == "capture") {
+        unsigned vertices = unsigned(strtoul(s.rest.c_str(), nullptr, 10));
+        if (!vertices)
+            return why = "capture needs a vertex count", false;
+        return StartBoneCapture(vertices) || (why = "the device isn't hooked yet", false);
+    }
     if (s.verb == "quit") {
         Log("drive: done");
         Quit();
         return true;
     }
     return why = "unknown step \"" + s.verb + "\"", false;
+}
+
+void ParseSteps(std::istream& f, std::vector<Step>& out)
+{
+    std::string line;
+    int number = 0;
+    while (std::getline(f, line)) {
+        ++number;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        size_t start = line.find_first_not_of(" \t");
+        if (start == std::string::npos || line[start] == '#')
+            continue;
+        line = line.substr(start);
+        Step s{number, line, "", ""};
+        size_t space = line.find(' ');
+        s.verb = line.substr(0, space);
+        s.rest = space == std::string::npos ? "" : line.substr(space + 1);
+        out.push_back(s);
+    }
 }
 
 DWORD WINAPI Drive(void* p)
@@ -593,7 +628,34 @@ DWORD WINAPI Drive(void* p)
     }
     Log("drive: done");
     delete steps;
-    return 0;
+    // live requests, for the rest of the game's run
+    std::wstring request = HomeDir() + L"drive.request";
+    for (;;) {
+        Sleep(500);
+        if (GetFileAttributesW(request.c_str()) == INVALID_FILE_ATTRIBUTES)
+            continue;
+        Sleep(100);  // let whoever writes it finish
+        std::vector<Step> more;
+        {
+            std::ifstream f(request.c_str());
+            ParseSteps(f, more);
+        }
+        DeleteFileW(request.c_str());
+        Log("drive: request of %u steps", unsigned(more.size()));
+        g_stepFrom = LogLineCount();
+        for (size_t i = 0; i < more.size(); ++i) {
+            const Step& s = more[i];
+            uint64_t began = LogLineCount();
+            Log("drive: request %u/%u %s", unsigned(i + 1), unsigned(more.size()), s.text.c_str());
+            std::string why;
+            if (!Run(s, why)) {
+                Log("drive: request FAILED at line %d (%s): %s", s.line, s.text.c_str(), why.c_str());
+                break;
+            }
+            g_stepFrom = began;
+        }
+        Log("drive: request done");
+    }
 }
 
 }  // namespace
@@ -724,26 +786,24 @@ void StartDrive(const GameBuild& build)
     if (!f)
         return;
     auto* steps = new std::vector<Step>;
-    std::string line;
-    int number = 0;
-    while (std::getline(f, line)) {
-        ++number;
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        size_t start = line.find_first_not_of(" \t");
-        if (start == std::string::npos || line[start] == '#')
-            continue;
-        line = line.substr(start);
-        Step s{number, line, "", ""};
-        size_t space = line.find(' ');
-        s.verb = line.substr(0, space);
-        s.rest = space == std::string::npos ? "" : line.substr(space + 1);
-        steps->push_back(s);
-    }
-    Log("drive: %u steps from drive.txt", unsigned(steps->size()));
+    ParseSteps(f, *steps);
+    bool play = !steps->empty() && (*steps)[0].verb == "play";
+    if (play)
+        steps->erase(steps->begin());
+    Log("drive: %u steps from drive.txt%s", unsigned(steps->size()), play ? "; someone plays" : "");
     if (OnWine()) {
-        PatchWineInput();
-        g_ownKeysOnly = true;
+        if (play) {
+            // the real keys stay, and the drive's count as held too; the mouse is the player's
+            g_getAsyncKeyState = reinterpret_cast<KeyStateFn>(
+                PatchUser32Import("GetAsyncKeyState", reinterpret_cast<void*>(DriveGetAsyncKeyState)));
+            g_getKeyState =
+                reinterpret_cast<KeyStateFn>(PatchUser32Import("GetKeyState", reinterpret_cast<void*>(DriveGetKeyState)));
+            if (!g_getAsyncKeyState) g_getAsyncKeyState = GetAsyncKeyState;
+            if (!g_getKeyState) g_getKeyState = GetKeyState;
+        } else {
+            PatchWineInput();
+            g_ownKeysOnly = true;
+        }
     }
     HANDLE t = CreateThread(nullptr, 0, Drive, steps, 0, nullptr);
     if (t)

@@ -210,6 +210,9 @@ std::string AppModeName(unsigned id);
 
 // ---- test drives (drive.cpp): <home>\drive.txt, when present, steers the game (see the file's header) ----
 void StartDrive(const GameBuild& build);
+// Start recording bone matrices of draws of meshes with this many vertices (d3dhooks.cpp); false before the
+// device is hooked.
+bool StartBoneCapture(unsigned vertices);
 // The game's UI windows, for drives (uitree.cpp): ServeUiQuery runs after each Present; UiAsk, on the drive's
 // thread, finds the nth visible window with that text or ID (0x...) and gives its centre as fractions of the
 // screen, or (dump) logs every visible window (2: hidden ones too, marked).

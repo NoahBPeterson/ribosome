@@ -6,6 +6,11 @@
 #                                         exit or the timeout, and copy ribosome.log and the screenshots into
 #                                         work/drive/<script name>/
 #   tools/drive-cx.sh mods DIR...         copy mod folders into ribosome/mods/
+#   tools/drive-cx.sh live [-d] SCRIPT [secs]  as run, but the game stays up after "drive: done" (a script whose
+#                                         first line is `play` leaves the mouse and keys to whoever plays)
+#   tools/drive-cx.sh send STEPS [secs=120]  run drive steps (a file, or `-` for stdin) in the running game
+#                                         (<home>\drive.request) and print what it logged meanwhile
+#   tools/drive-cx.sh stop                close the game and collect the log and screenshots as run does
 # Input goes to the game's window as posted messages (src/core/drive.cpp): the drive never moves this Mac's
 # cursor or needs Spore in front. The Steam build needs the Steam client running and signed in in the bottle;
 # this starts it when it isn't.
@@ -68,7 +73,24 @@ EOF
 case $1 in
   install) close_game; install ;;
   mods) shift; for d in "$@"; do cp -R $d "$HOME_/mods/" || exit 1; echo "copied ${d:t}"; done ;;
-  run)
+  send)
+    [[ -z $(game_pids) ]] && { echo "Spore isn't running"; exit 1; }
+    from=$(wc -l < "$LOG"); f=$2; secs=${3:-120}
+    [[ $f == - ]] && { f=$(mktemp); cat > $f; }
+    cp $f "$HOME_/drive.request.tmp" && mv -f "$HOME_/drive.request.tmp" "$HOME_/drive.request"
+    t0=$SECONDS; end=timeout
+    while (( SECONDS - t0 < secs )); do
+      sleep 1
+      [[ -z $(game_pids) ]] && { end=exited; break; }
+      tail -n +$((from + 1)) "$LOG" | rg -q 'drive: request (done|FAILED)' && { end=done; break; }
+    done
+    tail -n +$((from + 1)) "$LOG" | rg -v 'perf:|ui-test: tick' | cut -c1-220
+    echo "END $end" ;;
+  stop)
+    close_game; res=$ROOT/work/drive/live; rm -rf $res; mkdir -p $res; rm -f "$HOME_/drive.txt"
+    for f in "$LOG" "$LOG.1" "$HOME_/drive/"*.png(N); do [[ -f $f ]] && cp "$f" $res/; done; echo "$res:"; ls $res ;;
+  run|live)
+    live=0; [[ $1 == live ]] && live=1
     shift; dep=0; [[ $1 == -d ]] && { dep=1; shift; }
     [[ -f $1 ]] || { sed -n 2,10p $0; exit 2; }
     name=${1:t:r}; res=$ROOT/work/drive/$name; secs=${2:-300}
@@ -76,7 +98,7 @@ case $1 in
     (( dep )) && { install || exit 1; }
     steam_up || exit 1
     mkdir -p "$HOME_/drive"; rm -f "$HOME_/drive/"*.png(N)
-    cp $1 "$HOME_/drive.txt"
+    cp $1 "$HOME_/drive.txt"; rm -f "$HOME_/drive.request"
     while read -r l; do
       [[ $l =~ '^[[:space:]]*ini[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+(.*[^[:space:]])' ]] &&
         { set_ini $match[1] $match[2] $match[3]; echo "ribosome.ini: [$match[1]] $match[2]=$match[3]"; }
@@ -99,6 +121,7 @@ case $1 in
       fi
       [[ $end == exited ]] && break
     done
+    (( live )) && [[ $end == done ]] && { echo "END done; Spore stays up (send, stop)"; exit 0; }
     sleep 2
     [[ -n $(game_pids) ]] && { [[ $end != done ]] && echo "stopping Spore: $end"; close_game >/dev/null; }
     wait $launcher 2>/dev/null

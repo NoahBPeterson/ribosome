@@ -655,6 +655,8 @@ H(HRESULT, HSetVertexShaderConstantF, UINT start, const float* data, UINT count)
     return REAL(kSetVertexShaderConstantF, HRESULT, UINT, const float*, UINT)(dev, start, data, count);
 }
 
+void** g_deviceVtbl = nullptr;  // the hooked device's vtable (StartBoneCapture hooks one more slot later)
+
 void CaptureBones(UINT vertices)
 {
     if (!g_captureVertices || vertices != g_captureVertices || g_captured >= kCaptureMax)
@@ -763,14 +765,9 @@ void Install(IDirect3DDevice9* dev)
         ok += Patch(vtbl, h.slot, h.hook, &g_real[h.slot]);
         g_hooked.push_back({h.slot, h.hook});
     }
-    if (int v = IniInt(L"debug", L"bone_capture", 0); v > 0) {
-        g_captureVertices = UINT(v);
-        if (void* after = HotPatch(vtbl[kSetVertexShaderConstantF], (void*)&HSetVertexShaderConstantF))
-            g_real[kSetVertexShaderConstantF] = after;
-        else
-            Patch(vtbl, kSetVertexShaderConstantF, (void*)&HSetVertexShaderConstantF, &g_real[kSetVertexShaderConstantF]);
-        Log("bones: capture on for draws of %u vertices", g_captureVertices);
-    }
+    g_deviceVtbl = vtbl;
+    if (int v = IniInt(L"debug", L"bone_capture", 0); v > 0)
+        StartBoneCapture(unsigned(v));
     Log("hooks: device %p, vtable %p; SetTexture calls %p in %s", (void*)dev, (void*)vtbl, g_real[kSetTexture],
         ModuleOf(g_real[kSetTexture]).c_str());
     IDirect3DSwapChain9* sc = nullptr;
@@ -846,6 +843,28 @@ void StartDeviceHooks(const GameBuild& build)
     HANDLE t = CreateThread(nullptr, 0, WaitForDevice, nullptr, 0, nullptr);
     if (t)
         CloseHandle(t);
+}
+
+// A new capture (bones.bin is started over); the constants hook goes in on the first one. The constants seen so
+// far are unknown, so draws are recorded only after a frame has set them again.
+bool StartBoneCapture(unsigned vertices)
+{
+    if (!g_deviceVtbl)
+        return false;
+    if (!g_real[kSetVertexShaderConstantF]) {
+        if (void* after = HotPatch(g_deviceVtbl[kSetVertexShaderConstantF], (void*)&HSetVertexShaderConstantF))
+            g_real[kSetVertexShaderConstantF] = after;
+        else
+            Patch(g_deviceVtbl, kSetVertexShaderConstantF, (void*)&HSetVertexShaderConstantF,
+                  &g_real[kSetVertexShaderConstantF]);
+    }
+    if (g_captureFile != INVALID_HANDLE_VALUE && g_captured < kCaptureMax)
+        CloseHandle(g_captureFile);
+    g_captureFile = INVALID_HANDLE_VALUE;
+    g_captured = 0;
+    g_captureVertices = UINT(vertices);
+    Log("bones: capture on for draws of %u vertices", g_captureVertices);
+    return true;
 }
 
 }  // namespace ribosome
