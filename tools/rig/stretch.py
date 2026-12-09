@@ -2,7 +2,8 @@
 # how far each triangle edge stretches or shrinks from its rest length. Needs numpy (Blender's python has it).
 #   python stretch.py model.gmdl bones.bin [more bones.bin ...]
 # Prints the score (the share of edges, over all poses, more than 30% off their rest length), the worst poses, and
-# which bones own the edges that go wrong most often.
+# which bones own the edges that go wrong most often. Also the cracks: how far apart copies of one point (a vertex stored
+# once per texture seam) drift, which edge lengths can't show.
 import sys, os, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gmdl import parse
 
@@ -35,12 +36,15 @@ def measure(gpath, bpaths, limit=0.3):
     E = np.unique(np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1), axis=0)
     rest = np.linalg.norm(pos[E[:, 0]] - pos[E[:, 1]], axis=1); E = E[rest > 1e-6]; rest = rest[rest > 1e-6]
     M = np.concatenate([poses(b, nb) for b in bpaths])
+    _, first, same = np.unique(np.round(pos / np.ptp(pos, axis=0).max() * 1e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    twin = first[same.ravel()]; crack = []
     bad_edges = np.zeros(len(E)); per_pose = []; used = np.unique(bi[bw > 0])
     for r in range(len(M)):
         P = skin(pos, bi, bw, M[r])
         dets = np.linalg.det(M[r][used, :, :3]); det = dets[0]
         if not 0.05 < det < 20 or np.abs(dets / det - 1).max() > 0.5: continue                        # not a pose of this creature (another draw's record)
         s = det ** (1 / 3)                                      # the creature's scale
+        crack.append(np.linalg.norm(P - P[twin], axis=1).max() / s)
         ratio = np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1) / rest / s
         bad = np.abs(np.log(ratio)) > np.log(1 + limit)
         bad_edges += bad; per_pose.append((bad.mean(), float(np.abs(np.log(ratio)).max())))
@@ -48,7 +52,7 @@ def measure(gpath, bpaths, limit=0.3):
     owner = bi[np.arange(len(bi)), bw.argmax(1)]
     by_bone = np.zeros(nb)
     np.add.at(by_bone, owner[E[:, 0]], bad_edges / 2); np.add.at(by_bone, owner[E[:, 1]], bad_edges / 2)
-    return dict(poses=len(per_pose), edges=len(E), score=float(per_pose[:, 0].mean()), per_pose=per_pose,
+    return dict(poses=len(per_pose), edges=len(E), score=float(per_pose[:, 0].mean()), per_pose=per_pose, crack=np.array(crack),
                 by_bone=by_bone / max(bad_edges.sum(), 1))
 
 if __name__ == '__main__':
@@ -58,5 +62,6 @@ if __name__ == '__main__':
     print("score: %.3f%% of edges are more than 30%% off their rest length (worst pose %.2f%%, median pose %.3f%%)" %
           (100 * r['score'], 100 * pp[:, 0].max(), 100 * np.median(pp[:, 0])))
     print("worst poses:", ", ".join("#%d %.2f%%" % (i, 100 * pp[i, 0]) for i in np.argsort(-pp[:, 0])[:6]))
+    print("cracks: widest %.4f, mean of each pose's widest %.4f" % (r['crack'].max(), r['crack'].mean()))
     top = np.argsort(-r['by_bone'])[:8]
     print("where:", ", ".join("bone %d %.0f%%" % (b, 100 * r['by_bone'][b]) for b in top if r['by_bone'][b] > 0.005))

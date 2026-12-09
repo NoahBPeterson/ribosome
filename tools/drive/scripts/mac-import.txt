@@ -1,7 +1,7 @@
 # A new creature-stage game as the creature Jamily under CrossOver (tools/drive-cx.sh), for a look at an imported
 # model (tools/import) installed for it: standing, walking and close up. As mac-creature.txt up to the planet.
 ini startup intro 0
-timeout 400
+timeout 600
 wait mode galaxy
 wait ui Play
 dismiss ui 0xfffffff1
@@ -20,28 +20,22 @@ click ui 0x00ad0e52 until ui Choose A Theme
 click ui 0x05384d05 until ui Choose Your Difficulty Level
 click ui 0x05384d05 until ui Name Your Planet
 click ui 0x05951103 until mode creature
-sleep 25
 # the opening cinematic's check, then the tutorial's popups
-click 0.975 0.965
-sleep 3
-click 0.646 0.663
-sleep 2
-click 0.646 0.455
-sleep 2
-click 0.646 0.433
-sleep 2
+click ui 0x0445c99d until ui Welcome to Land!
+dismiss ui 0xfffffff1
 move 0.5 0.5
 wheel 15
 sleep 3
 shot import-stand
-click 0.75 0.62
-sleep 2
+key W 2500
 shot import-walk1
-sleep 1
+key D 700
+key W 2500
 shot import-walk2
-click 0.25 0.6
+key Left 2500
 sleep 2
-shot import-walk3
-sleep 5
+shot import-side
+key Left 2500
+sleep 4
 shot import-idle
 quit

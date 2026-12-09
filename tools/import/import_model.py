@@ -52,7 +52,7 @@ def main():
         jp = os.path.join(tmp, 'job.json'); json.dump(job, open(jp, 'w'))
         r = subprocess.run([blender(), '-b', '--factory-startup', '-P', os.path.join(HERE, 'build.py'), '--', jp],
                            capture_output=True, text=True)
-        keep = ('base model', 'skeleton:', 'tip of', 'weighting', 'model:', 'placed', 'heat weights', 'left zero', 'limb ', 'wrote ')
+        keep = ('base model', 'skeleton:', 'tip of', 'weighting', 'model:', 'placed', 'welded', 'heat weights', 'left zero', 'limb ', 'wrote ')
         for line in r.stdout.splitlines():
             if line.startswith(keep): print(line)
         if r.returncode or 'wrote ' not in r.stdout:

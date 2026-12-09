@@ -78,7 +78,7 @@ me = ob.data
 me.calc_loop_triangles()
 uvl = me.uv_layers.active.data
 key_to_index = {}
-P, N, T, SRC, tris = [], [], [], [], []     # one Spore vertex per (vertex, texture coordinate); SRC: its mesh vertex
+P, N, T, tris = [], [], [], []     # one Spore vertex per (vertex, texture coordinate)
 mw = ob.matrix_world
 nm = mw.to_3x3().inverted().transposed()
 for lt in me.loop_triangles:
@@ -92,7 +92,6 @@ for lt in me.loop_triangles:
             P.append(tuple(mw @ me.vertices[loop.vertex_index].co))
             N.append(tuple((nm @ loop.normal).normalized()))
             T.append((uv[0], 1.0 - uv[1]))
-            SRC.append(loop.vertex_index)
         tri.append(key_to_index[k])
     tris.append(tri)
 P = np.array(P); N = np.array(N); T = np.array(T); tris = np.array(tris, np.uint32)
@@ -133,10 +132,16 @@ for k in wb:
     if np.linalg.norm(t - h) > 1e-5: segs.append((k, h, t))
 print("weighting to %d bones" % len(segs))
 
-# ---- weights: bone heat on the welded mesh ----
-nv = len(me.vertices)
-Q = np.zeros((nv, 3)); Q[np.array(SRC)] = P
-wm = bpy.data.meshes.new("placed"); wm.from_pydata(Q.tolist(), [], [list(p.vertices) for p in me.polygons])
+# ---- weights: bone heat ----
+# glTF stores a vertex once per texture seam, so the imported mesh is in pieces; heat doesn't cross between pieces, and
+# each would move on its own. Weld by position first: copies of one point then share their weights.
+size = float(np.linalg.norm(cmax - cmin))
+_, first, weld = np.unique(np.round(P / (size * 1e-5)).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+SRC = weld.ravel()
+Q = P[first]; nv = len(Q)
+welded = [t for t in SRC[tris].tolist() if len(set(t)) == 3]
+print("welded %d vertices to %d" % (len(P), nv))
+wm = bpy.data.meshes.new("placed"); wm.from_pydata(Q.tolist(), [], welded)
 wo = bpy.data.objects.new("placed", wm); bpy.context.scene.collection.objects.link(wo)
 ad = bpy.data.armatures.new("rig"); ao = bpy.data.objects.new("rig", ad); bpy.context.scene.collection.objects.link(ao)
 bpy.context.view_layer.objects.active = ao; bpy.ops.object.mode_set(mode='EDIT')
