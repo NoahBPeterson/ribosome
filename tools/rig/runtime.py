@@ -90,3 +90,43 @@ def skeleton(blocks, transpose=False):
             if blocks[i]['flags'] & 2:
                 bones[n + k] = (bones[blocks[i]['parent']][1], blocks[i]['node'] - 1); k += 1
     return nspine, nodes, bones
+
+# ---- the whole record, to take apart and put together again ----
+def take(d):
+    """{head, payload, blocks: [{raw, tags: [(4 bytes, byte)], channels: [(u32, float, float)]}], flags, bones}"""
+    magic, version = struct.unpack_from('<II', d, 0)
+    ne, nv, nf = struct.unpack_from('<3I', d, 8); nb = struct.unpack_from('<I', d, 20)[0] if version >= 10 else 0
+    payload, o = rle(d, 24 if version >= 10 else 20, 0x80)
+    raws = [d[o + i * 0x8c:o + (i + 1) * 0x8c] for i in range(ne)]; o += ne * 0x8c
+    val = [d[o + 4 * i:o + 4 * i + 4] for i in range(nv)]; o += 4 * nv
+    vb = list(d[o:o + nv]); o += nv
+    sc = struct.unpack_from('<%dI' % nf, d, o); f0 = struct.unpack_from('<%df' % nf, d, o + 4 * nf)
+    f1 = struct.unpack_from('<%df' % nf, d, o + 8 * nf); o += 12 * nf
+    flags, = struct.unpack_from('<I', d, o); o += 4
+    blocks = []
+    for r in raws:                              # +0xc, +0xe: where the block's tags and channels start; +0x10, +0x11: counts
+        a, c, na, nc = struct.unpack_from('<HHBB', r, 0xc)
+        blocks.append(dict(raw=bytearray(r), tags=list(zip(val, vb))[a:a + na], channels=list(zip(sc, f0, f1))[c:c + nc]))
+    return dict(payload=payload, blocks=blocks, flags=flags, bones=d[o:])
+
+def put(k):
+    """The reverse of take: numbers every block's tags and channels again."""
+    from parts import pack
+    a = c = 0; tags = []; ch = []; raws = []
+    for b in k['blocks']:
+        r = bytearray(b['raw']); struct.pack_into('<HHBB', r, 0xc, a, c, len(b['tags']), len(b['channels']))
+        tags += b['tags']; ch += b['channels']; a = len(tags); c = len(ch); raws.append(bytes(r))
+    out = struct.pack('<6I', 0xabb455b7, 10, len(raws), len(tags), len(ch), len(k['bones']) // 0x38) + pack(k['payload']) + b''.join(raws)
+    out += b''.join(t for t, _ in tags) + bytes(x for _, x in tags)
+    for j, f in enumerate('Iff'): out += struct.pack('<%d%s' % (len(ch), f), *[x[j] for x in ch])
+    return out + struct.pack('<I', k['flags']) + k['bones']
+
+def drop(k, i):
+    """Take out part block i (its node goes with it; everything after is numbered one lower)."""
+    node, = struct.unpack_from('<h', k['blocks'][i]['raw'], 2); sub = k['blocks'][i]['raw'][10]; del k['blocks'][i]
+    for n, b in enumerate(k['blocks']):
+        v = list(struct.unpack_from('<4h', b['raw'], 0)); v[0] = n
+        if v[1] > node: v[1] -= 1
+        v[2] -= v[2] > i; v[3] = -1 if v[3] == i else v[3] - (v[3] > i)
+        struct.pack_into('<4h', b['raw'], 0, *v)
+        if sub and b['raw'][10] > sub: b['raw'][10] -= 1           # which of the model's parts this block is

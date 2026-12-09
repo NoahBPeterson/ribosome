@@ -17,12 +17,19 @@ def load(gpath):
     tris = np.array(ibs[ms[mi][0]]).reshape(-1, 3)
     return pos, bi, bw, tris
 
-def poses(bpath, nb):
+def rigid(M):
+    """Which palettes are poses: every bone turns and scales evenly, all by the same size. Some draws reuse the first
+    registers for something else, which would read as wildly turned head bones."""
+    A = M[..., :3]; G = A @ A.transpose(0, 1, 3, 2); s = np.trace(G, axis1=2, axis2=3) / 3
+    even = np.abs(G / np.maximum(s, 1e-9)[..., None, None] - np.eye(3)).max((1, 2, 3)) < 0.05
+    return even & (np.linalg.det(A) > 0).all(1) & (np.abs(s / np.maximum(np.median(s, 1), 1e-9)[:, None] - 1).max(1) < 0.05)
+
+def poses(bpath, used):
+    nb = int(max(used)) + 1
     d = np.fromfile(bpath, np.uint8); rec = 8 + 4096; n = len(d) // rec
-    C = d[:n * rec].reshape(n, rec)[:, 8:].copy().view(np.float32).reshape(n, 256, 4).astype(np.float64)
-    C = C[np.abs(C[:, 1:1 + 3 * nb, :3]).reshape(n, -1).max(1) < 4]
-    M = C[:, 1:1 + 3 * nb].reshape(len(C), nb, 3, 4)
-    _, keep = np.unique(np.round(M.reshape(len(M), -1), 3), axis=0, return_index=True)
+    M = d[:n * rec].reshape(n, rec)[:, 8:].copy().view(np.float32).reshape(n, 256, 4)[:, 1:1 + 3 * nb].astype(np.float64).reshape(n, nb, 3, 4)
+    M = M[rigid(M[:, used])]
+    _, keep = np.unique(np.round(M[:, used].reshape(len(M), -1), 3), axis=0, return_index=True)
     return M[np.sort(keep)]
 
 def skin(pos, bi, bw, M):
@@ -35,15 +42,14 @@ def measure(gpath, bpaths, limit=0.3):
     pos, bi, bw, tris = load(gpath); nb = int(bi.max()) + 1
     E = np.unique(np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1), axis=0)
     rest = np.linalg.norm(pos[E[:, 0]] - pos[E[:, 1]], axis=1); E = E[rest > 1e-6]; rest = rest[rest > 1e-6]
-    M = np.concatenate([poses(b, nb) for b in bpaths])
+    used = np.unique(bi[bw > 0])
+    M = np.concatenate([poses(b, used) for b in bpaths])
     _, first, same = np.unique(np.round(pos / np.ptp(pos, axis=0).max() * 1e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     twin = first[same.ravel()]; crack = []
-    bad_edges = np.zeros(len(E)); per_pose = []; used = np.unique(bi[bw > 0])
+    bad_edges = np.zeros(len(E)); per_pose = []
     for r in range(len(M)):
         P = skin(pos, bi, bw, M[r])
-        dets = np.linalg.det(M[r][used, :, :3]); det = dets[0]
-        if not 0.05 < det < 20 or np.abs(dets / det - 1).max() > 0.5: continue                        # not a pose of this creature (another draw's record)
-        s = det ** (1 / 3)                                      # the creature's scale
+        s = np.linalg.det(M[r][used[0], :, :3]) ** (1 / 3)        # the creature's scale
         crack.append(np.linalg.norm(P - P[twin], axis=1).max() / s)
         ratio = np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1) / rest / s
         bad = np.abs(np.log(ratio)) > np.log(1 + limit)

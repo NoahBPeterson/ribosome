@@ -6,7 +6,7 @@ import bpy, sys, struct, math, os, json
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'rig'))
-import dbpf, runtime, rtedit
+import dbpf, gmdl, runtime, rtedit
 sys.path.insert(0, HERE)
 import creature
 
@@ -163,6 +163,37 @@ Wv = [dict() for _ in range(nv)]
 for v in wm.vertices:
     for g in v.groups:
         if g.weight > 1e-4: Wv[v.index][names[g.group]] = g.weight
+# Even out the spine: heat gives ragged bands where the neck, chest and shoulders meet, which crease in a head turn.
+# Each vertex's place along the spine (the mean of its spine bones' places) is smoothed over the surface, and its spine
+# weight is dealt again by a bell around that place; the limbs' shares are smoothed a little.
+if job.get('spine_smooth', 30):
+    spine = [k for k, _, _ in segs if blocks[k]['type'] == 5]
+    place = {}; acc = 0.0
+    for k in range(nspine):
+        ln = float(np.linalg.norm(nodes[k + 1] - nodes[k])); place[k] = (acc + ln / 2, ln); acc += ln
+    edges = np.unique(np.sort(np.array([(t[a], t[b]) for t in welded for a, b in ((0, 1), (1, 2), (2, 0))]), axis=1), axis=0)
+    deg = np.maximum(np.bincount(edges.ravel(), minlength=nv), 1)
+    def smoothed(x, m, times):                  # weighted by m, so vertices without spine weight don't pull
+        num, den = x * m, m.astype(float).copy()
+        for _ in range(times):
+            n2 = num.copy() * 0; d2 = den.copy() * 0
+            for a, b in ((0, 1), (1, 0)):
+                np.add.at(n2, edges[:, a], num[edges[:, b]]); np.add.at(d2, edges[:, a], den[edges[:, b]])
+            num = (num + n2 / deg) / 2; den = (den + d2 / deg) / 2
+        return num / np.maximum(den, 1e-12)
+    S = np.array([sum(w.get(k, 0) for k in spine) for w in Wv])
+    t = np.array([sum(w.get(k, 0) * place[k][0] for k in spine) for w in Wv]) / np.maximum(S, 1e-9)
+    t = smoothed(t, S, int(job.get('spine_smooth', 30)))
+    limb = {k: smoothed(np.array([w.get(k, 0) for w in Wv]), np.ones(nv), 4) for k, _, _ in segs if k not in spine}
+    for i in range(nv):
+        w = {k: float(x[i]) for k, x in limb.items() if x[i] > 0.01}
+        share = max(0.0, 1 - sum(w.values()))
+        bell = {k: place[k][1] * math.exp(-0.5 * ((place[k][0] - t[i]) / max(0.75 * place[k][1], 0.05)) ** 2) for k in spine}
+        bell = dict(sorted(bell.items(), key=lambda kv: -kv[1])[:3])
+        bs = sum(bell.values())
+        if bs > 0:
+            for k, x in bell.items(): w[k] = w.get(k, 0) + share * x / bs
+        Wv[i] = w
 for w in Wv:                                   # "merge": {"from bone": "to bone"} moves one bone's weights to another
     for a, b in job.get('merge', {}).items():
         if int(a) in w: w[int(b)] = w.get(int(b), 0) + w.pop(int(a))
@@ -177,10 +208,65 @@ empty = 0
 for i in set(SRC):
     if not Wv[i]: Wv[i] = {nearest_bone(Q[i]): 1.0}; empty += 1
 print("heat weights: %d vertices, %d left empty (given the nearest bone)" % (nv, empty))
+WP = [dict(Wv[k]) for k in SRC]              # each vertex's weights
+
+# ---- the jaw ----
+# joints file, "jaw": {"bone": palette bone, "pivot": [y, z], "lip": [y, z], "width": half the mouth's width, "hinge":
+# [where along the line from pivot (0) to lip (1) the jaw starts to move, and where it moves fully], "rest": the degrees
+# the bone is turned when the mouth is shut, "floor": the lowest z, "dark": [u, v] of a dark spot for the mouth's inside}.
+# What lies below the lip's height follows the bone; the mesh is cut along the lip and a pouch closes the mouth behind it.
+jaw = joints.get('jaw')
+if jaw:
+    def ramp(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
+    (py, pz), (ly, lz) = jaw['pivot'], jaw['lip']; h0, h1 = jaw['hinge']
+    along = (P[:, 1] - py) / (ly - py)
+    wj = jaw.get('most', 1.0) * ramp((along - h0) / (h1 - h0)) * ramp((jaw['width'] - np.abs(P[:, 0])) / (0.6 * jaw['width'])) * (P[:, 2] > jaw['floor'])
+    low = P[tris].mean(1)[:, 2] < lz
+    ups, lows = set(tris[~low].ravel().tolist()), set(tris[low].ravel().tolist())
+    for i in lows - ups:
+        if wj[i] < 0.01: wj[i] = 0
+    # a vertex on the lip is in triangles above and below it (by its welded point, as its copies may each be in one)
+    upw, loww = {int(SRC[i]) for i in ups}, {int(SRC[i]) for i in lows}
+    P = list(map(np.array, P)); N = list(N); T = list(T); wl = {}
+    def add(p, nn, t, w): P.append(np.array(p)); N.append(nn); T.append(t); WP.append(w); return len(P) - 1
+    def jawed(w, x): q = {k: v * (1 - x) for k, v in w.items()}; q[jaw['bone']] = x; return q
+    ang = math.radians(-jaw.get('rest', 0)); cr, sr = math.cos(ang), math.sin(ang)
+    def shut(p, x):
+        dy, dz = p[1] - py, p[2] - pz
+        return p * (1 - x) + np.array([p[0], py + cr * dy - sr * dz, pz + sr * dy + cr * dz]) * x
+    lower = {}
+    for i in sorted(lows):
+        x = float(wj[i])
+        if x < 0.01: continue
+        if int(SRC[i]) in upw: lower[i] = add(shut(P[i], x), N[i], T[i], jawed(WP[i], x))
+        else: P[i] = shut(P[i], x); WP[i] = jawed(WP[i], x)
+    cut = tris.copy()
+    for k in np.where(low)[0]: cut[k] = [lower.get(int(v), int(v)) for v in tris[k]]
+    # the pouch, behind each lip edge: upper lip to a point inside the head to lower lip
+    edge_up = {}
+    for k in np.where(~low)[0]:
+        for a, b in ((0, 1), (1, 2), (2, 0)): edge_up[(int(SRC[tris[k][a]]), int(SRC[tris[k][b]]))] = (int(tris[k][a]), int(tris[k][b]))
+    dark = np.array(jaw['dark']); extra = []; pouch = {}
+    front = np.array([0.0, -1.0, 0.0])
+    def three(u, l, x):
+        key = (u, l)
+        if key not in pouch:
+            inner = np.array([P[u][0] * 0.6, P[u][1] + jaw.get('deep', 0.06) * x, P[u][2] + 0.01])
+            pouch[key] = (add(P[u], front, dark, WP[u]), add(inner, front, dark, jawed(WP[u], x * 0.5)), add(P[l], front, dark, WP[l]))
+        return pouch[key]
+    for k in np.where(low)[0]:
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            i, j = int(tris[k][a]), int(tris[k][b]); e = edge_up.get((int(SRC[j]), int(SRC[i])))
+            if not e or (i not in lower and j not in lower): continue
+            A = three(e[1], lower.get(i, i), float(wj[i])); B = three(e[0], lower.get(j, j), float(wj[j]))
+            for q in ((A[0], A[1], B[1]), (A[0], B[1], B[0]), (A[1], A[2], B[2]), (A[1], B[2], B[1])): extra += [q, q[::-1]]
+    tris = np.concatenate([cut, np.array(extra, np.uint32).reshape(-1, 3)]).astype(np.uint32)
+    P = np.array(P); N = np.array(N); T = np.array(T)
+    print("jaw: bone %d moves %d vertices; lip cut at %d, pouch of %d triangles" % (jaw['bone'], sum(jaw['bone'] in w for w in WP), len(lower), len(extra)))
 n = len(P)
 idx = np.zeros((n, 4), np.uint8); wt = np.zeros((n, 4), np.uint8)
 for i in range(n):
-    top = sorted(Wv[SRC[i]].items(), key=lambda kv: -kv[1])[:4]
+    top = sorted(WP[i].items(), key=lambda kv: -kv[1])[:4]
     tot = sum(x for _, x in top)
     q = [int(round(255 * x / tot)) for _, x in top]; q[0] += 255 - sum(q)
     for j, (k, _) in enumerate(top): idx[i, j] = 3 * k; wt[i, j] = q[j]     # the palette holds 3 rows per bone
@@ -210,6 +296,7 @@ put(2, idx); put(1, wt)
 for usage in el:
     if usage not in (0, 1, 2, 3, 5, 6): print("left zero: vertex element usage", usage)
 
+EYES = [struct.unpack_from('<I', b['raw'], 0x88)[0] for b, t in zip(runtime.take(rt)['blocks'], blocks) if any(x[0] == b'eye\0' for x in b['tags'])]
 # ---- the model file: one mesh in the base's format, with its material ----
 bits = 16 if n < 65536 else 32
 ib_bytes = tris.astype(np.uint16 if bits == 16 else np.uint32).tobytes()
@@ -221,6 +308,11 @@ g += d[fmt_at:fmt_end]
 vb = out.tobytes()
 g += struct.pack('<I', 1) + struct.pack('<3I', fi, n, len(vb)) + vb
 g += struct.pack('<2I', 0, 0) + struct.pack('<I', mat_ids[best]) + rest
+# the rigid parts' rest poses follow the skeleton's part blocks (eyes' records keep theirs: they hold something else)
+_, was = runtime.parse(open(job['base_skeleton'], 'rb').read())
+for (at, _, rig, _), o2, n2 in zip(gmdl.part_records(bytes(g)), [b for b in was if b['type'] == 2], [b for b in blocks if b['type'] == 2]):
+    if rig in EYES: continue
+    gmdl.set_part(g, at, n2['rot'], n2['tr'])
 g = bytes(g)
 
 # ---- textures: A8R8G8B8 (D3DFORMAT 21) with every mip level ----

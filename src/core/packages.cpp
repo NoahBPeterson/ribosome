@@ -61,6 +61,14 @@ void Files(const std::wstring& dir, std::vector<std::wstring>& out)
 using KeyTuple = std::tuple<uint32_t, uint32_t, uint32_t>;  // instance, type, group
 std::set<KeyTuple> g_replaced;
 
+// What the game bakes for a creation while it runs: its models, its textures and its skeleton. Only these need more
+// than the package's priority; anything else (a creation's name, picture and summary) the game must be left to keep
+// in memory, or it asks for it without end.
+bool Baked(uint32_t type)
+{
+    return type == 0x00e6bce5 || type == 0x2f4e681c || type == 0x0f43029a;
+}
+
 // The keys in a DBPF 2.0 package's index (header: entries at 0x24, index offset at 0x40; the index starts with
 // flags saying which of type, group and instance-high are the same for every entry, then those, then per entry
 // the rest of type, group, instance-high, instance, then offset, sizes and flags, 16 bytes).
@@ -88,7 +96,8 @@ void ReadKeys(const std::wstring& path)
             uint32_t instance = 0, rest[4];
             if (fread(&instance, 4, 1, f) != 1 || fread(rest, 4, 4, f) != 4)
                 break;
-            g_replaced.insert({instance, v[0], v[1]});
+            if (Baked(v[0]))
+                g_replaced.insert({instance, v[0], v[1]});
         }
     }
     fclose(f);

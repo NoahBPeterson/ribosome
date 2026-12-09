@@ -17,13 +17,11 @@ pos = np.frombuffer(V[:, 0:12].tobytes(), np.float32).reshape(cnt, 3).astype(np.
 uv = np.frombuffer(V[:, el[5]:el[5] + 8].tobytes(), np.float32).reshape(cnt, 2)
 bi = V[:, el[2]:el[2] + 4].astype(int); bw = V[:, el[1]:el[1] + 4] / 255.0
 tris = np.array(ibs[ms[mi][0]]).reshape(-1, 3)
-d = np.fromfile(bpath, np.uint8); rec = 8 + 4096; n = len(d) // rec
-C = d[:n * rec].reshape(n, rec)[:, 8:].copy().view(np.float32).reshape(n, 256, 4).astype(np.float64)
+import stretch
 nb = int(bi.max()) // 3 + 1
-ok = [r for r in range(n) if np.abs(C[r, 1:1 + 3 * nb, :3]).max() < 4]
-C = C[ok]
-_, keep = np.unique(np.round(C[:, 1:1 + 3 * nb].reshape(len(C), -1), 3), axis=0, return_index=True)
-C = C[np.sort(keep)]
+used = np.unique(bi[bw > 0]) // 3
+Ms = stretch.poses(bpath, used)                 # (poses, bones, 3, 4)
+C = np.zeros((len(Ms), 1 + 3 * nb, 4)); C[:, 1:] = Ms.reshape(len(Ms), 3 * nb, 4)
 picks = [-1] + list(np.linspace(0, len(C) - 1, count - 1).astype(int))
 import os
 if os.environ.get("STRESS"):
@@ -57,13 +55,13 @@ for k, r in enumerate(picks):
     me.materials.append(mat)
     ob = bpy.data.objects.new("p%d" % k, me); sc.collection.objects.link(ob)
     for p in me.polygons: p.use_smooth = True
-l = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); l.rotation_euler = (0.7, 0.2, 0.9); l.data.energy = 3; sc.collection.objects.link(l)
+l = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); l.rotation_euler = (0.7, 0.2, 0.9); l.data.energy = 3; l.rotation_euler = (0.9, 0.0, 1.1); sc.collection.objects.link(l)
 for name, off, rows in (("side", (0, 0, 0), 1), ("q", None, 1)):
     pass
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.type = 'ORTHO'; width = count * size * 1.0; cam.data.ortho_scale = width
 ctr = mathutils.Vector((0, (count - 1) * size / 2, 0))
-sc.render.resolution_x = 360 * count; sc.render.resolution_y = 420
+Z = int(os.environ.get("ZOOM", 1)); sc.render.resolution_x = 360 * count * Z; sc.render.resolution_y = 420 * Z
 for view, dv in (("side", (1, 0, 0.12)), ("other", (-1, 0, 0.12)), ("front", (0.6, -1, 0.3))):
     dv = mathutils.Vector(dv).normalized(); cam.location = ctr + dv * width
     cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()

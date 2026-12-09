@@ -29,7 +29,7 @@ def main():
     ap.add_argument('--base-skeleton', required=True); ap.add_argument('--base-model', required=True)
     ap.add_argument('--joints'); ap.add_argument('--name'); ap.add_argument('--title'); ap.add_argument('--texture')
     ap.add_argument('--texture-id', default='0xca7f0001'); ap.add_argument('--yaw', type=float)
-    ap.add_argument('--smooth', type=int, default=0); ap.add_argument('--merge', default='')
+    ap.add_argument('--smooth', type=int, default=0); ap.add_argument('--merge', default=''); ap.add_argument('--spine-smooth', type=int, default=30)
     ap.add_argument('--color-alpha', type=float, default=255); ap.add_argument('--normal-alpha', type=float, default=26)
     ap.add_argument('--keep', action='store_true')
     a = ap.parse_args()
@@ -43,7 +43,7 @@ def main():
             skel = os.path.join(tmp, 'base.rt'); open(skel, 'wb').write(dbpf.read(open(pkg, 'rb'), hit[0]))
         job = dict(model=os.path.abspath(a.model), id=a.id, out=os.path.abspath(a.out), base_skeleton=os.path.abspath(skel),
                    base_model=os.path.abspath(a.base_model), joints=os.path.abspath(a.joints) if a.joints else None,
-                   name=a.name or os.path.basename(os.path.normpath(a.out)), texture_id=a.texture_id, smooth=a.smooth,
+                   name=a.name or os.path.basename(os.path.normpath(a.out)), texture_id=a.texture_id, smooth=a.smooth, spine_smooth=a.spine_smooth,
                    merge=dict(p.split(':') for p in a.merge.split(',') if p), color_alpha=a.color_alpha,
                    normal_alpha=a.normal_alpha, keep=a.keep)
         if a.title: job['title'] = a.title
@@ -52,7 +52,7 @@ def main():
         jp = os.path.join(tmp, 'job.json'); json.dump(job, open(jp, 'w'))
         r = subprocess.run([blender(), '-b', '--factory-startup', '-P', os.path.join(HERE, 'build.py'), '--', jp],
                            capture_output=True, text=True)
-        keep = ('base model', 'skeleton:', 'tip of', 'weighting', 'model:', 'placed', 'welded', 'heat weights', 'left zero', 'limb ', 'wrote ')
+        keep = ('base model', 'skeleton:', 'tip of', 'weighting', 'model:', 'placed', 'welded', 'jaw:', 'heat weights', 'left zero', 'limb ', 'wrote ')
         for line in r.stdout.splitlines():
             if line.startswith(keep): print(line)
         if r.returncode or 'wrote ' not in r.stdout:
