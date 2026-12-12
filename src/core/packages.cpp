@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "core.h"
+#include "flora_build.h"
 
 namespace ribosome {
 
@@ -197,6 +198,66 @@ void CheckPackages()
     }
 }
 
+// The flora editor's package (src/flora): built from the game's own packages when the flora-editor mod is installed,
+// kept in <ribosome>\cache\, and built again when the game's packages or the build change. Nothing of the game's
+// ships with Ribosome.
+static void AddFloraPackage(std::vector<std::wstring>& files)
+{
+    if (GetFileAttributesW((HomeDir() + L"mods\\flora-editor").c_str()) == INVALID_FILE_ATTRIBUTES)
+        return;
+    wchar_t exe[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring data(exe, n);
+    for (int up = 0; up < 2; ++up)  // <Spore>\SporeBin\SporeApp.exe -> <Spore>\Data
+        data.resize(data.find_last_of(L"\\/") == std::wstring::npos ? 0 : data.find_last_of(L"\\/"));
+    data += L"\\Data\\";
+    auto wide = [](const char* s) { return std::wstring(s, s + strlen(s)); };
+    char stamp[512];
+    int len = snprintf(stamp, sizeof stamp, "flora build %d", flora::kBuildVersion);
+    for (const char* name : {"PatchData.package", "Spore_Game.package", "Spore_Graphics.package", "Spore_Content.package"}) {
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        if (!GetFileAttributesExW((data + wide(name)).c_str(), GetFileExInfoStandard, &a)) {
+            Log("flora: the game's %s isn't in %s; the flora editor has no package", name, Utf8(data).c_str());
+            return;
+        }
+        len += snprintf(stamp + len, sizeof stamp - len, "; %s %lu %lu %lu", name, a.nFileSizeLow,
+                        a.ftLastWriteTime.dwHighDateTime, a.ftLastWriteTime.dwLowDateTime);
+    }
+    std::wstring dir = HomeDir() + L"cache\\", pkg = dir + L"flora.package", stampFile = dir + L"flora.stamp";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    char old[512] = {};
+    if (FILE* f = _wfopen(stampFile.c_str(), L"rb")) {
+        fread(old, 1, sizeof old - 1, f);
+        fclose(f);
+    }
+    if (!strcmp(old, stamp) && GetFileAttributesW(pkg.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        files.push_back(pkg);
+        return;
+    }
+    DWORD t0 = GetTickCount();
+    std::vector<uint8_t> bytes = flora::Build([&](const char* name) { return _wfopen((data + wide(name)).c_str(), L"rb"); },
+                                              [](const std::string& line) { Log("flora: %s", line.c_str()); });
+    if (bytes.empty())
+        return;
+    std::wstring tmp = pkg + L".tmp";
+    FILE* f = _wfopen(tmp.c_str(), L"wb");
+    bool ok = f && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    if (f)
+        ok = fclose(f) == 0 && ok;
+    if (!ok || !MoveFileExW(tmp.c_str(), pkg.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        Log("flora: %s couldn't be written", Utf8(pkg).c_str());
+        DeleteFileW(tmp.c_str());
+        return;
+    }
+    if (FILE* s = _wfopen(stampFile.c_str(), L"wb")) {
+        fwrite(stamp, 1, strlen(stamp), s);
+        fclose(s);
+    }
+    Log("flora: built %s from the game's packages (%u KB) in %lu ms", Utf8(pkg).c_str(), unsigned(bytes.size() / 1024),
+        GetTickCount() - t0);
+    files.push_back(pkg);
+}
+
 void LoadPackages()
 {
     static bool done = false;
@@ -214,6 +275,7 @@ void LoadPackages()
         } while (FindNextFileW(h, &f));
         FindClose(h);
     }
+    AddFloraPackage(files);
     if (files.empty())
         return;
     using NewFn = void*(__cdecl*)(uint32_t, const char*, int, int, const char*, int);

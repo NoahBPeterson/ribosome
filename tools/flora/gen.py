@@ -25,11 +25,23 @@ def tube(length, r0, r1, sides=12, rings=16, bump=0.0, bulb=0.0):
             T.append((c, base + j + 1, base + j) if ny > 0 else (c, base + j, base + j + 1))
     return V, T
 
+class Rand:
+    """A small generator the C++ build shares (src/flora/flora_build.cpp), so the perch is the same in both."""
+    def __init__(self, seed): self.s = seed
+    def next(self):
+        self.s = (self.s * 6364136223846793005 + 1442695040888963407) & 0xffffffffffffffff
+        return (self.s >> 11) / 9007199254740992.0
+    def uniform(self, a, b): return a + (b - a) * self.next()
+
 def pyramids(n=7, seed=3):
-    rng = np.random.default_rng(seed); V = []; T = []
+    rng = Rand(seed); V = []; T = []
     for k in range(n):
-        ctr = rng.uniform(-0.6, 0.6, 3); s = rng.uniform(0.25, 0.45)
-        R, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+        ctr = np.array([rng.uniform(-0.6, 0.6) for _ in range(3)]); s = rng.uniform(0.25, 0.45)
+        yaw, pitch, roll = rng.uniform(0, 2 * math.pi), rng.uniform(-math.pi / 2, math.pi / 2), rng.uniform(0, 2 * math.pi)
+        cy, sy, cp, sp, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
+        R = np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+                      [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+                      [-sp, cp * sr, cp * cr]])
         pts = [np.array(p) * s for p in ((0, 1.2, 0), (-1, 0, -0.8), (1, 0, -0.8), (0, 0, 1))]
         pts = [ctr + R @ p for p in pts]
         for f in ((0, 1, 2), (0, 2, 3), (0, 3, 1), (1, 3, 2)):

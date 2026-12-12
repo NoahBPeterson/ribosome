@@ -1,4 +1,4 @@
-# Build mods/flora-editor/packages/flora.package: the flora parts' property lists, with the models the game lacks
+# Build flora.package (into work/flora/; Ribosome builds its own in the game, src/flora/flora_build.cpp): the flora parts' property lists, with the models the game lacks
 # replaced by ones it has. Muscle parts (branches, trunks) take the creature editor's limb model; the root takes the
 # null part's.
 import os, sys, struct, pickle
@@ -100,7 +100,7 @@ for inst, raw in got.items():
         continue
     b = bytearray(raw); setkey(b, 0x00f9efbb, TEST.get(inst, BAKED if ALLTEST and kind == 'test' else ROOTKEY if kind == 'root' else LIMB))
     items.append((0x00b1b104, 0x40666000, inst, bytes(b))); counts[kind] = counts.get(kind, 0) + 1
-out = os.path.join(HERE, '..', '..', 'mods', 'flora-editor', 'packages'); os.makedirs(out, exist_ok=True)
+out = DATA   # the reference build, to compare with Ribosome's (src/flora; compare.py)
 # a new plant: just the root, the part every other one grows from (the editor's own template fails to load)
 items.append((0x2f4e681b, 0x40606000, ROOTKEY[0], rw4.part(TEMPLATE, *gen.dome())))   # the root's base
 items.append((0x438f6347, 0x40666200, 0xf10a0001, open(os.path.join(DATA, 'start.438f6347'), 'rb').read()))

@@ -22,6 +22,9 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
   triangles, and a borderless window that fills the screen (off until turned on in the Image quality tab).
   Delete it from `ribosome/plugins/` to turn it all off.
 
+- **Flora editor:** Spore's unreleased plant editor, from a Plant button in the Create menu (`mods/flora-editor`).
+  Its parts' models are built from your copy of the game the first time it starts with the mod.
+
 [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
 Tested: Spore (Steam) under CrossOver 26.3 on macOS, Galactic Adventures (GOG) on Windows 11 and Spore (GOG)

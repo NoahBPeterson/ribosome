@@ -1,7 +1,9 @@
 # Flora editor package
 
-`mkpkg.py` builds `mods/flora-editor/packages/flora.package`, the content Spore's unreleased plant editor (config
-0x1c7eca95) needs to work:
+Ribosome builds the package Spore's unreleased plant editor (config 0x1c7eca95) needs on the player's machine, from
+the game's own packages, the first time the game starts with the flora-editor mod installed
+(`src/flora/flora_build.cpp`, into `ribosome/cache/flora.package`; built again when the game's packages or the
+build change). Nothing of the game's ships with Ribosome. The package holds:
 
 - a model for each of the editor's parts (group 40666000). Maxis shipped none. 52 parts are cut from the plants
   Maxis baked (`extract.py`), with flat leaves cut to their texture's outline (`cutout.py`) and their shading
@@ -11,6 +13,14 @@
 - the editor's setup with existing skin effects, and paint themes that point at existing skin effects.
 - the galaxy screen's Create menu with a Plant button (`mkbutton.py`, through `spui.py`, the .spui reader and
   writer). The mod's `editor.createButton` handles its clicks.
+
+The Python scripts here are where the build was worked out, and stay its reference: `mkpkg.py` builds the same
+package into `work/flora/`, and `compare.py` compares it with the C++ build's, resource by resource. The two agree
+byte for byte except the part textures (a different blur and resize: at most 2 of 255 apart). The C++ build on its
+own, outside the game:
+
+    c++ -std=c++17 -O2 -Isrc/flora src/flora/flora_build.cpp tools/flora/flora_build_main.cpp -o build/flora-build
+    build/flora-build "<Spore>/Data" out.package
 
 Run it with a Python that has numpy and Pillow:
 
