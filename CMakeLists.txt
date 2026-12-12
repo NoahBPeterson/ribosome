@@ -46,19 +46,16 @@ target_include_directories(ribosome_core PRIVATE include)
 set_target_properties(ribosome_core PROPERTIES OUTPUT_NAME ribosome PREFIX "")
 target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler Luau.Ast minhook bcrypt advapi32 ole32 shell32 windowscodecs uuid)
 
-# graphics.dll: supersampling, anti-aliasing and sharpening, a native plugin that ships with Ribosome (src/graphics/)
-add_library(graphics SHARED src/graphics/graphics.cpp src/graphics/supersample.cpp src/graphics/bake.cpp)
+# graphics.dll: supersampling, anti-aliasing, sharpening and the borderless window, a native plugin that ships with Ribosome (src/graphics/)
+add_library(graphics SHARED src/graphics/graphics.cpp src/graphics/supersample.cpp src/graphics/bake.cpp src/graphics/borderless.c)
 set_target_properties(graphics PROPERTIES PREFIX "")
 target_include_directories(graphics PRIVATE include)
+target_link_libraries(graphics PRIVATE user32 gdi32)
 
-# the example native plugins (examples/plugins/): hello-native shows the C interface; borderless, a port
+# the example native plugin (examples/plugins/hello-native): the C interface
 add_library(hello_native SHARED examples/plugins/hello-native/hello_native.c)
 set_target_properties(hello_native PROPERTIES OUTPUT_NAME hello-native PREFIX "")
 target_include_directories(hello_native PRIVATE include)
-add_library(borderless SHARED examples/plugins/borderless/borderless.c)
-set_target_properties(borderless PROPERTIES PREFIX "")
-target_include_directories(borderless PRIVATE include)
-target_link_libraries(borderless PRIVATE user32 gdi32)
 
 # install layout, relative to the game's SporeBin or SporebinEP1 folder
 install(TARGETS ribosome_proxy RUNTIME DESTINATION .)

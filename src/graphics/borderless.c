@@ -1,21 +1,21 @@
-/* borderless: Spore in a borderless window that fills the screen it is on (the "borderless fullscreen" of other
-   games), a port of the borderless-window mods for Spore as a Ribosome native plugin.
+/* Borderless window, part of graphics.dll: Spore in a borderless window that fills the screen it is on (the
+   "borderless fullscreen" of other games), a port of the borderless-window mods for Spore.
 
-   Put borderless.dll in the game's ribosome\plugins\ and set Spore to windowed mode in its settings; for a sharp
-   picture, also set its resolution to the screen's. Then the window loses its title bar and border and covers
-   its screen, the taskbar too. Alt+Tab works as with any window, and the game never changes the display mode.
-   The options screen's Image quality tab has it as "Borderless window", On or Off, and it changes at once: Off
-   gives the window back its border, place and size.
+   Set Spore to windowed mode in its settings; for a sharp picture, also set its resolution to the screen's. Then
+   turn "Borderless window" on in the options screen's Image quality tab: the window loses its title bar and border
+   and covers its screen, the taskbar too. Alt+Tab works as with any window, and the game never changes the display
+   mode. It changes at once: Off gives the window back its border, place and size.
 
    ribosome.ini:
-     [borderless]
-     enabled=1      0 leaves the window as the game made it (the tab's row)
-     fill=screen    screen: cover the whole screen the window is on; window: only drop the border, in place;
-                    16:9 (or any W:H): the largest picture of that shape, centred on a black screen (for recording
-                    video on a screen of another shape; set Spore's resolution to that shape too)
+     [graphics]
+     borderless=0          1 makes the window borderless (the tab's row; off unless the player turns it on)
+     borderless_fill=screen
+                           screen: cover the whole screen the window is on; window: only drop the border, in place;
+                           16:9 (or any W:H): the largest picture of that shape, centred on a black screen (for
+                           recording video on a screen of another shape; set Spore's resolution to that shape too)
 
-   The game sets its window's style when it starts and when its display settings change, so the plugin checks once
-   a frame and puts the borderless style back when it is gone. */
+   The game sets its window's style when it starts and when its display settings change, so the window is checked
+   once a frame and gets the borderless style back when it is gone. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -29,7 +29,7 @@ static int fill_screen = 1;
 static int shape_w, shape_h;  /* fill=W:H */
 static HWND backdrop;         /* the black screen behind it */
 static unsigned applied;
-static volatile int enabled = 1;  /* the tab's row; read on the game's thread, once a frame */
+static volatile int enabled;      /* the tab's row; read on the game's thread, once a frame */
 static int restore;               /* the window's own look is saved below */
 static LONG own_style, own_exstyle;
 static RECT own_rect;
@@ -87,9 +87,10 @@ static void say(const char* fmt, ...)
     char line[256];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(line, sizeof line, fmt, args);
+    int n = snprintf(line, sizeof line, "borderless: ");
+    vsnprintf(line + n, sizeof line - n, fmt, args);
     va_end(args);
-    api->log(api->plugin, line);
+    api->log(api->plugin, line);  /* "[graphics] borderless: ..." */
 }
 
 /* The game's main window: the largest visible top-level window of this process. */
@@ -236,28 +237,27 @@ static void chosen(void* user, int value)
         say("on (the Image quality tab)");
 }
 
-__declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* ribosome)
+/* graphics.dll's start, after its other rows; the plugin interface is version 2 or later (graphics.cpp checks). */
+int graphics_start_borderless(const RibosomeApi* ribosome)
 {
+    static const char* items[2];
     wchar_t ini[MAX_PATH], fill[16];
+    const Words* w;
     api = ribosome;
     ini_path(ini, MAX_PATH);
-    if (RIBOSOME_API_HAS(api, add_choice)) {  /* a row on the Image quality tab: it can be turned on and off live */
-        static const char* items[2];
-        const Words* w = words_for(api->locale);
-        RibosomeChoice row = {sizeof(RibosomeChoice), "enabled", w->label, items, 2, 0, 1, chosen, NULL, NULL};
-        items[0] = w->off;
-        items[1] = w->on;
-        enabled = api->setting(api->plugin, "enabled", 1) != 0;
+    w = words_for(api->locale);
+    items[0] = w->off;
+    items[1] = w->on;
+    {
+        RibosomeChoice row = {sizeof(RibosomeChoice), "borderless", w->label, items, 2, 0, 0, chosen, NULL, NULL};
+        enabled = api->setting(api->plugin, "borderless", 0) != 0;
         api->add_choice(api->plugin, &row);
-    } else if (!GetPrivateProfileIntW(L"borderless", L"enabled", 1, ini)) {
-        say("off (ribosome.ini [borderless] enabled=0)");
-        return 1;
     }
-    GetPrivateProfileStringW(L"borderless", L"fill", L"screen", fill, 16, ini);
+    GetPrivateProfileStringW(L"graphics", L"borderless_fill", L"screen", fill, 16, ini);
     fill_screen = _wcsicmp(fill, L"window") != 0;
     if (swscanf(fill, L"%d:%d", &shape_w, &shape_h) != 2 || shape_w < 1 || shape_h < 1)
         shape_w = shape_h = 0;
     api->on_frame(api->plugin, on_frame, NULL);
-    say("%s: the game's window becomes borderless (%s)", enabled ? "on" : "off for now", fill_screen ? "the whole screen" : "in place");
+    say("%s (%s)", enabled ? "on" : "off", fill_screen ? "the whole screen" : "in place");
     return 0;
 }

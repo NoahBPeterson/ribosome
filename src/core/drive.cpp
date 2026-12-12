@@ -94,7 +94,7 @@ BOOL CALLBACK EachWindow(HWND w, LPARAM p)
         return TRUE;
     wchar_t cls[32] = L"";
     GetClassNameW(w, cls, 32);
-    if (!wcscmp(cls, L"RibosomeBackdrop"))  // the borderless plugin's black screen
+    if (!wcscmp(cls, L"RibosomeBackdrop"))  // graphics.dll's borderless black screen
         return TRUE;
     auto* f = reinterpret_cast<FindWindow*>(p);
     long area = (r.right - r.left) * (r.bottom - r.top);

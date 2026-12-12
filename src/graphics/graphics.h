@@ -1,5 +1,6 @@
 // graphics.dll's shared declarations (graphics.cpp: anti-aliasing, sharpening and the plugin's start;
-// supersample.cpp: supersampling and the scene screenshot).
+// supersample.cpp: supersampling and the scene screenshot; bake.cpp: creation textures; borderless.c: the
+// borderless window).
 #pragma once
 
 #include <string>
@@ -26,3 +27,6 @@ bool StartSupersampling();
 bool StartBakeSize();
 
 }  // namespace graphics
+
+// Borderless window (borderless.c): its Image quality row and its frame callback. During ribosome_plugin_init.
+extern "C" int graphics_start_borderless(const RibosomeApi* api);
