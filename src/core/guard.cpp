@@ -9,6 +9,9 @@
 // Only crashes inside a guarded call are touched; anything else goes on to the game's handlers as before.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 
 #include <cstdio>
 #include <set>
@@ -141,7 +144,11 @@ const char* Intern(const char* name)
 
 int GuardedCall(lua_State* L, lua_CFunction f, const char* name)
 {
+#ifdef _MSC_VER
+    uintptr_t frame = reinterpret_cast<uintptr_t>(_AddressOfReturnAddress());
+#else
     uintptr_t frame = reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+#endif
     DWORD thread = GetCurrentThreadId();
     int depth = g_depth;
     while (depth > 0 && g_stack[depth - 1].frame <= frame)  // calls a Lua error left: below this one, so gone

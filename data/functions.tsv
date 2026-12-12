@@ -492,6 +492,7 @@ $E95	01361bf0	01361bf0	92	5708138682831ce3	10+4,26+4	pdb	-
 @FUN_005fe050@8	005fe050	005fe0e0	372	5a558545ac458dce	19+4,46+4,60+4,74+4,95+4,105+4,117+4,147+4,152+4,168+4,220+4,272+4,324+4	exact	-
 @FUN_006008c0@12	006008c0	00600960	356	1bac1f398aa01e7c	38+4,122+4,157+4,332+24	exact	-
 @FUN_00600c00@8	00600c00	00600ca0	412	d3d90e44f6a8d101	35+4,40+4,97+4,113+4,378+4,389+4	exact	-
+@FUN_00601900@4	00601900	-	8	cb96fa9ec0280af6	4+4	equivalent	-
 @FUN_0060b150@8	0060b150	0060b440	43	57231fbf32e21da9	6+4,20+4,27+4,35+4	exact	-
 @FUN_0060b730@8	0060b730	0060ba20	42	9f40ad9507d777bd	6+4,22+4,29+4,34+4	exact	-
 @FUN_0060cb90@8	0060cb90	0060ceb0	293	61f92223974f764c	46+4,61+4,99+4,113+4,157+4,166+4,176+4	exact	-
@@ -2240,6 +2241,7 @@ BlobAC0::dtor	00dfcac0	00dfca90	56	716b8c66ab011260	19+4,50+4	exact	public: void
 BlobC40::dtor	00dfcc40	00dfcc10	78	53c0cc9658dbc451	30+4,51+4,69+4	exact	public: void __thiscall BlobC40::dtor(void)
 BlobE40::dtor	00dfce40	00dfce10	69	dbfd6fb3752e0818	27+4,45+4,56+4,65+4	exact	public: void __thiscall BlobE40::dtor(void)
 BlobE90::dtor	00dfce90	00dfce60	75	9621712d4e4a6466	12+4,35+4,64+4	exact	public: void __thiscall BlobE90::dtor(void)
+Block2::Rebuild	00450f70	00451440	608	79b217bc1c352993	496+4,524+4,558+4,575+4,595+4	exact	public: unsigned char __thiscall Block2::Rebuild(int, int, float, char, unsigned char)
 Block2::ResetVec194	00451360	00451830	52	0fa24182de240375	-	exact	public: void __thiscall Block2::ResetVec194(void)
 BlockFieldCommand::ExecuteBBoxMax	009c94c0	009c93f0	90	119a6c614aaf36c3	11+4	exact	public: void __thiscall BlockFieldCommand::ExecuteBBoxMax(class EA::ArgScript::cArguments *)
 BlockFieldCommand::ExecuteBBoxMin	009c9460	009c9390	90	b92e598f51b3398e	11+4	exact	public: void __thiscall BlockFieldCommand::ExecuteBBoxMin(class EA::ArgScript::cArguments *)
@@ -2305,6 +2307,7 @@ C9990::~C9990	006e9990	006e9a00	121	220fd2233706abba	3+4,9+4,17+4,31+4,58+4,113+
 C9A30::~C9A30	006e9a30	006e9aa0	198	16755afb52fe2f78	3+4,9+4,17+4,55+4,80+4,168+4,190+4	exact	public: __thiscall C9A30::~C9A30(void)
 C::IsDefaultSpecies_	00c0c2d0	00c0c430	30	e4f8cb31b260a92b	4+4,11+4	exact	public: bool __thiscall C::IsDefaultSpecies_(void)
 C::Setup	00e48dc0	00e48dc0	232	0503d3a14b63b20e	47+4,54+4,68+4,83+4,89+4,127+4,145+4,153+4,158+4,165+4,204+4,221+4	exact	public: void __thiscall C::Setup(void)
+CA::Creature::workspace_origin_for	009b62c0	009b6190	152	eb48654e51f6fc6f	28+4,105+4,120+4	exact	public: struct CA::Vec3 * __thiscall CA::Creature::workspace_origin_for(struct CA::Vec3 *, struct CA::Vec3 const *)
 CAStar::run	00ac68e0	00ac6820	120	64def871cf0e0824	16+4,32+4,37+4,44+4,59+4,102+4	exact	public: int __thiscall CAStar::run(unsigned int)
 CAnimTable::AllocRows	00c19cb0	00c19e10	89	cf7f569c6a147ec1	15+4,35+4,41+4,76+4	exact	public: struct AnimRow * __thiscall CAnimTable::AllocRows(int, int, int)
 CB::~CB	00b95070	00b951c0	61	9339958a403ff5e1	5+4,24+4,46+4,55+4	exact	public: virtual __thiscall CB::~CB(void)
@@ -4694,7 +4697,7 @@ EA::Text::GetCharacterSize	0093c920	0093c890	48	aad0b37929d36a94	-	pdb+exact	-
 EA::Text::GetFontServer	00885a60	00885b50	110	90d0b9341579ccb6	1+4,16+4,25+4,34+4,39+4,52+4,77+4,86+4,93+4,105+4	pdb+exact	-
 EA::Text::GetFontTypeFromFilePath	0088b930	0088bcc0	103	e90abe02794f32e4	34+4,44+4,49+4,77+4	pdb+exact	-
 EA::Text::GetHangulSyllableType	0089e350	0089e6e0	100	561f9c8dc0172b43	-	pdb	-
-EA::Text::GetLineBreakCategory	0089e3c0	0089e750	479	811c5ae4bd290bea	21+4,42+4,63+4,118+4,449+4,468+4	pdb	-
+EA::Text::GetLineBreakCategory	0089e3c0	0089e750	479	811c5ae4bd290bea	21+4,42+4,63+4,118+4,449+4,468+4	pdb+exact	-
 EA::Text::GetMaxFontMetrics	008985b0	00898940	117	c5a2bbd77e99b0fa	96+4	pdb+exact	-
 EA::Text::GetScriptFromChar	00893fc0	00894350	110	43b125c69d642b6f	47+4,66+4,103+4	pdb+exact	-
 EA::Text::GetStyleManager	00885bd0	00885cc0	70	d4a78588bacc07ba	1+4,22+4,30+4,37+4,42+4,47+4,52+4,60+4,65+4	pdb+exact	-
@@ -4703,6 +4706,7 @@ EA::Text::GetThaiCharPairingResult	008a3b10	008a3ea0	86	8be7921005ae696c	22+4,55
 EA::Text::GlyphCache::AddTextureInfo	0088b250	0088b5e0	502	ba9689129e07bd3f	22+4,66+4,122+4,132+4,146+4,249+4,414+4,439+4,454+4,486+4	pdb	-
 EA::Text::GlyphCache::GlyphCache	0088ae10	0088b1a0	221	b455e3b67220dc46	12+4,21+4,29+4,45+4,70+4,149+4	pdb	-
 EA::Text::InitWordBreakDictionary	00888480	00888810	43	b6ab0d10d0e92a46	2+4,10+4,15+4,20+4,26+4,33+4,38+4	exact	void __cdecl EA::Text::InitWordBreakDictionary(void)
+EA::Text::IsCharCategory	00888090	00888420	35	348297b0438bb010	6+4	exact	bool __cdecl EA::Text::IsCharCategory(wchar_t, int)
 EA::Text::IsCharZeroWidth	00885c20	00885d10	102	f3154b38abacfa47	-	pdb+exact	bool __cdecl EA::Text::IsCharZeroWidth(wchar_t)
 EA::Text::IsSpace	0089e0e0	0089e470	47	3677c667d433dcb2	6+4	exact	bool __cdecl EA::Text::IsSpace(wchar_t, int, bool)
 EA::Text::Layout::AnalyzeText	00890500	00890890	95	642754521612872b	18+4	pdb+exact	public: int __thiscall EA::Text::Layout::AnalyzeText(struct EA::Text::TextAnalysisInfo const *, int, struct EA::Text::AnalysisArray *, int)
@@ -4806,7 +4810,8 @@ EA::Text::StyleManager::StyleManager	00894be0	00894f70	72	4d1b764023802af4	9+4,1
 EA::Text::StyleManager::~StyleManager	00894890	00894c20	210	47dc57ee30820f6d	12+4,133+4,148+4,198+4	pdb+exact	-
 EA::Text::SubstituteGlyphs1	008a1e60	008a21f0	255	c61d528aff51419c	79+4,102+4	pdb	-
 EA::Text::SubstituteGlyphs2	008a1b70	008a1f00	168	dda51aab230b4ea6	42+4,83+4	pdb	-
-EA::Text::TextRunIterator::SetTextRunArray	0088f790	0088fb20	134	43b43e72fee64334	22+4,87+4,109+4,126+4	pdb	-
+EA::Text::TextRunIterator::SetTextRunArray	0088f790	0088fb20	134	43b43e72fee64334	22+4,87+4,109+4,126+4	pdb+exact	public: void __thiscall EA::Text::TextRunIterator::SetTextRunArray(struct EA::Text::TextRun const *, unsigned int, unsigned int, unsigned int, unsigned int)
+EA::Text::TextRunIterator::operator*	008880c0	00888450	21	7755359cf309eb5d	-	exact	public: wchar_t __thiscall EA::Text::TextRunIterator::operator*(void) const
 EA::Text::TextRunIterator::operator++	00888160	008884f0	118	96ea43a4a19f1ea2	-	pdb	-
 EA::Text::TextStyle::TextStyle	008941d0	00894560	166	88c56313c45b97a8	4+4,12+4	pdb+exact	-
 EA::Text::TextStyle::TextStyle	008945a0	00894930	31	cd183fc0df2eab79	6+4	pdb+exact	-
@@ -4883,6 +4888,7 @@ EA::Text::`anonymous namespace'::AddRectangleToRectangleSet	0089bea0	0089c230	20
 EA::Text::`anonymous namespace'::AddSpanToSpanList	0089aed0	0089b260	315	fc8a196fa2fe389d	27+4,203+4,218+4,232+4,254+4,263+4,269+4	pdb	-
 EA::Text::`anonymous namespace'::Strlen32	0093c710	0093c680	18	7c73533f6d5114ff	-	pdb+exact	-
 EA::Text::operator==	008942a0	00894630	406	5878167a0e310e15	13+4	pdb+exact	-
+EA::Text::upper_bound<struct EA::Text::CharCategoryInfo *, struct EA::Text::CharCategoryInfo, struct EA::Text::CharCategoryLess>	0089e5a0	0089e930	64	cfb2222c53f086da	-	exact	struct EA::Text::CharCategoryInfo * __cdecl EA::Text::upper_bound<struct EA::Text::CharCategoryInfo *, struct EA::Text::CharCategoryInfo, struct EA::Text::CharCategoryLess>(struct EA::Text::CharCategoryInfo *, struct EA::Text::CharCategoryInfo *, struct EA::Text::CharCategoryInfo const &, struct EA::Text::CharCategoryLess)
 EA::Thread::AutoFutex::~AutoFutex	00609e40	00609e60	10	470dea40dee568e7	5+4	exact	public: __thiscall EA::Thread::AutoFutex::~AutoFutex(void)
 EA::Thread::Condition::Wait	00921f80	00922210	193	2aaab31e99988bbd	19+4,42+4,50+4,61+4,97+4,104+4,124+4,139+4,156+4,165+4,170+4	pdb+exact	public: enum EA::Thread::Condition::Result __thiscall EA::Thread::Condition::Wait(class EA::Thread::Mutex *, unsigned int const &)
 EA::Thread::Condition::~Condition	00921e40	009220d0	28	d0735a6315ec8578	7+4,15+4,24+4	exact	public: __thiscall EA::Thread::Condition::~Condition(void)
@@ -6206,6 +6212,7 @@ Ed::FEA0	00edfea0	00edfda0	23	0e6f3b56b7a0d538	-	exact	public: bool __thiscall E
 Editor::OTDB::OTDB	005640d0	005640a0	31	34b6ee2269b05be4	11+4,20+4	exact	public: __thiscall Editor::OTDB::OTDB(void)
 Editor::W1G2_58::c5590c0::sub	005590c0	005590c0	77	7e5118719422cd6b	14+4,60+4	exact	public: char __thiscall Editor::W1G2_58::c5590c0::sub(void *, void *, int, int)
 EditorBlock::Init8	004b0040	004b0560	96	05f7175b8cc7b082	-	exact	public: struct EditorBlock * __thiscall EditorBlock::Init8(void)
+EditorHost::OnUpdate	00410dd0	00410dc0	441	2d0915a6396dbfb7	46+4,74+4,147+4,169+4,183+4,204+4,216+4,230+4,279+4,284+4,296+4,318+4,395+4	exact	public: bool __thiscall EditorHost::OnUpdate(int)
 EditorLoadRequest::EditorLoadRequest	004063d0	004063d0	356	7eb6300ec9e8c591	209+4	exact	public: __thiscall EditorLoadRequest::EditorLoadRequest(struct EditorLoadRequest const &)
 EditorPanel_s0041_6990::AdjustPressCount	00416e30	00416e20	114	5293d88eea9e97ea	-	exact	public: void __thiscall EditorPanel_s0041_6990::AdjustPressCount(bool)
 EditorPartList::ProcessBatch	0040eb70	0040eb70	1060	72ab49096dc9e5d0	242+4,302+4,330+4,337+4,361+4,419+4,443+4,451+4,468+4,492+4,509+4,533+4,541+4,583+4,594+4,608+4,662+4,767+4,790+4,823+4,959+4,977+4,1020+4	exact	public: bool __thiscall EditorPartList::ProcessBatch(void)
@@ -6836,6 +6843,7 @@ InsertionSortByDistance_Node	00b009b0	00b00910	199	0e079506c6234d9a	-	exact	void
 InsertionSortByDistance_Positioned	00b00820	00b00780	200	532dc0adf2883d38	-	exact	void __cdecl InsertionSortByDistance_Positioned(struct cPositionedObject **, struct cPositionedObject **, struct Vec3 const *)
 InsertionSortCmp	0050fa10	0050fad0	285	d718c6b936e43e95	-	exact	void __cdecl InsertionSortCmp(struct Keyed **, struct Keyed **, unsigned char)
 InsertionSortEntries	0064f540	0064f4c0	238	b594b556e7de8cdd	147+4,159+4,181+4	exact	void __cdecl InsertionSortEntries(struct SP::cSPAssetGridEntry_s0064_eb60 *, struct SP::cSPAssetGridEntry_s0064_eb60 *, struct SP::TypeGridEntrySort *)
+InsertionSortFeet	009cea00	009ce930	173	c3382b96bd815831	54+4,79+4,96+4,123+4,148+4	exact	void __cdecl InsertionSortFeet(struct nSPCreatureAnim::RetailDynamicsFoot *, struct nSPCreatureAnim::RetailDynamicsFoot *)
 InsertionSortKeyGT	006de3a0	006de410	66	1501746f213aeb5b	-	exact	void __cdecl InsertionSortKeyGT(int *, int *)
 InsertionSortKeyLT	006de440	006de4b0	66	f4855d10450684e9	-	exact	void __cdecl InsertionSortKeyLT(int *, int *)
 InsertionSortSimpleCR	006deee0	006def50	242	41ae7b8fccefd785	-	exact	void __cdecl InsertionSortSimpleCR(struct SP::cClusterRect_s006d_eee0 *, struct SP::cClusterRect_s006d_eee0 *, struct cRectAreaSort const &)
@@ -6945,6 +6953,7 @@ KTree::erase	00643080	00643040	71	28292a11a1398cc1	14+4,26+4,52+4	exact	public: 
 KdBuildNode::Init	00729820	00729860	78	aea4296cc1537d2b	-	exact	public: struct KdBuildNode * __thiscall KdBuildNode::Init(int, float *, int, int)
 KeyList::erase	00fdc4b0	00fdc4a0	50	e362be7560f0568c	30+4	exact	public: struct ListIter __thiscall KeyList::erase(struct ListIter)
 KeyLookup::Reset	00dc4c60	00dc4bf0	22	8125dbffc1d72c13	-	exact	public: void __thiscall KeyLookup::Reset(void)
+KeyMap::DoInsertValueImpl	004e4c30	004e4ca0	224	634bc5c5759b09e0	154+4,181+4,211+4	exact	public: struct MapIterator __thiscall KeyMap::DoInsertValueImpl(struct rbtree_node_base *, struct value_type const &, bool)
 KeyMap::erase	00e64fc0	00e64fc0	109	8d947f600fbaa90f	26+4	equivalent	public: int __thiscall KeyMap::erase(struct KPair *)
 KeyMap::insertAt	00e650c0	00e650c0	84	112c773fc3e95f71	52+4,74+4	exact	public: struct KPair * __thiscall KeyMap::insertAt(struct KPair *, struct KPair *)
 KeyMap::lower_bound	004e40b0	004e4120	190	886e9fb8035dec3b	177+4	exact	public: struct MapIterator __thiscall KeyMap::lower_bound(class EA::ResourceMan::Key const &)
@@ -7021,6 +7030,7 @@ MapFile::ReadRecord	0091bc30	0091bec0	176	e8530c73907b7bd7	-	exact	public: unsig
 MapFile::ReadSymbolBytes	0091bd70	0091c000	90	e6e2b9e154e9edb4	76+4	exact	public: unsigned char __thiscall MapFile::ReadSymbolBytes(int, unsigned char *)
 MapFile::Reset	0091beb0	0091c140	14	aafde3cde1a8ff71	-	exact	public: unsigned char __thiscall MapFile::Reset(void)
 MapIDToName::operator[]	006a8410	006a8440	212	37108b66299815a4	2+4,9+4,17+4,39+4,74+4,85+4,101+4,124+4,152+4,184+4,202+4	exact	public: struct String8Local * __thiscall MapIDToName::operator[](unsigned int const &)
+MapIdxB::insert	009fd9e0	009fd920	125	e073e7cdc43c838e	93+4	exact	public: void * __thiscall MapIdxB::insert(unsigned int const &)
 MapInfo::IsEmpty	00a770a0	00a77020	82	c0739f026a66260f	-	exact	public: bool __thiscall MapInfo::IsEmpty(void)
 MapInfo::ReleaseTemps	00a76ef0	00a76e70	117	b61ad85c380729a6	-	exact	public: void __thiscall MapInfo::ReleaseTemps(void)
 MapInfoBase::MapInfoBase	00a77e00	00a77d80	30	313becf65265ad3b	5+4,18+4,25+4	exact	public: __thiscall MapInfoBase::MapInfoBase(void)
@@ -7126,6 +7136,7 @@ Mutex::Init	011ec110	011ec150	82	65238a291a610f2d	30+4,57+4	equivalent	public: b
 MyVector8::resize	007e12b0	007e1380	131	e307809d402d320d	31+4,47+4,53+4,75+4,96+4	exact	public: void __thiscall MyVector8::resize(unsigned int)
 NameMapCtor::NameMapCtor	0068db70	0068db60	131	381190412feb776a	3+4,9+4,17+4,29+4,106+4,123+4	exact	public: __thiscall NameMapCtor::NameMapCtor(void)
 NearIter::NearIter	00b41a40	00b41b40	49	150f640bdac1f549	28+4,39+4	exact	public: __thiscall NearIter::NearIter(struct NearRange const &, bool)
+NearbyObjectList::Refresh	0040ac70	0040ac70	477	28d885c69261eba0	69+4,127+4,139+4,165+4,198+4,261+4,307+4,324+4,377+4,412+4,467+4	exact	public: void __thiscall NearbyObjectList::Refresh(void *)
 NetSSLVerifyConnection	0094ec00	0094eb60	545	d39ace96159e0967	19+4,56+4,88+4,96+4,102+4,108+4,116+4,167+4,213+4,255+4,275+4,286+4,385+4,413+4,438+4,472+4,485+4,514+4,527+4	pdb+exact	-
 NewT2K	008bfac0	008bfe50	330	e088740624ec1efe	37+4,67+4,300+4,316+4	pdb+exact	-
 New_FFT1HintClass	008a7930	008a7cc0	852	013485fc5113a2d3	14+4,205+4,273+4,341+4,378+4,415+4,483+4,551+4,591+4,628+4,665+4,718+4,734+4,750+4,766+4,782+4,801+4,817+4,833+4	pdb+exact	-
@@ -7822,6 +7833,7 @@ RetailWindowMgr::SetFocusWindow	0095af20	0095ae80	163	14841ab9a3a7c681	55+4	exac
 Rewind_InputStream	008cc550	008cc8e0	39	351d353bb011b8c4	-	pdb+exact	-
 Ribbon::SetValue	00ab30d0	00ab3000	40	3d83a57619b95221	-	exact	public: void __thiscall Ribbon::SetValue(int)
 RolloverItem::RolloverItem	00eccaf0	00eccaf0	37	b0e51d13e9d96edd	6+4,12+4,19+4	exact	public: __thiscall RolloverItem::RolloverItem(void)
+RotHandle::GetHandlePos	00481fa0	004824a0	156	72b52bd88423c892	17+4,75+4,105+4	exact	public: virtual class rw::math::fpu::Vector3Template<float, 0> * __thiscall RotHandle::GetHandlePos(class rw::math::fpu::Vector3Template<float, 0> *, float)
 RotationBall::AsInterface	00483070	00483570	67	875e56935fcf3b36	-	exact	public: void * __thiscall RotationBall::AsInterface(unsigned int)
 RotationBall::Destroy	00483040	00483540	46	d08adcc91e62e925	12+4,22+4,30+4,38+4	exact	public: void __thiscall RotationBall::Destroy(void)
 RotationHandle_s005b_5110::Destroy	005b59d0	005b5ad0	87	80cb8b53a2cfca3d	8+4,15+4,20+4,60+4,66+4,74+4	exact	public: struct RotationHandle_s005b_5110 * __thiscall RotationHandle_s005b_5110::Destroy(unsigned int)
@@ -8249,7 +8261,7 @@ SP::CanStartEditorAction	00d7a440	00d7a3c0	47	94b7aa71b96539c0	-	exact	float __c
 SP::CanUseEditorAction	00d7a360	00d7a2e0	57	ff234167fd47543a	8+4	exact	float __cdecl SP::CanUseEditorAction(class SP::cEditorGameObject *)
 SP::Canvas	0067dcf0	0067dcb0	6	76811197299fd721	1+4	pdb	-
 SP::CapabilityManager::GetPropIDForAbility	00459370	00459840	5876	f347d777a608ac6d	507+4,514+4,660+4,1050+4,1146+4,1287+4,1383+4,1479+4,1575+4,1671+4,1767+4,1863+4,1959+4,2055+4,2151+4,2247+4,2343+4,2439+4,2535+4,2631+4,2727+4,2823+4,2919+4,3015+4,3111+4,3473+4,3478+4,3503+4,3508+4,3533+4,3538+4,3563+4,3568+4,3619+4,3624+4,3644+4,3649+4,3669+4,3674+4,3694+4,3699+4,3750+4,3755+4,3775+4,3780+4,3800+4,3805+4,3825+4,3830+4,3855+4,3860+4,3885+4,3890+4,3941+4,3946+4,3966+4,3971+4,3991+4,3996+4,4016+4,4021+4,4072+4,4077+4,4097+4,4102+4,4122+4,4127+4,4147+4,4152+4,4203+4,4208+4,4228+4,4233+4,4253+4,4258+4,4278+4,4283+4,4308+4,4313+4,4338+4,4343+4,4368+4,4373+4,4398+4,4403+4,4428+4,4433+4,4463+4,4468+4,4493+4,4498+4,4523+4,4528+4,4553+4,4558+4,4583+4,4588+4,4613+4,4618+4,4643+4,4648+4,4673+4,4678+4,4703+4,4708+4,4733+4,4738+4,4763+4,4768+4,4793+4,4798+4,4849+4,4854+4,4874+4,4879+4,4899+4,4904+4,4924+4,4929+4,4980+4,4985+4,5005+4,5010+4,5030+4,5035+4,5055+4,5060+4,5111+4,5116+4,5133+4,5138+4,5155+4,5160+4,5177+4,5182+4,5201+4,5206+4,5224+92,5404+472	pdb+exact	-
-SP::CapabilityManager::InitNonDeformAnimations	00458f60	00459430	1026	7a85936aaaf032d6	52+4,176+4,231+4,285+4,908+4	pdb	-
+SP::CapabilityManager::InitNonDeformAnimations	00458f60	00459430	1026	7a85936aaaf032d6	52+4,176+4,231+4,285+4,908+4	pdb+exact	-
 SP::CaptureCubeMap	006e4210	006e4280	3988	232722926d7f71e3	9+4,15+4,23+4,37+4,46+4,117+4,193+4,201+4,212+4,220+4,236+4,592+4,691+4,816+4,840+4,1064+4,1088+4,1241+4,1273+4,1302+4,1360+4,1442+4,1474+4,1689+4,1713+4,2004+4,2028+4,2267+4,2291+4,2776+4,2907+4,2958+4,3065+4,3087+4,3127+4,3148+4,3202+4,3211+4,3218+4,3234+4,3249+4,3292+4,3309+4,3325+4,3338+4,3391+4,3409+4,3435+4,3477+4,3579+4,3599+4,3606+4,3632+4,3699+4,3805+4,3954+4,3964+24	pdb	-
 SP::CaptureSceneViews	006e3100	006e3170	3696	60e826a1c409edf4	9+4,15+4,23+4,37+4,46+4,117+4,164+4,183+4,191+4,285+4,305+4,313+4,389+4,468+4,544+4,620+4,693+4,778+4,819+4,901+4,996+4,1014+4,1204+4,1228+4,1340+4,1370+4,1421+4,1547+4,1718+4,1742+4,1808+4,1966+4,1984+4,2025+4,2151+4,2175+4,2569+4,2577+4,2598+4,2619+4,2673+4,2685+4,2694+4,2703+4,2710+4,2726+4,2739+4,2810+4,2830+4,2856+4,2904+4,2919+4,2945+4,2993+4,3008+4,3034+4,3082+4,3100+4,3126+4,3338+4,3390+4,3661+4,3672+24	pdb	-
 SP::CastingManager	00b3d480	00b3d580	6	76811197299fd721	1+4	pdb+exact	void * __cdecl SP::CastingManager(void)
@@ -8505,7 +8517,7 @@ SP::EditorUtils::SetSymmetricBlocksUIState	004a7f30	004a8440	2347	9561c1f39551ef
 SP::EditorUtils::ShouldFlip	004a7ea0	004a83b0	134	321c5f0d942cb8b6	-	pdb+exact	-
 SP::EditorUtils::SnapBlockToSocket	004a29a0	004a2eb0	3511	fc7b7b070c22e079	56+4,273+4,337+4,379+4,775+4,1086+4,1175+4,1286+4,1294+4,1306+4,1314+4,1378+4,1433+4,1578+4,1788+4,1817+4,1927+4,2036+4,2057+4,2225+4,2253+4,2265+4,2482+4,2547+4,2558+4,2573+4,2587+4,2633+4,2675+4,2682+4,2707+4,2843+4,2954+4,2977+4,3002+4,3013+4,3032+4,3043+4,3051+4,3095+4,3106+4,3117+4,3128+4,3136+4,3154+4,3165+4,3176+4,3187+4,3198+4,3209+4,3316+4,3487+4,3501+4	pdb	-
 SP::EditorUtils::SnapConnectors	004a0900	004a0e10	438	d78f10a5c53656c3	167+4,274+4,333+4,356+4,407+4,415+4,424+4	pdb	-
-SP::EditorUtils::SnapReplaceBlock	004a1a70	004a1f80	738	041eed8e11db6900	104+4,135+4,147+4,184+4,218+4,291+4,303+4,315+4,357+4,447+4,484+4,518+4,597+4,609+4,621+4,675+4,688+4,701+4,727+4	pdb	-
+SP::EditorUtils::SnapReplaceBlock	004a1a70	004a1f80	738	041eed8e11db6900	104+4,135+4,147+4,184+4,218+4,291+4,303+4,315+4,357+4,447+4,484+4,518+4,597+4,609+4,621+4,675+4,688+4,701+4,727+4	pdb+exact	-
 SP::EditorUtils::TranslateModel	004934d0	00493980	276	2ba32c32e3be23f4	7+4,16+4,48+4,61+4,76+4,114+4,134+4,164+4,222+4,268+4	pdb+exact	-
 SP::EditorUtils::UnsnapReplaceBlock	004a1e10	004a2320	590	172a6a79ba87af55	98+4,144+4,181+4,215+4,285+4,331+4,397+4,405+4,417+4,429+4,471+4,481+4,489+4,508+4,521+4,547+4,568+4,575+4	pdb	-
 SP::EditorUtils::UpdateModelSkin	004b7660	004b7bd0	94	6a3faf29a8a4ed6a	10+4,25+4,59+4,76+4,86+4	exact	void __cdecl SP::EditorUtils::UpdateModelSkin(class SP::cSPEditorModel *)
@@ -8517,7 +8529,7 @@ SP::EditorValidity::AddPaintKeys	004e9b40	004e9b60	251	36ddb9f7e1fb1469	35+4,97+
 SP::EditorValidity::AddPaletteItems	004e9fc0	004e9fe0	451	f8d1adc2717897b1	15+4,22+4,42+4,119+4,143+4,150+4,170+4,235+4,257+4,330+4,372+4,397+4	pdb	-
 SP::EditorValidity::AddSpecialPaints	004ea310	004ea330	1031	719b6d8cd9a095ef	56+4,67+4,81+4,93+4,184+4,312+4,446+4,582+4,717+4,851+4,865+4,906+4,947+4,991+4,1003+4,1015+4,1023+4	pdb+exact	-
 SP::EditorValidity::DumpPaletteInfo	004eb980	004eb9a0	115	4280bcd9998c75dc	56+4,62+4,84+4,104+4	pdb+exact	-
-SP::EditorValidity::GetPalettesForType	004ea780	004ea7a0	416	1e99c0803246ae21	79+4,106+4,133+4,160+4,212+4,231+4,254+4,299+4,367+4,389+4	pdb	-
+SP::EditorValidity::GetPalettesForType	004ea780	004ea7a0	416	1e99c0803246ae21	79+4,106+4,133+4,160+4,212+4,231+4,254+4,299+4,367+4,389+4	pdb+exact	-
 SP::EditorValidity::InitializeValidityData	004ebe20	004ebe40	4243	f23ec39fb5f293ef	12+4,57+4,71+4,207+4,221+4,236+4,250+4,260+4,265+4,272+4,277+4,306+4,412+4,476+4,534+4,539+4,571+4,671+4,678+4,691+4,754+4,818+4,876+4,881+4,913+4,1002+4,1066+4,1124+4,1129+4,1161+4,1250+4,1314+4,1372+4,1377+4,1409+4,1509+4,1516+4,1529+4,1592+4,1656+4,1714+4,1719+4,1751+4,1851+4,1858+4,1871+4,1934+4,1998+4,2056+4,2061+4,2093+4,2199+4,2263+4,2321+4,2326+4,2358+4,2464+4,2528+4,2586+4,2591+4,2623+4,2729+4,2793+4,2851+4,2856+4,2888+4,2994+4,3058+4,3116+4,3121+4,3129+4,3134+4,3181+4,3187+4,3208+4,3265+4,3366+4,3388+4,3393+4,3406+4,3472+4,3494+4,3499+4,3512+4,3521+4,3570+4,3627+4,3725+4,3747+4,3752+4,3765+4,3831+4,3853+4,3858+4,3871+4,3886+4,3943+4,4041+4,4063+4,4068+4,4081+4,4147+4,4169+4,4174+4,4187+4,4196+4	pdb+exact	-
 SP::EditorValidity::ReadKeysFromFile	004eb270	004eb290	1717	326841e343c073c9	156+4,163+4,170+4,190+4,202+4,302+4,316+4,399+4,406+4,523+4,718+4,945+4,1114+4,1321+4,1337+4,1474+4,1613+4,1665+4,1701+4,1709+4	pdb	-
 SP::EditorValidity::WriteKeysToFile	004ea920	004ea940	2374	4eaa0da361d56aa6	23+4,48+4,66+4,148+4,170+4,210+4,266+4,278+4,293+4,315+4,467+4,538+4,571+4,589+4,674+4,696+4,736+4,792+4,804+4,823+4,846+4,863+4,882+4,957+4,1011+4,1037+4,1044+4,1073+4,1209+4,1249+4,1299+4,1306+4,1335+4,1480+4,1523+4,1848+4,1890+4,1932+4,1956+4,1961+4,1998+4,2022+4,2027+4,2084+4,2122+4,2216+4,2263+4,2310+4,2366+4	pdb+exact	-
@@ -8906,6 +8918,7 @@ SP::Pollen::PollinatorAssetDirectory::IsPending	0054e740	0054e740	97	46e8047c1ff
 SP::Pollen::PollinatorAssetDirectory::IsPending2	0054e800	0054e800	102	aef530116a2eecc2	76+4	exact	public: bool __thiscall SP::Pollen::PollinatorAssetDirectory::IsPending2(unsigned __int64) const
 SP::Pollen::PollinatorAssetDirectory::PollinatorAssetDirectory	0054ddf0	0054ddf0	204	76bee45e6249c305	14+4,23+4,38+4,60+4,75+4,90+4,108+4,145+4,157+4,175+4,193+4	exact	public: __thiscall SP::Pollen::PollinatorAssetDirectory::PollinatorAssetDirectory(void)
 SP::Pollen::PollinatorAssetDirectory::PurgeAssetById	0054ed50	0054ed50	607	9ce3aedbd961f132	28+4,36+4,75+4,97+4,182+4,236+4,310+4,335+4,538+4,577+4,594+4	exact	public: bool __thiscall SP::Pollen::PollinatorAssetDirectory::PurgeAssetById(unsigned __int64, bool)
+SP::Pollen::PollinatorAssetDirectory::PurgeAssetByKey	0054eb10	0054eb10	571	4a2b3fa0f753467b	28+4,36+4,76+4,173+4,343+4,417+4,441+4,454+4,502+4,541+4,558+4	exact	public: bool __thiscall SP::Pollen::PollinatorAssetDirectory::PurgeAssetByKey(class EA::ResourceMan::Key const &, bool)
 SP::Pollen::PollinatorAssetDirectory::PurgePendingAssets	005502b0	005502b0	416	50987c498a39f901	51+4,241+4,263+4,278+4,283+4,310+4,315+4,398+4	exact	public: void __thiscall SP::Pollen::PollinatorAssetDirectory::PurgePendingAssets(void)
 SP::Pollen::PollinatorAssetDirectory::PurgeRecord	00550210	00550210	155	438561ece90abc6f	10+4,111+4,116+4	exact	public: bool __thiscall SP::Pollen::PollinatorAssetDirectory::PurgeRecord(class EA::ResourceMan::Key const &)
 SP::Pollen::PollinatorAssetDirectory::SetPending	0054e7b0	0054e7b0	69	f9bc78431729af8b	42+4,59+4	exact	public: void __thiscall SP::Pollen::PollinatorAssetDirectory::SetPending(unsigned __int64, bool)
@@ -9548,7 +9561,7 @@ SP::cAppModeEditorBase::GetLocalState	00574080	00574080	94	834e5893a6a5296b	-	pd
 SP::cAppModeEditorBase::GetModelValidity	00572190	005721a0	30	7d944e608538584b	-	pdb+exact	-
 SP::cAppModeEditorBase::GetPlayMode	005723f0	00572400	7	ae0cdfd3d0539ed8	-	pdb+exact	-
 SP::cAppModeEditorBase::HandleAnimatedEvent	00585330	00585330	631	11687fb67a6ad81b	37+4,60+4,84+4,100+4,106+4,144+4,167+4,188+4,210+4,227+4,296+4,316+4,349+4,367+4,394+4,411+4,442+4,455+4,460+4,514+4,524+4,581+4,605+4,620+4	pdb	-
-SP::cAppModeEditorBase::HandleFileDrop	005df8f0	005df930	565	e73e8b9cefd2ba05	9+4,114+4,155+4,168+4,232+4,299+4,338+4,350+4,362+4,376+4,383+4,449+4,535+4	pdb	-
+SP::cAppModeEditorBase::HandleFileDrop	005df8f0	005df930	565	e73e8b9cefd2ba05	9+4,114+4,155+4,168+4,232+4,299+4,338+4,350+4,362+4,376+4,383+4,449+4,535+4	pdb+exact	-
 SP::cAppModeEditorBase::HandleMessage	00591fa0	00591fa0	6297	97bf7716a221a4c5	73+4,122+4,222+4,282+4,323+4,329+4,347+4,352+4,357+4,375+4,426+4,476+4,506+4,525+4,534+4,539+4,566+4,609+4,619+4,641+4,658+4,667+4,707+4,728+4,747+4,844+4,858+4,880+4,899+4,922+4,945+4,963+4,984+4,1006+4,1013+4,1078+4,1094+4,1118+4,1126+4,1131+4,1180+4,1194+4,1208+4,1220+4,1234+4,1271+4,1308+4,1394+4,1436+4,1445+4,1475+4,1537+4,1551+4,1579+4,1600+4,1606+4,1621+4,1630+4,1653+4,1736+4,1745+4,1765+4,1777+4,1787+4,1797+4,1838+4,1856+4,1874+4,1887+4,1924+4,1954+4,1982+4,2023+4,2038+4,2102+4,2168+4,2207+4,2218+4,2232+4,2239+4,2301+4,2378+4,2389+4,2405+4,2467+4,2509+4,2532+4,2545+4,2606+4,2639+4,2685+4,2692+4,2706+4,2720+4,2772+4,2841+4,2860+4,2874+4,2880+4,2895+4,2904+4,2927+4,3071+4,3144+4,3192+4,3299+4,3317+4,3360+4,3379+4,3392+4,3412+4,3530+4,3570+4,3586+4,3691+4,3709+4,3724+4,3818+4,3825+4,3876+4,3914+4,3980+4,3986+4,3996+4,4018+4,4053+4,4181+4,4204+4,4211+4,4255+4,4314+4,4350+4,4380+4,4479+4,4500+4,4521+4,4559+4,4639+4,4663+4,4673+4,4687+4,4701+4,4719+4,4731+4,4746+4,4811+4,4830+4,4849+4,4863+4,4883+4,4910+4,4920+4,4970+4,5042+4,5067+4,5133+4,5161+4,5236+4,5260+4,5348+4,5371+4,5401+4,5423+4,5430+4,5435+4,5466+4,5507+4,5636+4,5662+4,5734+4,5779+4,5799+4,5815+4,5852+4,5950+4,5990+4,6001+4,6012+4,6027+4,6041+4,6055+4,6077+4,6083+4,6240+4,6252+4,6278+4	pdb	-
 SP::cAppModeEditorBase::HandlePaletteItemTriggerMessage	00591690	00591690	2307	288b4557aa10501b	21+4,64+4,182+4,203+4,221+4,229+4,242+4,258+4,310+4,329+4,347+4,358+4,390+4,421+4,426+4,457+4,462+4,474+4,508+4,521+4,533+4,547+4,561+4,573+4,602+4,609+4,644+4,654+4,685+4,693+4,728+4,744+4,762+4,775+4,797+4,811+4,825+4,837+4,882+4,899+4,924+4,950+4,960+4,965+4,996+4,1001+4,1022+4,1064+4,1069+4,1100+4,1105+4,1149+4,1186+4,1194+4,1205+4,1228+4,1245+4,1258+4,1279+4,1308+4,1326+4,1347+4,1371+4,1410+4,1435+4,1465+4,1476+4,1504+4,1509+4,1522+4,1529+4,1543+4,1599+4,1624+4,1673+4,1719+4,1726+4,1758+4,1774+4,1838+4,1874+4,1887+4,1894+4,1901+4,1912+4,1919+4,1963+4,2032+4,2094+4,2135+4,2203+4,2219+4,2226+4,2237+4,2244+4,2288+4	pdb	-
 SP::cAppModeEditorBase::HandleRequestedPostSaveAction	0057ebf0	0057ebf0	264	3f04ccca791ecb8a	37+4,55+4,80+4,130+4,200+4,236+4	pdb+exact	-
@@ -9601,7 +9614,7 @@ SP::cAppModeEditorBase::SetCursorBasedOnModeModifiers	005733d0	005733d0	167	6e32
 SP::cAppModeEditorBase::SetDefaultModelName	00582d00	00582d00	106	cc91138ca06302a5	4+4,28+4,33+4,60+4,66+4,95+4	pdb+exact	-
 SP::cAppModeEditorBase::SetLocalState	0057c2f0	0057c2f0	331	058f1833ff39f5c3	55+4,111+4,142+4,208+4,240+4,256+4,289+4,318+4	pdb+exact	-
 SP::cAppModeEditorBase::SetMode	00587270	00587270	1959	dd741f843bd41e9b	110+4,117+4,133+4,140+4,158+4,165+4,188+4,211+4,234+4,254+4,271+4,279+4,349+4,367+4,391+4,398+4,413+4,437+4,444+4,457+4,464+4,492+4,502+4,539+4,553+4,567+4,619+4,640+4,686+4,699+4,720+4,744+4,756+4,781+4,821+4,839+4,880+4,920+4,938+4,969+4,990+4,999+4,1040+4,1047+4,1117+4,1174+4,1217+4,1228+4,1272+4,1309+4,1355+4,1373+4,1380+4,1396+4,1403+4,1421+4,1428+4,1457+4,1476+4,1498+4,1557+4,1576+4,1589+4,1615+4,1622+4,1635+4,1642+4,1656+4,1663+4,1677+4,1729+4,1734+4,1784+4,1803+4,1812+4,1819+4,1833+4,1885+4,1936+4	pdb	-
-SP::cAppModeEditorBase::SetModeModifiers	005855b0	005855b0	517	1f36e16dd6dc47a6	63+4,84+4,167+4,241+4,268+4,336+4,343+4,350+4,361+4,389+4,508+4	pdb	-
+SP::cAppModeEditorBase::SetModeModifiers	005855b0	005855b0	517	1f36e16dd6dc47a6	63+4,84+4,167+4,241+4,268+4,336+4,343+4,350+4,361+4,389+4,508+4	pdb+exact	-
 SP::cAppModeEditorBase::SetRolloverBlock	00573c00	00573c00	364	a6783d5fbca7d9a5	76+4,103+4,112+4,124+4,149+4,187+4,209+4,215+4,237+4,261+4,302+4,314+4,342+4	pdb+exact	-
 SP::cAppModeEditorBase::SetRolloverHandle	00573d70	00573d70	425	1537601c0b73157e	53+4,120+4,202+4,213+4,225+4,233+4,294+4,308+4,352+4,364+4,374+4,382+4,389+4,411+4	pdb+exact	-
 SP::cAppModeEditorBase::SetSelectedBlock	0057e790	0057e790	265	fd88fd3c6fbf5c22	40+4,63+4,114+4,129+4,143+4,168+4,180+4,195+4,210+4,254+4	pdb+exact	-
@@ -10748,7 +10761,7 @@ SP::cGameEditInputStrategy::GetGameplayMarkerDefinitionFromUI	00d16820	00d16820	
 SP::cGameEditInputStrategy::GetGameplayMarkerTypeFromUI	00d15fb0	00d15fb0	262	3a2b29e5e70becb7	14+4,51+4,56+4,100+4,202+4	pdb+exact	-
 SP::cGameEditInputStrategy::GetSaveFileName	00d18b40	00d18b40	400	f2c25c3893f3391c	29+4,47+4,148+4,168+4,196+4,212+4,230+4,263+4,301+4,307+4,346+4,374+4	pdb	-
 SP::cGameEditInputStrategy::HandleMessage	00d1afe0	00d1afe0	2932	e78fad4df8c4ad4b	15+4,36+4,41+4,60+4,78+4,86+4,133+4,204+4,216+4,265+4,293+4,299+4,306+4,494+4,512+4,614+4,632+4,650+4,658+4,666+4,691+4,733+4,764+4,782+4,790+4,798+4,818+4,836+4,846+4,854+4,862+4,888+4,910+4,918+4,936+4,961+4,977+4,991+4,998+4,1015+4,1031+4,1060+4,1065+4,1073+4,1090+4,1103+4,1178+4,1198+4,1216+4,1222+4,1230+4,1247+4,1260+4,1289+4,1298+4,1306+4,1311+4,1317+4,1323+4,1429+4,1453+4,1470+4,1478+4,1495+4,1508+4,1537+4,1546+4,1554+4,1590+4,1604+4,1690+4,1698+4,1715+4,1728+4,1754+4,1761+4,1791+4,1811+4,1819+4,1847+4,1864+4,1879+4,1899+4,1943+4,1959+4,2032+4,2040+4,2057+4,2070+4,2110+4,2116+4,2132+4,2161+4,2191+4,2265+4,2273+4,2290+4,2303+4,2365+4,2382+4,2399+4,2406+4,2421+4,2473+4,2482+4,2494+4,2505+4,2511+4,2521+4,2576+4,2584+4,2601+4,2614+4,2639+4,2656+4,2671+4,2691+4,2742+4,2758+4,2776+4,2786+4,2816+4,2874+4,2894+4,2916+4	pdb	-
-SP::cGameEditInputStrategy::HotloadLevelEditorProp	00d160c0	00d160c0	1034	728798114c06d820	23+4,86+4,147+4,242+4,275+4,280+4,335+4,416+4,511+4,544+4,549+4,604+4,685+4,817+4,830+4,865+4,870+4,987+4	pdb	-
+SP::cGameEditInputStrategy::HotloadLevelEditorProp	00d160c0	00d160c0	1034	728798114c06d820	23+4,86+4,147+4,242+4,275+4,280+4,335+4,416+4,511+4,544+4,549+4,604+4,685+4,817+4,830+4,865+4,870+4,987+4	pdb+exact	public: void __thiscall SP::cGameEditInputStrategy::HotloadLevelEditorProp(void)
 SP::cGameEditInputStrategy::Init	00d18200	00d18200	1630	3370a2925197e743	12+4,33+4,63+4,77+4,176+4,188+4,193+4,207+4,226+4,245+4,264+4,269+4,283+4,302+4,321+4,337+4,352+4,434+4,472+4,486+4,522+4,533+4,640+4,651+4,718+4,729+4,796+4,807+4,965+4,972+4,1132+4,1195+4,1378+4,1527+4,1559+4,1619+4	pdb	-
 SP::cGameEditInputStrategy::Paste	00572c50	00572c50	21	d62e50b07c1fb1f0	13+4	pdb+exact	-
 SP::cGameEditInputStrategy::PopulateLoadDialogGridWithLevels	00d16960	00d16960	548	af6ffd98ddb073a8	11+4,33+4,75+4,118+4,142+4,202+4,229+4,244+4,285+4,321+4,350+4,410+4,435+4,451+4	pdb+exact	-
@@ -12155,7 +12168,7 @@ SP::cSPEditorBlock::GetDirectionIndices	0044c0e0	0044c5b0	386	7b7cc9bacc3d54ff	-
 SP::cSPEditorBlock::GetGeometryTransform	004363d0	00436890	205	f5262981ddf11780	150+4,165+4,177+4,192+4	pdb	-
 SP::cSPEditorBlock::GetIndexForHandle	0043c3d0	0043c890	126	305449c17c34722e	-	pdb+exact	-
 SP::cSPEditorBlock::GetModelForSymmetrySign	00438f20	004393e0	495	06551b330dc49ace	122+4,154+4,240+4,341+4,439+4	pdb	-
-SP::cSPEditorBlock::GetModelSign	0044e830	0044ed00	334	a03b1f8c4e74ed50	93+4,199+4,305+4	pdb	-
+SP::cSPEditorBlock::GetModelSign	0044e830	0044ed00	334	a03b1f8c4e74ed50	93+4,199+4,305+4	pdb+exact	-
 SP::cSPEditorBlock::GetModelSignModifier	0043c0a0	0043c560	117	534f19a273b5a47c	-	pdb+exact	-
 SP::cSPEditorBlock::GetNeutralOrientation	004494b0	00449980	1897	6c2fd23964eb1578	129+4,145+4,171+4,479+4,552+4,560+4,565+4,573+4,592+4,607+4,631+4,642+4,666+4,674+4,682+4,787+4,859+4,881+4,906+4,922+4,1044+4,1056+4,1126+4,1139+4,1152+4,1176+4,1191+4,1215+4,1226+4,1253+4,1272+4,1300+4,1349+4,1430+4,1479+4,1509+4,1599+4,1627+4,1676+4,1760+4,1882+4	pdb	-
 SP::cSPEditorBlock::GetOrientation	0044b590	0044ba60	35	7318c157cc629b0c	22+4	pdb+exact	-
@@ -12216,6 +12229,7 @@ SP::cSPEditorBlock_s0043_bbc0::F_43bc40	0043bc40	0043c100	44	b1dfb280f09c75bb	34
 SP::cSPEditorBlock_s0043_bbc0::F_43bc70	0043bc70	0043c130	127	cf8d7c470a3d59d3	59+4,67+4	exact	public: bool __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43bc70(float, float)
 SP::cSPEditorBlock_s0043_bbc0::F_43bcf0	0043bcf0	0043c1b0	81	1804a2a2355d265c	-	exact	public: bool __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43bcf0(float, float)
 SP::cSPEditorBlock_s0043_bbc0::F_43bd50	0043bd50	0043c210	41	90fcafdf824471aa	31+4	exact	public: void __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43bd50(struct cSPVector3_s0043_bbc0, float)
+SP::cSPEditorBlock_s0043_bbc0::F_43bd80	0043bd80	0043c240	412	e7d9dae62b17e43b	23+4,109+4,128+4,147+4,353+4	exact	public: bool __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43bd80(struct cSPMatrix3_s0043_bbc0, float)
 SP::cSPEditorBlock_s0043_bbc0::F_43bf20	0043bf20	0043c3e0	104	d7a7564b09280f54	40+4,78+4,87+4	exact	public: bool __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43bf20(unsigned int)
 SP::cSPEditorBlock_s0043_bbc0::F_43bf90	0043bf90	0043c450	162	2b1fb48ec6427c89	-	exact	public: void __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43bf90(unsigned int, bool)
 SP::cSPEditorBlock_s0043_bbc0::F_43c040	0043c040	0043c500	82	bcdd7f9a8383e609	-	exact	public: int __thiscall SP::cSPEditorBlock_s0043_bbc0::F_43c040(void)
@@ -12281,11 +12295,11 @@ SP::cSPEditorHandBadnessCalculator::CalculateBadness	005a85f0	005a86b0	673	86c0a
 SP::cSPEditorHandBadnessCalculator::GetPropertyInstance	005a85a0	005a8660	6	c9e444fd4e82d559	-	pdb	-
 SP::cSPEditorHandBadnessCalculator::`scalar deleting destructor'	005a85c0	005a8680	43	4fdcad66244c9ab5	5+4,12+4,17+4,30+4	pdb	-
 SP::cSPEditorHandle::GetEditorBlock	0047e6c0	0047ebc0	17	d500a64daa253147	-	pdb	-
-SP::cSPEditorHandle::GetHandleAlphaForState	0047e6e0	0047ebe0	336	d920dce6b2f05e9b	13+4,63+4,71+4,145+4,223+4,298+4,320+16	pdb	-
-SP::cSPEditorHandle::GetHandleColorForState	0047e980	0047ee80	284	dd290b2fa0195853	13+4,26+4,39+4,89+4,116+4,148+4,180+4,212+4,268+16	pdb	-
+SP::cSPEditorHandle::GetHandleAlphaForState	0047e6e0	0047ebe0	336	d920dce6b2f05e9b	13+4,63+4,71+4,145+4,223+4,298+4,320+16	pdb+exact	-
+SP::cSPEditorHandle::GetHandleColorForState	0047e980	0047ee80	284	dd290b2fa0195853	13+4,26+4,39+4,89+4,116+4,148+4,180+4,212+4,268+16	pdb+exact	-
 SP::cSPEditorHandle::GetModel	0047e680	0047eb80	25	b1425ccd88d6d41c	-	pdb+exact	-
-SP::cSPEditorHandle::GetOverdrawHandleAlphaForState	0047e830	0047ed30	336	42e85686f8a1d7f5	13+4,63+4,71+4,145+4,223+4,298+4,320+16	pdb	-
-SP::cSPEditorHandle::GetOverdrawHandleColorForState	0047eaa0	0047efa0	284	4085dc849d8f5dcb	13+4,26+4,39+4,89+4,116+4,148+4,180+4,212+4,268+16	pdb	-
+SP::cSPEditorHandle::GetOverdrawHandleAlphaForState	0047e830	0047ed30	336	42e85686f8a1d7f5	13+4,63+4,71+4,145+4,223+4,298+4,320+16	pdb+exact	-
+SP::cSPEditorHandle::GetOverdrawHandleColorForState	0047eaa0	0047efa0	284	4085dc849d8f5dcb	13+4,26+4,39+4,89+4,116+4,148+4,180+4,212+4,268+16	pdb+exact	-
 SP::cSPEditorHandle::GetState	0047ec20	0047f120	17	55b6e58404a3e0e3	-	pdb+exact	-
 SP::cSPEditorHandle::Init	0047db30	0047e030	1925	2b42a78a452f3429	378+4,446+4,469+4,526+4,620+4,770+4,1211+4,1344+4,1536+4	pdb	-
 SP::cSPEditorHandle::IsVisible	0047f290	0047f790	286	fbd3f6cb35cd2933	-	pdb	-
@@ -12397,7 +12411,7 @@ SP::cSPEditorManipulationSpineResize::~cSPEditorManipulationSpineResize	005b84f0
 SP::cSPEditorManipulationStackingSimple::AsInterface	005bc600	005bc6c0	44	39853832843f7f77	-	pdb	-
 SP::cSPEditorManipulationStackingSimple::DoOnMouseDown	005bcaa0	005bcb60	529	7592dc4f502fad52	43+4,54+4,97+4,109+4,118+4,132+4,145+4,211+4,223+4,243+4,269+4,276+4,287+4,360+4,369+4,391+4,426+4,459+4,465+4	pdb	-
 SP::cSPEditorManipulationStackingSimple::DoOnMouseMove	005bccc0	005bcd80	2400	9298f6ef9c91040e	102+4,107+4,149+4,321+4,419+4,488+4,499+4,519+4,546+4,565+4,596+4,604+4,697+4,797+4,805+4,813+4,917+4,954+4,999+4,1006+4,1013+4,1064+4,1099+4,1252+4,1278+4,1335+4,1352+4,1364+4,1541+4,1564+4,1610+4,1653+4,1663+4,1686+4,1725+4,1784+4,1808+4,1823+4,1846+4,1892+4,1936+4,1942+4,1959+4,1965+4,1981+4,1988+4,1995+4,2002+4,2009+4,2016+4,2032+4,2042+4,2067+4,2280+4,2287+4,2299+4,2314+4,2339+4	pdb	-
-SP::cSPEditorManipulationStackingSimple::OnMouseUp	005bc630	005bc6f0	436	f13ff060673ad149	43+4,52+4,66+4,136+4,150+4,237+4,244+4,258+4,325+4,398+4,409+4,422+4	pdb	-
+SP::cSPEditorManipulationStackingSimple::OnMouseUp	005bc630	005bc6f0	436	f13ff060673ad149	43+4,52+4,66+4,136+4,150+4,237+4,244+4,258+4,325+4,398+4,409+4,422+4	pdb+exact	-
 SP::cSPEditorManipulationStackingSimple::`scalar deleting destructor'	005bca80	005bcb40	30	b40481af87cc4bcd	4+4,17+4	pdb	-
 SP::cSPEditorManipulationStackingSimple::cSPEditorManipulationStackingSimple	005bc860	005bc920	97	d484c10aa56d104d	4+4,14+4,25+4,32+4	exact	public: __thiscall SP::cSPEditorManipulationStackingSimple::cSPEditorManipulationStackingSimple(void)
 SP::cSPEditorManipulationStackingSimple::~cSPEditorManipulationStackingSimple	005bc930	005bc9f0	114	8fb5693f6b43ddfb	7+4,14+4,32+4,68+4,79+4,100+4,107+4	pdb+equivalent	public: virtual __thiscall SP::cSPEditorManipulationStackingSimple::~cSPEditorManipulationStackingSimple(void)
@@ -12500,6 +12514,7 @@ SP::cSPEditorPaintTheme::cSPEditorPaintTheme	004b26e0	004b2c00	33	19730925f5f16d
 SP::cSPEditorPaintThemeRetail::AddBlock	004b3c20	004b4140	73	2ba8b870c6f1c2a7	56+4,63+4	exact	public: void __thiscall SP::cSPEditorPaintThemeRetail::AddBlock(class SP::cSPEditorBlock *)
 SP::cSPEditorPaintThemeRetail::Apply	004b2f80	004b34a0	517	3798dd8014b112ff	33+4,48+4,115+4,137+4,218+4,244+4,270+4,289+4,339+4,384+4,410+4,425+4,469+4,478+4,488+4	exact	public: void __thiscall SP::cSPEditorPaintThemeRetail::Apply(class SP::cSPEditorModel *, unsigned int)
 SP::cSPEditorPaintThemeRetail::Apply	004b3190	004b36b0	63	29ddbeec89e6f8a2	53+4	exact	public: void __thiscall SP::cSPEditorPaintThemeRetail::Apply(class SP::cSPEditorBlock *, class SP::cPropertyList *)
+SP::cSPEditorPaintThemeRetail::ExtractFromModel	004b2800	004b2d20	418	5e9e9d25a20d5ad8	13+4,41+4,56+4,85+4,154+4,198+4,223+4,259+4,288+4,329+4,363+4,372+4,402+4	exact	public: bool __thiscall SP::cSPEditorPaintThemeRetail::ExtractFromModel(class SP::cSPEditorModel *)
 SP::cSPEditorPaintThemeRetail::ReadSkinThemeFromProp	004b29b0	004b2ed0	499	8fb5a4a6e94eb28f	18+4,63+4,135+4,410+4,417+4,426+4	exact	public: bool __thiscall SP::cSPEditorPaintThemeRetail::ReadSkinThemeFromProp(unsigned int, bool)
 SP::cSPEditorPaintThemeRetail::cSPEditorPaintThemeRetail	004b24c0	004b29e0	229	e590b6390ea16b4d	14+4,23+4,41+4,60+4,70+4,87+4,111+4	exact	public: __thiscall SP::cSPEditorPaintThemeRetail::cSPEditorPaintThemeRetail(void)
 SP::cSPEditorPhysicsWorld::AddModel	004b94a0	004b99e0	194	f6f5a967d8a817f1	22+4,167+4,184+4	exact	public: void __thiscall SP::cSPEditorPhysicsWorld::AddModel(class SP::cSPEditorModel *)
@@ -12519,7 +12534,7 @@ SP::cSPEditorResourceFactory::GetSupportedTypes	004bc210	004bc750	122	afd09d586f
 SP::cSPEditorResourceFactory::Init	004bc080	004bc5c0	370	b5a7dd23d49c8582	12+4,23+4,79+4,118+4,127+4,133+4,345+4,357+4	pdb	-
 SP::cSPEditorResourceFactory::ReadResource	004bc540	004bca80	220	40868cc1b04a4e4b	23+4,58+4,101+4,203+4	pdb	-
 SP::cSPEditorResourceFactory::ReadResourceFromStream	004bc6d0	004bcc10	452	d06bfa85893a6a21	9+4,18+4,63+4,99+4,114+4,164+4,277+4,345+4,394+4,431+4	pdb	-
-SP::cSPEditorResourceFactory::WriteResource	004bc620	004bcb60	163	97f8797d7c367cae	23+4,58+4,100+4,146+4	pdb	-
+SP::cSPEditorResourceFactory::WriteResource	004bc620	004bcb60	163	97f8797d7c367cae	23+4,58+4,100+4,146+4	pdb+exact	-
 SP::cSPEditorResourceFactory::WriteResourceToStream	004bcc50	004bd190	3069	c884f49fd0044ee2	14+4,59+4,81+4,96+4,113+4,124+4,129+4,140+4,147+4,159+4,167+4,178+4,204+4,216+4,293+4,305+4,323+4,335+4,353+4,365+4,383+4,395+4,413+4,425+4,443+4,455+4,479+4,491+4,515+4,527+4,551+4,563+4,581+4,593+4,601+4,612+4,665+4,676+4,688+4,693+4,705+4,728+4,748+4,1010+4,1021+4,1045+4,1057+4,1072+4,1084+4,1092+4,1103+4,1136+4,1148+4,1172+4,1184+4,1208+4,1235+4,1247+4,1268+4,1280+4,1304+4,1316+4,1340+4,1352+4,1376+4,1388+4,1396+4,1407+4,1435+4,1447+4,1481+4,1493+4,1527+4,1539+4,1547+4,1558+4,1563+4,1578+4,1597+4,1608+4,1636+4,1648+4,1682+4,1694+4,1728+4,1740+4,1748+4,1759+4,1764+4,1775+4,1802+4,1814+4,1841+4,1852+4,1870+4,1875+4,1887+4,1958+4,1969+4,1994+4,2006+4,2034+4,2046+4,2084+4,2096+4,2134+4,2146+4,2154+4,2165+4,2175+4,2186+4,2316+4,2327+4,2339+4,2344+4,2356+4,2424+4,2436+4,2446+4,2457+4,2512+4,2524+4,2551+4,2562+4,2580+4,2585+4,2597+4,2686+4,2719+4,2730+4,2751+4,2756+4,2768+4,2789+4,2794+4,2805+4,2815+4,2826+4,2853+4,2865+4,2873+4,2884+4,2894+4,2905+4,2910+4,2921+4,2980+4,3036+4,3047+4,3058+4	pdb+exact	-
 SP::cSPEditorResourceFactory::`scalar deleting destructor'	004bc030	004bc570	63	d514c5aef0e70cc0	12+4,21+4,30+4,47+4	pdb+exact	-
 SP::cSPEditorResourceStream::GetType	005cbea0	005cbf90	6	7ead50c5340cf1c2	-	pdb	-
@@ -12606,7 +12621,7 @@ SP::cSPEditorSpine::SetIsSimulating	005d1600	005d16b0	60	b93873804d75f40e	20+4,4
 SP::cSPEditorSpine::TryAppendVertebra	005d27e0	005d2890	2088	8571347908a9c125	152+4,160+4,875+4,1070+4,1082+4,1104+4,1143+4,1149+4,1192+4,1207+4,1214+4,1222+4,1247+4,1344+4,1415+4,1429+4,1525+4,1602+4,1611+4,1621+4,1635+4,1660+4,1673+4,1680+4,1709+4,1714+4,1743+4,1760+4,1777+4,1794+4,1810+4,1855+4,1867+4,1932+4,1944+4,2000+4,2007+4,2025+4,2035+4,2049+4,2073+4	pdb	-
 SP::cSPEditorSpine::Update	005d07f0	005d08a0	1264	64f268ad51d71160	15+4,31+4,37+4,55+4,71+4,94+4,102+4,114+4,130+4,222+4,247+4,276+4,282+4,327+4,479+4,491+4,507+4,513+4,632+4,673+4,687+4,744+4,802+4,891+4,932+4,946+4,1006+4,1064+4,1085+4,1111+4,1121+4,1134+4,1180+4,1194+4,1212+4	pdb	-
 SP::cSPEditorSpine::UpdateVertebraeOrderAndCollisionFilters	005d1d40	005d1df0	292	0e738f254dc143b5	115+4,140+4,154+4,171+4,191+4,251+4,281+4	pdb	-
-SP::cSPEditorSpine::cSPEditorSpine	005d0ea0	005d0f50	909	09e9065cdd70abe1	16+4,32+4,61+4,67+4,74+4,233+4,246+4,257+4,266+4,272+4,312+4,326+4,367+4,428+4,443+4,449+4,482+4,502+4,522+4,533+4,569+4,582+4,604+4,612+4,618+4,629+4,637+4,687+4,703+4,712+4,812+4,868+4,874+4	pdb	-
+SP::cSPEditorSpine::cSPEditorSpine	005d0ea0	005d0f50	909	09e9065cdd70abe1	16+4,32+4,61+4,67+4,74+4,233+4,246+4,257+4,266+4,272+4,312+4,326+4,367+4,428+4,443+4,449+4,482+4,502+4,522+4,533+4,569+4,582+4,604+4,612+4,618+4,629+4,637+4,687+4,703+4,712+4,812+4,868+4,874+4	pdb+equivalent	-
 SP::cSPEditorSpine_s005c_cc90::RemoveVertebraFromWorld	005cdae0	005cdb90	74	2c552da5f4ede7ba	25+4,52+4	exact	public: void __thiscall SP::cSPEditorSpine_s005c_cc90::RemoveVertebraFromWorld(int *)
 SP::cSPEditorTactileTransformComponent::cSPEditorTactileTransformComponent	005d8cc0	005d8d50	187	cc2b90421af7da9d	19+4,32+4,45+4,58+4,63+4,76+4,96+4,109+4,122+4,135+4,140+4,159+4	pdb+exact	-
 SP::cSPEditorTactilityManager::DoLerp	005d87b0	005d8840	244	7c4ab48d6be2253f	25+4,68+4,89+4,122+4,228+16	pdb+exact	-
@@ -12624,7 +12639,7 @@ SP::cSPEditorUI::AsInterface	005dc160	005dc1a0	48	ee7b4349fe457771	-	pdb	-
 SP::cSPEditorUI::CheckForSaveAndThenDoCommand	005df470	005df4b0	1112	ce219ba89ee1cb91	13+4,28+4,53+4,85+4,96+4,117+4,125+4,151+4,194+4,220+4,246+4,269+4,275+4,281+4,289+4,295+4,301+4,309+4,315+4,321+4,340+4,419+4,484+4,524+4,535+4,596+4,633+4,680+4,689+4,695+4,701+4,724+4,730+4,736+4,746+4,752+4,758+4,768+4,774+4,780+4,793+4,853+4,886+4,918+4,924+4,930+4,937+4,943+4,949+4,956+4,962+4,968+4,988+4,994+4,1000+4,1007+4,1013+4,1019+4,1026+4,1032+4,1038+4,1073+4,1092+20	pdb	-
 SP::cSPEditorUI::CreateNewCreature	00635810	00635800	49	64ab849153e0698f	6+4	pdb+exact	-
 SP::cSPEditorUI::DoCommand	005dfd00	005dfd40	760	2d5440bd39efc7db	36+4,41+4,58+4,91+4,103+4,132+4,144+4,168+4,189+4,210+4,236+4,255+4,275+4,285+4,301+4,318+4,351+4,363+4,392+4,408+4,437+4,442+4,447+4,453+4,475+4,493+4,537+4,548+4,581+4,615+4,635+4,650+4,679+4,704+56	pdb+exact	-
-SP::cSPEditorUI::DoDialogEnd	005def30	005def70	1342	25ec803f801bcaef	8+4,34+4,185+4,205+4,247+4,258+4,297+4,313+4,343+4,366+4,383+4,408+4,599+4,774+4,809+4,872+4,909+4,1001+4,1056+4,1161+4,1308+4,1330+4	pdb	-
+SP::cSPEditorUI::DoDialogEnd	005def30	005def70	1342	25ec803f801bcaef	8+4,34+4,185+4,205+4,247+4,258+4,297+4,313+4,343+4,366+4,383+4,408+4,599+4,774+4,809+4,872+4,909+4,1001+4,1056+4,1161+4,1308+4,1330+4	pdb+exact	-
 SP::cSPEditorUI::DoFinalCommand	005dec10	005dec50	608	9cf6e50b3af3a540	30+4,35+4,78+4,105+4,123+4,146+4,158+4,192+4,231+4,238+4,249+4,262+4,306+4,318+4,325+4,376+4,393+4,414+4,432+4,454+4,461+4,485+4,509+4,524+4,539+4,557+4,576+32	pdb	-
 SP::cSPEditorUI::DoMessage	00de8ad0	00de8a80	2756	019fc73420f242fa	136+4,165+4,231+4,268+4,286+4,300+4,329+4,413+4,424+4,429+4,459+4,538+4,574+4,593+4,610+4,658+4,665+4,766+4,783+4,790+4,841+4,870+4,880+4,939+4,959+4,1017+4,1034+4,1039+4,1054+4,1121+4,1126+4,1136+4,1147+4,1170+4,1188+4,1199+4,1218+4,1240+4,1255+4,1265+4,1274+4,1279+4,1284+4,1299+4,1359+4,1376+4,1418+4,1423+4,1438+4,1443+4,1469+4,1481+4,1486+4,1501+4,1513+4,1535+4,1547+4,1566+4,1588+4,1593+4,1598+4,1613+4,1672+4,1680+4,1767+4,1774+4,1779+4,1786+4,1791+4,1798+4,1803+4,1810+4,1841+4,1858+4,1865+4,1926+4,1946+4,1951+4,1956+4,1971+4,2038+4,2075+4,2105+4,2112+4,2145+4,2151+4,2162+4,2170+4,2209+4,2243+4,2255+4,2264+4,2272+4,2281+4,2317+4,2322+4,2329+4,2524+4,2594+4,2646+4,2708+48	pdb	-
 SP::cSPEditorUI::DoNoSaveAndExit	005df8d0	005df910	23	088d04862d692efa	18+4	pdb+exact	-
@@ -16744,6 +16759,7 @@ _ASN1_put_eoc	01199c50	01199c90	22	a59005e47ac2ba69	-	exact	-
 _ASN1_put_object	01199f80	01199fc0	207	8063d680a00609e5	-	exact	-
 _ASN1_tag2bit	0117e080	0117e0a0	20	90d706b7d2d5b7db	12+4	exact	-
 _ASN1_template_free	01198850	01198890	131	c190c21819727f48	25+4,45+4,63+4,70+4,83+4,120+4	exact	-
+_AdjustHeapIdx	009da170	009da0b0	345	ee7dbec07fd8a23e	59+4,73+4,85+4,116+4,161+4,193+4,208+4,237+4,302+4,333+4	exact	-
 _AllianceGraphUpdate	01037760	01037770	136	6d23dba7baa793b9	2+4,20+4,27+4,36+4,43+4,48+4,59+4,66+4,72+4,83+4,112+4,122+4	exact	-
 _AppModeSpace	00fd9c60	00fd9c50	6	76811197299fd721	1+4	exact	-
 _AssignRange1380	007d1380	007d1450	78	186c53eae41dd723	38+4	exact	-
@@ -16897,6 +16913,7 @@ _CompareStringSlices	00812210	00812300	99	43674a72b15529a2	50+4	exact	-
 _CompressImageToDXT	007b06c0	007b0780	277	a1205c41c302d33d	3+4,9+4,17+4,54+4,82+4,96+4,180+4,194+4,218+4,235+4,252+4,269+4	exact	-
 _ComputeMeshBounds	00729c60	00729ca0	376	50a31505ed07a7ab	16+4	exact	-
 _ComputeVector	00413cc0	00413cb0	147	241c42c9d70ed00b	19+4,76+4,96+4	exact	-
+_ComputeVerbIconData	004e5410	004e5480	991	c09097de1a912bbe	369+4,385+4,404+4,434+4,504+4,615+4,671+4,722+4,833+4,886+4,953+4,981+4	exact	-
 _ConstructcEmitterEAPD	00a42130	00a42100	93	980787c5e0c5a2e2	3+4,9+4,17+4,25+4,50+4,68+4,85+4	exact	-
 _ConstructcEmitterSndPlayer	00a420d0	00a420a0	89	c524aead39726cf8	3+4,9+4,17+4,28+4,53+4,64+4,81+4	exact	-
 _ContainsInt	00bda6a0	00bda7f0	40	25c01e15249d0ce0	-	exact	-
@@ -17352,6 +17369,7 @@ _SSL_CTX_add_session	01181d80	01181da0	335	b7ecd120b12455ff	14+4,34+4,44+4,53+4,
 _SSL_CTX_flush_sessions	01181d00	01181d20	117	d28d090d4afd0bd1	32+4,45+4,73+4,79+4,93+4,105+4	exact	-
 _SSL_CTX_remove_session	01181ed0	01181ef0	21	0442a0fb9009f482	12+4	exact	-
 _SSL_SESSION_cmp	0117b930	0117b950	145	528167c72928c524	-	exact	-
+_SSL_SESSION_cmp_LHASH_COMP	0117ba00	-	5	e8ebd827d1f36d7c	1+4	exact	-
 _SSL_SESSION_free	01181750	01181770	180	d3b732f1bd8bc1b1	19+4,35+4,61+4,72+4,83+4,94+4,113+4,132+4,151+4,165+4,171+4	exact	-
 _SSL_SESSION_list_add	011819c0	011819e0	79	5b36f18511bbe58c	22+4	exact	-
 _SSL_SESSION_list_remove	01181930	01181950	134	5a9ea8b1140bd42a	-	exact	-
@@ -17529,6 +17547,7 @@ _XmlInitUnknownEncodingNS	00917280	00917500	40	1018a8e9422355fc	21+4	exact	-
 ___aligned_offset_recalloc	0045d3b0	0045d880	37	86b3ed5775766b16	28+4	exact	-
 __dopr	01189d60	01189d80	1560	8f20c4d163f4fd74	102+4,139+4,218+4,258+4,265+4,343+4,447+4,558+4,565+4,738+4,745+4,809+4,961+4,1012+4,1090+4,1244+4,1296+52,1368+20,1428+48	exact	-
 __security_init_cookie	011e1548	011e1588	150	05f1ccc659c6e7e7	9+4,44+4,57+4,69+4,77+4,85+4,97+4,133+4,141+4	pdb	-
+__tr_flush_block	0087ca50	0087cb40	516	6354e3a226924edd	44+4,56+4,68+4,78+4,145+4,319+4,340+4,469+4,474+4,481+4,491+4,508+4	exact	-
 __unwindfunclet$?run@Owner_01211d60@@QAEPAUElem_01211d60@@PAU2@@Z$0	01211d60	01211dc0	38	caae91bc07badd36	4+4,20+4,29+4,34+4	exact	-
 __unwindfunclet$?s012114d0_cleanup@@YAPAXPAX@Z$0	012114d0	01211530	42	53969ebd5aecb32c	4+4,12+4,20+4,28+4,33+4,38+4	exact	-
 __unwindfunclet$?s01211540_cleanup@@YAPAXPAX@Z$0	01211540	012115a0	44	c62fa660ba0fe46d	9+4,18+4,30+4,35+4,40+4	exact	-
@@ -17595,6 +17614,7 @@ _b64_new	01177980	011779c0	80	41428dad59396cb0	3+4,13+4	exact	-
 _b64_read	01177a10	01177a50	955	da9b3d2de4a4746e	75+4,115+4,125+4,130+4,152+4,258+4,282+4,331+4,434+4,463+4,530+4,656+4,688+4,747+4,795+4,841+4,913+4,919+4	exact	-
 _b64_write	01177dd0	01177e10	504	97116a750b5b577c	24+4,59+4,94+4,155+4,197+4,252+4,287+4,338+4,361+4,401+4,465+4,487+4	exact	-
 _bang_bang	00a59db0	00a59df0	16	72bca8d7fd9d8b2c	12+4	exact	-
+_bf_ecb_cipher	011be320	011be350	82	bf3e95a3ff5ed5ba	55+4	exact	-
 _bitstr_cb	011bb3d0	011bb3e0	131	5a10e0462b4608f6	19+4,70+4,90+4,113+4	exact	-
 _bn_add_words	011ae100	011ae120	231	d8ddc947574c0a5a	-	exact	-
 _bn_c2i	011b3340	011b3360	102	5528bbfe7d51c9d6	11+4,31+4,60+4,78+4	exact	-
@@ -17666,6 +17686,8 @@ _compress_first_pass	00850b30	00850c10	524	2448f72fa7a81e03	273+4,386+4,520+4	ex
 _compress_output	00850930	00850a10	506	04c12e026d369a66	-	exact	-
 _compute_key	011b7070	011b7090	301	50dbdd34b00a6f12	24+4,47+4,65+4,81+4,87+4,132+4,170+4,233+4,257+4,266+4,272+4	exact	-
 _compute_wNAF	011c9490	011c94c0	413	7ff2f42f9b2f776a	39+4,45+4,123+4,138+4,148+4,309+4,357+4,370+4	exact	-
+_conf_lhash_get_section	0119ed20	-	5	e8ebd827d1f36d7c	1+4	exact	-
+_conf_lhash_get_string	0119ed10	-	5	e8ebd827d1f36d7c	1+4	exact	-
 _consume_markers	0085a860	0085a940	196	16d259ddd96ac412	139+4,183+4	exact	-
 _contract	01193f20	01193f40	142	276cbdbbf58c93b1	41+4,50+4	exact	-
 _copy79	006f9970	006f9a00	110	1ba9ad8579a32a8a	23+4,35+4,47+4,59+4,71+4,83+4	exact	-
@@ -17863,9 +17885,12 @@ _fill_705ec0	00705ec0	00705f30	41	988aa445c56fa004	-	exact	-
 _fill_input_buffer	00858000	008580e0	119	500cf2787a7dc89f	23+4	exact	-
 _fill_pair8	00a52da0	00a52d80	36	50d69d54b8aa663e	-	exact	-
 _fill_window	00867a40	00867b20	333	1d53eff0cce92453	55+4,212+4,232+4,252+4	exact	-
+_final	0119a6d0	-	22	6a809c723923f610	14+4	exact	-
+_final	011a93d0	-	22	6a809c723923f610	14+4	exact	-
 _find_issuer	011b57b0	011b57d0	76	7e92cd9f460bc325	11+4,25+4,53+4	exact	-
 _finish_input_pass	0085a980	0085aa60	17	ab7d87ca298c48fb	12+4	exact	-
 _finish_pass_gather_phuff	008564a0	00856580	213	cefec1180ddb9d7f	19+4,142+4,165+4	exact	-
+_finish_pass_phuff	00856450	-	76	e9c6a99f31c22a8c	32+4,41+4	exact	-
 _first_marker	0085c500	0085c5e0	162	79b36c319f23ae3e	-	exact	-
 _fmtstr	01189700	01189720	217	f5cb57824e032427	33+4,98+4,148+4,196+4	exact	-
 _fn26ac0	00f26ac0	00f26940	52	8508782445bf578a	20+4,28+4,36+4,45+4	exact	-
@@ -17946,6 +17971,7 @@ _i2v_POLICY_MAPPINGS	0119b250	0119b290	161	c25bbd97e454e9d2	7+4,44+4,59+4,76+4,9
 _i2v_crld	0119c950	0119c990	184	5ccb23e666b5542b	10+4,35+4,67+4,83+4,88+4,93+4,112+4,117+4,122+4,141+4,146+4,151+4,161+4	exact	-
 _in_utf8	011b8170	011b8180	12	c4dd706a81f177f6	-	exact	-
 _inflate_table	0086a3f0	0086a4d0	1226	1da491e095a803fb	473+4,481+4,492+4,506+4	exact	-
+_init	011a93b0	011a93d0	16	72bca8d7fd9d8b2c	12+4	exact	-
 _initial_setup	00854300	008543e0	472	fa4efc324b61c616	335+4,364+4,387+4,410+4,455+4	exact	-
 _initial_setup	0085a3e0	0085a4c0	506	11cc96439a28ef90	317+4,345+4,368+4,391+4,443+4	exact	-
 _inlet_float_all	00a61460	00a614a0	77	51d50f7fec0a189a	2+4,22+4,49+4,64+4,72+4	exact	-
@@ -18033,6 +18059,8 @@ _mem_hash	0119f2c0	0119f300	44	89341d55fa9e9c39	-	exact	-
 _mem_new	01177570	011775b0	38	46e262bc2319c0e6	1+4	exact	-
 _mem_read	011775f0	01177630	143	38d6ee19d5f22d38	14+4,52+4,130+4	exact	-
 _name_cmp	011b9b10	011b9b20	71	13ac95f2f221f4f8	36+4	exact	-
+_nconf_get_section	0119ed00	-	5	e8ebd827d1f36d7c	1+4	exact	-
+_nconf_get_string	0119ecf0	-	5	e8ebd827d1f36d7c	1+4	exact	-
 _new_dir	011b7260	011b7280	82	b33293ae9574c7db	8+4,15+4,31+4,43+4	exact	-
 _next_marker	0085c3e0	0085c4c0	283	92387808b5b9bbc7	-	exact	-
 _nid2curve_id	011a77f0	011a7830	304	255a178dbe083490	60+4,200+104	exact	-
@@ -18097,6 +18125,7 @@ _process_restart	00859db0	00859e90	110	0408a8132c2170a0	-	exact	-
 _pubkey_cb	011918a0	011918c0	31	acf008bcdcdde7bd	18+4	exact	-
 _pushsig	011db130	011db170	96	2d9162cdb68ab0f5	3+4,8+4,17+4,24+4,31+4,38+4,45+4,52+4,59+4,66+4,73+4,80+4,90+4	exact	-
 _r2i_certpol	0119d700	0119d740	514	734e5ca77f3884bf	5+4,31+4,54+4,81+4,103+4,135+4,166+4,236+4,261+4,270+4,291+4,305+4,310+4,328+4,350+4,370+4,376+4,431+4,445+4,451+4,457+4,464+4,476+4,482+4,491+4,497+4	exact	-
+_rc2_cfb64_cipher	011a9430	-	52	53c1a3a717adaa31	39+4	exact	-
 _rc2_ctrl	011a9720	011a9740	102	4d11b949e55dd66a	77+4	exact	-
 _rc2_ecb_cipher	011a9470	011a9490	95	997f3d87996ac483	68+4	exact	-
 _rc2_get_asn1_type_and_iv	011a95d0	011a95f0	221	1cc4093ba13d33f9	4+4,42+4,57+4,67+4,72+4,92+4,119+4,132+4,161+4,175+4,193+4,213+4	exact	-
@@ -18142,6 +18171,7 @@ _sk_dup	0117de90	0117deb0	135	e2014e0659e03055	11+4,35+4,44+4,64+4,73+4,105+4	ex
 _sk_find	0117e010	0117e030	22	8cbd6ec913c6a676	13+4	exact	-
 _sk_free	0117ddb0	0117ddd0	36	0cf58b2e474a1a35	18+4,27+4	exact	-
 _sk_insert	0117dc00	0117dc20	164	309710b26e2316b9	39+4,46+4	exact	-
+_sk_internal_free	01195080	-	5	e8ebd827d1f36d7c	1+4	exact	-
 _sk_is_sorted	0117de70	0117de90	18	02a1957d27a9171a	-	exact	-
 _sk_new	0117db90	0117dbb0	109	fe78c523d843f4f1	5+4,12+4,30+4,37+4,53+4	exact	-
 _sk_new_null	0117df20	0117df40	11	e9ea19a467a9cf77	3+4	exact	-
@@ -18306,6 +18336,7 @@ _type_str	011b8290	011b82a0	105	2877bf2f58450d18	21+4	exact	-
 _uninitialized_copy_Rec20	00951bb0	00951b30	61	8895db919a1055d3	-	exact	-
 _uninitialized_copy_rev	006195d0	006196e0	60	242937547893bef2	32+4	exact	-
 _uninitialized_fill_n_ref	005769d0	005769d0	50	b3f7e5065b09f291	-	exact	-
+_update	011a93c0	-	16	4ea0e41236ec488e	12+4	exact	-
 _updatewindow	00868db0	00868e90	224	162236c780b788c3	100+4,141+4,164+4	exact	-
 _v2i_ASN1_BIT_STRING	0119e850	0119e890	396	6b52595977d9f38a	7+4,33+4,62+4,83+4,225+4,257+4,297+4,307+4,335+4,350+4,356+4,362+4,369+4,379+4	exact	-
 _v2i_AUTHORITY_KEYID	0119cbf0	0119cc30	735	4a85d6c05d38a2a7	38+4,60+4,73+4,138+4,193+4,254+4,308+4,361+4,375+4,388+4,432+4,441+4,448+4,482+4,488+4,500+4,506+4,532+4,549+4,564+4,577+4,642+4,655+4,665+4,675+4,705+4,718+4	exact	-
@@ -18316,6 +18347,7 @@ _v2i_NAME_CONSTRAINTS	0119b480	0119b4c0	390	69c84cc63052ca98	8+4,15+4,44+4,71+4,
 _v2i_POLICY_MAPPINGS	0119b300	0119b340	373	294eca20050b7c5e	2+4,25+4,48+4,71+4,105+4,118+4,136+4,141+4,164+4,175+4,201+4,207+4,225+4,245+4,251+4,269+4,283+4,289+4,301+4,307+4,325+4,339+4,345+4,351+4,358+4	exact	-
 _v2i_issuer_alt	0119e520	0119e560	268	69159ce36f194a48	3+4,29+4,52+4,74+4,84+4,90+4,109+4,161+4,187+4,205+4,215+4,247+4,253+4	exact	-
 _v2i_subject_alt	0119e630	0119e670	333	cbff12bd531df027	2+4,24+4,46+4,72+4,82+4,88+4,107+4,160+4,166+4,185+4,239+4,251+4,257+4,283+4,297+4,311+4	exact	-
+_value_free_stack_LHASH_DOALL_ARG	011cfd50	011cfd80	12	df684d9f6dea5226	6+4	exact	-
 _vinlet_new	00a613c0	00a61400	151	9f727630ede9f8f7	1+4,11+4,26+4,35+4,41+4,50+4,58+4,64+4,72+4,101+4,120+4,136+4	exact	-
 _visit_vec	00ae9ed0	00ae9e50	52	068359128f0626b0	-	exact	-
 _vp6_add_pred	00fd6550	00fd6520	487	2b9ec5cc65c6d95f	475+4	exact	-
@@ -18784,7 +18816,7 @@ _ycck_cmyk_convert	00859380	00859460	336	100561e012826ea8	-	exact	-
 `anonymous namespace'::cSPSkinPaintDistributeSpacingCommand::Execute	0052f330	0052f2d0	109	5878cb3b1b75dd37	15+4,60+4,68+4,82+4,90+4	pdb+exact	-
 `anonymous namespace'::cSPSkinPaintFloodEffectBlockCommand::OnRegister	00534cf0	00534cf0	653	3722c0f720705f0e	54+4,90+4,103+4,110+4,130+4,139+4,148+4,157+4,181+4,207+4,214+4,234+4,243+4,252+4,261+4,285+4,311+4,318+4,338+4,347+4,356+4,365+4,399+4,425+4,432+4,452+4,461+4,470+4,479+4,513+4,539+4,546+4,566+4,575+4,584+4,618+4,640+4	pdb+exact	-
 `anonymous namespace'::cSPSkinPaintParticleEffectBlockCommand::OnRegister	00538440	00538490	1461	8a1468c6c8708e41	54+4,90+4,103+4,110+4,130+4,139+4,148+4,173+4,200+4,207+4,227+4,236+4,245+4,270+4,297+4,304+4,324+4,333+4,342+4,367+4,394+4,401+4,421+4,430+4,439+4,464+4,491+4,498+4,518+4,527+4,536+4,561+4,588+4,595+4,615+4,624+4,633+4,658+4,685+4,692+4,712+4,721+4,730+4,755+4,782+4,789+4,809+4,818+4,827+4,852+4,879+4,886+4,906+4,915+4,924+4,949+4,976+4,983+4,1003+4,1012+4,1021+4,1046+4,1073+4,1080+4,1100+4,1109+4,1118+4,1143+4,1170+4,1177+4,1197+4,1206+4,1215+4,1240+4,1267+4,1274+4,1294+4,1303+4,1312+4,1337+4,1364+4,1371+4,1391+4,1400+4,1425+4,1448+4	pdb+exact	-
-`anonymous namespace'::cSPSkinPaintParticlealignCommand::Execute	005391c0	00539210	636	95df95b099b4a5ff	76+4,84+4,96+4,120+4,132+4,144+4,156+4,180+4,192+4,216+4,228+4,252+4,264+4,291+4,306+4,322+4,344+4,356+4,380+4,392+4,419+4,434+4,450+4,506+4,560+4,568+4,596+4,604+4	pdb	-
+`anonymous namespace'::cSPSkinPaintParticlealignCommand::Execute	005391c0	00539210	636	95df95b099b4a5ff	76+4,84+4,96+4,120+4,132+4,144+4,156+4,180+4,192+4,216+4,228+4,252+4,264+4,291+4,306+4,322+4,344+4,356+4,380+4,392+4,419+4,434+4,450+4,506+4,560+4,568+4,596+4,604+4	pdb+exact	-
 `anonymous namespace'::cSPSkinPaintParticleattractCommand::Execute	00539720	00539770	604	b1eceae96ff53222	76+4,84+4,96+4,120+4,132+4,156+4,168+4,195+4,210+4,226+4,248+4,260+4,284+4,296+4,323+4,338+4,354+4,410+4,464+4,472+4,512+4,550+4,564+4,572+4	pdb+exact	-
 `anonymous namespace'::cSPSkinPaintParticlebrushCommand::Execute	00538a00	00538a50	232	65aeb824f86678b6	76+4,127+4,148+4,155+4,163+4,192+4,200+4	pdb+exact	-
 `anonymous namespace'::cSPSkinPaintParticlediffuseColorCommand::Execute	00538b80	00538bd0	779	53489b2058faa8e7	79+4,89+4,101+4,128+4,150+4,203+4,218+4,234+4,249+4,261+4,295+4,310+4,326+4,433+4,509+4,588+4,700+4,736+4,744+4	pdb	-
@@ -19107,6 +19139,7 @@ cDistributeSimulator::Deactivate	00a86010	00a85f70	51	5fc8fed71c593461	-	exact	p
 cDistributeSimulator::Destroy	00a86210	00a86170	85	e9ff71b2b883d094	5+4,12+4,57+4,64+4,72+4	exact	public: void * __thiscall cDistributeSimulator::Destroy(unsigned int)
 cDistributeSimulator::ReleaseEmitter	00a85fb0	00a85f10	92	de9a2f461074b338	-	exact	public: void __thiscall cDistributeSimulator::ReleaseEmitter(void)
 cDynCast::Cast	00f964f0	00f96490	45	d0eef4c3ab97346b	-	exact	public: void * __thiscall cDynCast::Cast(unsigned int)
+cEditor::CanUseModel	00573070	00573070	634	7070ccd0548eedb0	17+4,359+4,463+4,473+4,489+4,578+4,598+4	equivalent	public: bool __thiscall cEditor::CanUseModel(struct ResourceKeyRec const *)
 cEditor::HideCreature	00573330	00573330	81	ee5b887e0150ba38	15+4,44+4,68+4,75+4	exact	public: void __thiscall cEditor::HideCreature(void)
 cEditor::IsLimitAllowed	00573050	00573050	17	3f9cb7c00adba504	-	exact	public: bool __thiscall cEditor::IsLimitAllowed(void)
 cEditor::ReleaseRefs	005732f0	005732f0	60	bcb8f76c8448bd16	-	exact	public: void __thiscall cEditor::ReleaseRefs(void)
@@ -20957,7 +20990,7 @@ eastl::map<unsigned int,eastl::pair<eastl::basic_string<char,eastl::allocator> *
 eastl::map<unsigned int,eastl::pair<unsigned int,unsigned int>,eastl::less<unsigned int>,eastl::allocator>::operator[]	009fd950	009fd890	129	92ac8798926527c0	97+4	pdb	-
 eastl::map<unsigned int,unsigned __int64,eastl::less<unsigned int>,eastl::allocator>::operator[]	01012c20	01012ac0	133	f1f2bccbd8c7ad15	101+4	pdb	-
 eastl::map<unsigned int,unsigned int,eastl::less<unsigned int>,eastl::allocator>::operator[]	00643a40	00643a00	125	e073e7cdc43c838e	93+4	pdb+exact	-
-eastl::map<unsigned long,unsigned long,eastl::less<unsigned long>,eastl::allocator>::operator[]	00a2e060	00a2e000	125	e073e7cdc43c838e	93+4	pdb	-
+eastl::map<unsigned long,unsigned long,eastl::less<unsigned long>,eastl::allocator>::operator[]	00a2e060	00a2e000	125	e073e7cdc43c838e	93+4	pdb+exact	-
 eastl::map_s0059_c4c0<unsigned int, class EA::AutoRefCount_s0059_c4c0<class SP::cSPEditorAnimatedCreatureData_s0059_c4c0>>::DoNukeSubtree	0059c4c0	0059c4c0	83	f4425e3e97a41972	22+4,64+4	exact	public: void __thiscall eastl::map_s0059_c4c0<unsigned int, class EA::AutoRefCount_s0059_c4c0<class SP::cSPEditorAnimatedCreatureData_s0059_c4c0>>::DoNukeSubtree(struct eastl::rbtree_node_s0059_c4c0<struct eastl::pair_s0059_c4c0<unsigned int const, class EA::AutoRefCount_s0059_c4c0<class SP::cSPEditorAnimatedCreatureData_s0059_c4c0>>> *)
 eastl::map_s005d_87a0<class EA::AutoRefCount_s005d_87a0<struct SP::cMWModel_s005d_87a0>, class EA::AutoRefCount_s005d_87a0<class SP::cIModelWorld_s005d_87a0>>::DoInsertValueImpl	005d8df0	005d8e80	144	aa2c797c35c19af5	50+4,59+4,66+4,121+4	exact	public: struct eastl::rbtree_iterator_s005d_87a0<struct eastl::pair_s005d_87a0<class EA::AutoRefCount_s005d_87a0<struct SP::cMWModel_s005d_87a0> const, class EA::AutoRefCount_s005d_87a0<class SP::cIModelWorld_s005d_87a0>>> __thiscall eastl::map_s005d_87a0<class EA::AutoRefCount_s005d_87a0<struct SP::cMWModel_s005d_87a0>, class EA::AutoRefCount_s005d_87a0<class SP::cIModelWorld_s005d_87a0>>::DoInsertValueImpl(struct eastl::rbtree_node_s005d_87a0<struct eastl::pair_s005d_87a0<class EA::AutoRefCount_s005d_87a0<struct SP::cMWModel_s005d_87a0> const, class EA::AutoRefCount_s005d_87a0<class SP::cIModelWorld_s005d_87a0>>> *, struct eastl::pair_s005d_87a0<class EA::AutoRefCount_s005d_87a0<struct SP::cMWModel_s005d_87a0> const, class EA::AutoRefCount_s005d_87a0<class SP::cIModelWorld_s005d_87a0>> const &, bool)
 eastl::map_s0060_5870<class EA::AutoRefCount_s0060_5870<class EA::UTFWin::IWindow_s0060_5870>, class eastl::vector_s0060_5870<class EA::AutoRefCount_s0060_5870<class SP::cSPEditorVerbIconTray_s0060_5870>>>::DoNukeSubtree	00605b20	00605b90	127	91e2c14151b8d6a3	25+4,83+4,106+4	exact	public: void __thiscall eastl::map_s0060_5870<class EA::AutoRefCount_s0060_5870<class EA::UTFWin::IWindow_s0060_5870>, class eastl::vector_s0060_5870<class EA::AutoRefCount_s0060_5870<class SP::cSPEditorVerbIconTray_s0060_5870>>>::DoNukeSubtree(struct eastl::rbtree_node_s0060_5870<struct eastl::pair_s0060_5870<class EA::AutoRefCount_s0060_5870<class EA::UTFWin::IWindow_s0060_5870> const, class eastl::vector_s0060_5870<class EA::AutoRefCount_s0060_5870<class SP::cSPEditorVerbIconTray_s0060_5870>>>> *)
@@ -21122,7 +21155,7 @@ eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::b
 eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,eastl::basic_string<wchar_t,eastl::allocator> >,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,eastl::basic_string<wchar_t,eastl::allocator> > >,1,1>::DoNukeSubtree	00615110	00615440	108	bd83babb0c6ae29d	22+4,51+4,80+4,89+4	pdb+exact	-
 eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,eastl::basic_string<wchar_t,eastl::allocator> >,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,eastl::basic_string<wchar_t,eastl::allocator> > >,1,1>::insert	00615050	00615380	34	16b883e01fdfe4bb	23+4	pdb	-
 eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,int>,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,int> >,1,1>::lower_bound	005e97e0	005e9810	173	e9bf37a08057b26a	-	pdb+exact	-
-eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long>,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long> >,1,1>::DoInsertValue	00934260	00934220	295	4408ff560895a12c	192+4,218+4,247+4	pdb	-
+eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long>,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long> >,1,1>::DoInsertValue	00934260	00934220	295	4408ff560895a12c	192+4,218+4,247+4	pdb+exact	-
 eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long>,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long> >,1,1>::DoInsertValueImpl	00933e50	00933e20	143	b92817a62714d9c9	44+4,70+4,79+4,86+4,108+4,120+4	pdb+exact	-
 eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long>,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long> >,1,1>::DoNukeSubtree	00934460	005ea040	79	d381a243bd6deda9	22+4,51+4,60+4	pdb+exact	-
 eastl::rbtree<eastl::basic_string<wchar_t,eastl::allocator>,eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long>,eastl::less<eastl::basic_string<wchar_t,eastl::allocator> >,eastl::allocator,eastl::use_first<eastl::pair<eastl::basic_string<wchar_t,eastl::allocator> const ,long> >,1,1>::insert	00934390	00934350	34	16b883e01fdfe4bb	23+4	pdb	-
@@ -22180,6 +22213,7 @@ hkHeightFieldAgentCreator::createHeightFieldAAgent	010dcf80	010dd180	61	54e176d8
 hkHingeConstraintData::getRuntimeInfo	01096b60	01096bc0	44	439f08cd1e2764b1	-	exact	public: virtual void __thiscall hkHingeConstraintData::getRuntimeInfo(class hkBool_s0109_60e0, struct hkConstraintData_s0109_60e0::RuntimeInfo &) const
 hkHingeConstraintData::isValid	01096b90	01096bf0	213	96fde7aad6526ee1	26+4,64+4,78+4,116+4,130+4,178+4,192+4	exact	public: virtual class hkBool_s0109_60e0 __thiscall hkHingeConstraintData::isValid(void) const
 hkHingeLimitsData::isValid	010964b0	01096510	399	7362ff77583689fb	32+4,75+4,117+4,131+4,173+4,187+4,225+4,239+4,301+4,331+4,347+4,376+4	exact	public: virtual class hkBool_s0109_60e0 __thiscall hkHingeLimitsData::isValid(void) const
+hkIdArray::hkIdArray	010dcbe0	010dcde0	156	c34a049939125fe4	28+4,111+4	exact	public: __thiscall hkIdArray::hkIdArray(struct hkSizedSource **, int, int, void *)
 hkInertiaTensorComputer::computeVertexHullVolumeMassProperties	011252d0	01125350	648	b6db6658f714e201	9+4,78+4,424+4,444+4,466+4,475+4,506+4,517+4,551+4,562+4,593+4,604+4,635+4	exact	public: static enum hkResult __cdecl hkInertiaTensorComputer::computeVertexHullVolumeMassProperties(float const *, int, int, float, struct hkMassProperties &)
 hkJacobianBallSocketChainSchema::getEnd	010b1d30	010b1f00	20	5f1f8692df2ebe34	-	exact	public: struct hkJacobianElement * __thiscall hkJacobianBallSocketChainSchema::getEnd(struct hkJacobianElement *)
 hkJacobianPoweredChainSchema::getEnd	010b1d50	010b1f20	20	449da0b7af5ac797	-	exact	public: struct hkJacobianElement * __thiscall hkJacobianPoweredChainSchema::getEnd(struct hkJacobianElement *)
@@ -22536,7 +22570,7 @@ lineJoin	008c9e00	008ca190	1960	d8b5f1a088c342c2	251+4,266+4,294+4,307+4,331+4,4
 little2_attributeValueTok	009125f0	00912870	348	cac58042650f91b2	52+4,67+4,74+4,125+4,225+4,292+36	pdb+exact	int __cdecl little2_attributeValueTok(struct encoding const *, char const *, char const *, char const **)
 little2_cdataSectionTok	009108d0	00910b60	495	e678f58f62928762	66+4,82+4,188+4,324+4,336+4,343+4,420+64	pdb+exact	int __cdecl little2_cdataSectionTok(struct encoding const *, char const *, char const *, char const **)
 little2_checkPiTarget	009104f0	00910780	118	70e4d36e682fea5d	-	pdb+exact	int __cdecl little2_checkPiTarget(struct encoding const *, char const *, char const *, int *)
-little2_contentTok	00911880	00911b00	603	dc44f49437a3d61d	66+4,86+4,102+4,123+4,168+4,363+4,375+4,382+4,528+64	pdb	-
+little2_contentTok	00911880	00911b00	603	dc44f49437a3d61d	66+4,86+4,102+4,123+4,168+4,363+4,375+4,382+4,528+64	pdb+exact	int __cdecl little2_contentTok(struct encoding const *, char const *, char const *, char const **)
 little2_entityValueTok	00912750	009129d0	340	485c649e93ea2888	52+4,67+4,74+4,125+4,151+4,235+4,280+32	pdb+exact	int __cdecl little2_entityValueTok(struct encoding const *, char const *, char const *, char const **)
 little2_getAtts	00912ad0	00912d50	663	ff99ce58cca607b2	70+4,89+4,96+4,492+4,596+40	pdb+exact	int __cdecl little2_getAtts(struct encoding const *, char const *, int, struct ATTRIBUTE *)
 little2_ignoreSectionTok	009128b0	00912b30	316	bf767ee14714a002	68+4,80+4,280+36	pdb+exact	int __cdecl little2_ignoreSectionTok(struct encoding const *, char const *, char const *, char const **)
@@ -22629,7 +22663,7 @@ nSPCreatureAnim::InitWiggleSpatialInfo	009ba590	009ba460	561	1af58c54a8a9286e	57
 nSPCreatureAnim::InitializePartCaps	009feb30	009fea70	853	a214ace8c67ad35c	1+4,40+4,53+4,95+4,128+4,133+4,194+4,201+4,217+4,223+4,233+4,253+4,260+4,276+4,282+4,292+4,312+4,319+4,335+4,341+4,351+4,371+4,378+4,394+4,400+4,410+4,430+4,437+4,453+4,459+4,469+4,499+4,574+4,593+4,641+4,651+4,695+4,705+4,712+4,718+4,769+4,778+4,807+4,822+4,837+4	pdb+exact	-
 nSPCreatureAnim::LoadAnimationStaticData	0099efd0	0099eee0	126	0879cc04e166582c	17+4,24+4,52+4,61+4,70+4,96+4	pdb+exact	-
 nSPCreatureAnim::LoadAnimationStaticDataFromResource	00a088e0	00a08840	318	ace4d8ee419477b4	8+4,66+4,170+4,207+4,227+4,244+4	pdb	-
-nSPCreatureAnim::MirrorSagittalContextTarget	009b0280	009b0150	159	254409edceae9230	-	pdb	-
+nSPCreatureAnim::MirrorSagittalContextTarget	009b0280	009b0150	159	254409edceae9230	-	pdb+exact	-
 nSPCreatureAnim::PlayFootstep	009a6a00	009a6910	695	d78164704a10eeb4	28+4,180+4,202+4,276+4,512+4,537+4,600+4,625+4,661+4,666+4	pdb	-
 nSPCreatureAnim::PlaySound	009a5090	009a4fa0	1472	5d08f4924dba3074	13+4,629+4,1269+4,1433+4,1442+4	pdb	-
 nSPCreatureAnim::ReadAnimationStaticDataFromStreamWrapper	0099ed90	0099eca0	516	b4c412c103cd6a0d	42+4,48+4,109+4,121+4,126+4,135+4,179+4,207+4,213+4,223+4,305+4,351+4,363+4,375+4,384+4,408+4,419+4,424+4,437+4,448+4,472+4,487+4,492+4,501+4	pdb	-
@@ -22716,7 +22750,7 @@ nSPCreatureAnimDynamics::destroyLayers	009d1050	009d0f80	60	925525fe396b97a5	44+
 nSPCreatureAnimDynamics::getMaxBoneValue	009d0c90	009d0bc0	277	f747fa8288af9551	17+4	exact	public: float __thiscall nSPCreatureAnimDynamics::getMaxBoneValue(void) const
 nSPSkinner::cExportHelper::ExportDummyStaticSkeleton	005001c0	00500250	262	56dd472d821ad288	27+4,41+4,55+4,65+4,76+4,86+4,94+4,104+4,112+4,122+4,130+4,140+4,148+4,158+4,166+4,176+4,184+4,194+4,202+4,212+4,220+4,230+4,243+4,254+4	pdb+exact	-
 nSPSkinner::cExportHelper::ExportMeshAdd	00500ef0	00500f80	778	a30f0c8fe1075d09	46+4,56+4,77+4,95+4,272+4,282+4,321+4,380+4,390+4,455+4,465+4,514+4,524+4,536+4,546+4,554+4,564+4,607+4,617+4,675+4,684+4,697+4,707+4,717+4,727+4,740+4,750+4	pdb+exact	-
-nSPSkinner::cExportHelper::ExportSkeleton	005002d0	00500360	1456	2d81bc986d494daa	47+4,64+4,81+4,94+4,146+4,156+4,293+4,308+4,321+4,374+4,387+4,407+4,420+4,440+4,453+4,473+4,486+4,500+4,513+4,568+4,578+4,655+4,665+4,698+4,722+4,798+4,808+4,833+4,890+4,974+4,1104+4,1114+4,1136+4,1213+4,1223+4,1240+4,1250+4,1347+4,1357+4,1367+4,1377+4,1390+4,1400+4,1413+4,1424+4,1436+20	pdb	-
+nSPSkinner::cExportHelper::ExportSkeleton	005002d0	00500360	1456	2d81bc986d494daa	47+4,64+4,81+4,94+4,146+4,156+4,293+4,308+4,321+4,374+4,387+4,407+4,420+4,440+4,453+4,473+4,486+4,500+4,513+4,568+4,578+4,655+4,665+4,698+4,722+4,798+4,808+4,833+4,890+4,974+4,1104+4,1114+4,1136+4,1213+4,1223+4,1240+4,1250+4,1347+4,1357+4,1367+4,1377+4,1390+4,1400+4,1413+4,1424+4,1436+20	pdb+exact	-
 nSPSkinner::cExportHelper::InitStaticMesh	004fe860	004fe8f0	84	564ed2c4eb33b33e	13+4,74+4	pdb+exact	-
 nSPSkinner::cHashBase<nSPSkinner::grid_key,nSPSkinner::eval_value_pair,15>::FindSlot	0114e990	0114ea00	713	1e6674e68eda89d2	4+4,154+4,533+4	pdb	-
 nSPSkinner::cMesh::ComputePosition	0050c490	0050c550	260	4724ff192fd847c8	81+4,122+4,152+4,181+4,194+4,207+4	pdb+exact	-
