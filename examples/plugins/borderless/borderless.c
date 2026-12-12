@@ -4,10 +4,12 @@
    Put borderless.dll in the game's ribosome\plugins\ and set Spore to windowed mode in its settings; for a sharp
    picture, also set its resolution to the screen's. Then the window loses its title bar and border and covers
    its screen, the taskbar too. Alt+Tab works as with any window, and the game never changes the display mode.
+   The options screen's Image quality tab has it as "Borderless window", On or Off, and it changes at once: Off
+   gives the window back its border, place and size.
 
    ribosome.ini:
      [borderless]
-     enabled=1      0 leaves the window as the game made it
+     enabled=1      0 leaves the window as the game made it (the tab's row)
      fill=screen    screen: cover the whole screen the window is on; window: only drop the border, in place;
                     16:9 (or any W:H): the largest picture of that shape, centred on a black screen (for recording
                     video on a screen of another shape; set Spore's resolution to that shape too)
@@ -27,6 +29,58 @@ static int fill_screen = 1;
 static int shape_w, shape_h;  /* fill=W:H */
 static HWND backdrop;         /* the black screen behind it */
 static unsigned applied;
+static volatile int enabled = 1;  /* the tab's row; read on the game's thread, once a frame */
+static int restore;               /* the window's own look is saved below */
+static LONG own_style, own_exstyle;
+static RECT own_rect;
+
+/* ---- the Image quality tab's row, in the game's language (api->locale) ---- */
+typedef struct Words {
+    const char* locale;
+    const char* label;  /* "Borderless window" */
+    const char* off;
+    const char* on;
+} Words;
+static const Words words[] = {
+    {"en-us", "Borderless window", "Off", "On"},
+    {"es-es", "Ventana sin bordes", "Desactivado", "Activado"},
+    {"fr-fr", "Fen\xc3\xaatre sans bordure", "D\xc3\xa9sactiv\xc3\xa9", "Activ\xc3\xa9"},
+    {"de-de", "Randloses Fenster", "Aus", "An"},
+    {"it-it", "Finestra senza bordi", "Disattivato", "Attivato"},
+    {"nl-nl", "Randloos venster", "Uit", "Aan"},
+    {"pt-pt", "Janela sem margens", "Desativado", "Ativado"},
+    {"pl-pl", "Okno bez ramki", "Wy\xc5\x82.", "W\xc5\x82."},
+    {"ru-ru", "\xd0\x9e\xd0\xba\xd0\xbd\xd0\xbe \xd0\xb1\xd0\xb5\xd0\xb7 \xd1\x80\xd0\xb0\xd0\xbc\xd0\xba\xd0\xb8", "\xd0\x92\xd1\x8b\xd0\xba\xd0\xbb.", "\xd0\x92\xd0\xba\xd0\xbb."},
+    {"cs-cz", "Okno bez okraj\xc5\xaf", "Vypnuto", "Zapnuto"},
+    {"hu-hu", "Keret n\xc3\xa9lk\xc3\xbcli ablak", "Ki", "Be"},
+    {"da-dk", "Kantl\xc3\xb8st vindue", "Fra", "Til"},
+    {"fi-fi", "Reunaton ikkuna", "Pois", "P\xc3\xa4\xc3\xa4ll\xc3\xa4"},
+    {"no-no", "Rammel\xc3\xb8st vindu", "Av", "P\xc3\xa5"},
+    {"nb-no", "Rammel\xc3\xb8st vindu", "Av", "P\xc3\xa5"},
+    {"sv-se", "Kantl\xc3\xb6st f\xc3\xb6nster", "Av", "P\xc3\xa5"},
+    {"el-gr", "\xce\xa0\xce\xb1\xcf\x81\xce\xac\xce\xb8\xcf\x85\xcf\x81\xce\xbf \xcf\x87\xcf\x89\xcf\x81\xce\xaf\xcf\x82 \xcf\x80\xce\xb5\xcf\x81\xce\xaf\xce\xb3\xcf\x81\xce\xb1\xce\xbc\xce\xbc\xce\xb1", "\xce\x91\xce\xbd\xce\xb5\xce\xbd\xce\xb5\xcf\x81\xce\xb3\xcf\x8c", "\xce\x95\xce\xbd\xce\xb5\xcf\x81\xce\xb3\xcf\x8c"},
+    {"ja-jp", "\xe3\x83\x9c\xe3\x83\xbc\xe3\x83\x80\xe3\x83\xbc\xe3\x83\xac\xe3\x82\xb9\xe3\x82\xa6\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x89\xe3\x82\xa6", "\xe3\x82\xaa\xe3\x83\x95", "\xe3\x82\xaa\xe3\x83\xb3"},
+    {"ko-kr", "\xed\x85\x8c\xeb\x91\x90\xeb\xa6\xac \xec\x97\x86\xeb\x8a\x94 \xec\xb0\xbd", "\xeb\x81\x94", "\xec\xbc\xac"},
+    {"zh-tw", "\xe7\x84\xa1\xe9\x82\x8a\xe6\xa1\x86\xe8\xa6\x96\xe7\xaa\x97", "\xe9\x97\x9c\xe9\x96\x89", "\xe9\x96\x8b\xe5\x95\x9f"},
+    {"zh-cn", "\xe6\x97\xa0\xe8\xbe\xb9\xe6\xa1\x86\xe7\xaa\x97\xe5\x8f\xa3", "\xe5\x85\xb3\xe9\x97\xad", "\xe5\xbc\x80\xe5\x90\xaf"},
+    {"th-th", "\xe0\xb8\xab\xe0\xb8\x99\xe0\xb9\x89\xe0\xb8\xb2\xe0\xb8\x95\xe0\xb9\x88\xe0\xb8\xb2\xe0\xb8\x87\xe0\xb9\x84\xe0\xb8\xa3\xe0\xb9\x89\xe0\xb8\x82\xe0\xb8\xad\xe0\xb8\x9a", "\xe0\xb8\x9b\xe0\xb8\xb4\xe0\xb8\x94", "\xe0\xb9\x80\xe0\xb8\x9b\xe0\xb8\xb4\xe0\xb8\x94"},
+};
+
+static const Words* words_for(const char* locale)
+{
+    const size_t n = sizeof words / sizeof *words;
+    size_t i;
+    for (i = 0; i < n; ++i)  /* the exact language and region */
+        if (!strcmp(locale, words[i].locale))
+            return &words[i];
+    if (!strncmp(locale, "zh", 2))  /* Chinese: traditional for Taiwan, Hong Kong, Macau; simplified otherwise */
+        return !strncmp(locale, "zh-hk", 5) || !strncmp(locale, "zh-mo", 5) || !strncmp(locale, "zh-hant", 7)
+                   ? &words[n - 3] : &words[n - 2];
+    for (i = 0; i < n; ++i)  /* the language */
+        if (strlen(locale) >= 2 && !strncmp(locale, words[i].locale, 2))
+            return &words[i];
+    return &words[0];
+}
 
 static void say(const char* fmt, ...)
 {
@@ -102,6 +156,12 @@ static void make_borderless(void)
         ClientToScreen(window, &origin);
         OffsetRect(&target, origin.x, origin.y);
     }
+    if (style & (WS_CAPTION | WS_THICKFRAME)) {  /* the game's own look, to give back when turned off */
+        own_style = style;
+        own_exstyle = GetWindowLongW(window, GWL_EXSTYLE);
+        GetWindowRect(window, &own_rect);
+        restore = 1;
+    }
     SetWindowLongW(window, GWL_STYLE, (style & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX |
                                                  WS_MAXIMIZEBOX)) | WS_POPUP);
     SetWindowLongW(window, GWL_EXSTYLE, GetWindowLongW(window, GWL_EXSTYLE) &
@@ -117,9 +177,33 @@ static void make_borderless(void)
         (unsigned long)GetWindowLongW(window, GWL_STYLE), applied);
 }
 
+/* Turned off: the window's border, place and size as the game had them, and no black screen. */
+static void give_back(void)
+{
+    if (backdrop) {
+        SetWindowLongPtrW(window, GWLP_HWNDPARENT, 0);
+        DestroyWindow(backdrop);
+        backdrop = NULL;
+    }
+    if (restore) {
+        SetWindowLongW(window, GWL_STYLE, own_style);
+        SetWindowLongW(window, GWL_EXSTYLE, own_exstyle);
+        SetWindowPos(window, NULL, own_rect.left, own_rect.top, own_rect.right - own_rect.left,
+                     own_rect.bottom - own_rect.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        restore = 0;
+    }
+    applied = 0;
+    say("off: the window has its border back");
+}
+
 static void on_frame(void* user, void* device)
 {
     (void)user, (void)device;
+    if (!enabled) {
+        if (applied && window && IsWindow(window))
+            give_back();
+        return;
+    }
     if (!window || !IsWindow(window)) {
         window = NULL;
         EnumWindows(each_window, (LPARAM)&window);
@@ -144,12 +228,28 @@ static void ini_path(wchar_t* out, DWORD size)
     wcsncat(out, L"ribosome.ini", size - wcslen(out) - 1);
 }
 
+static void chosen(void* user, int value)
+{
+    (void)user;
+    enabled = value;
+    if (value)
+        say("on (the Image quality tab)");
+}
+
 __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* ribosome)
 {
     wchar_t ini[MAX_PATH], fill[16];
     api = ribosome;
     ini_path(ini, MAX_PATH);
-    if (!GetPrivateProfileIntW(L"borderless", L"enabled", 1, ini)) {
+    if (RIBOSOME_API_HAS(api, add_choice)) {  /* a row on the Image quality tab: it can be turned on and off live */
+        static const char* items[2];
+        const Words* w = words_for(api->locale);
+        RibosomeChoice row = {sizeof(RibosomeChoice), "enabled", w->label, items, 2, 0, 1, chosen, NULL, NULL};
+        items[0] = w->off;
+        items[1] = w->on;
+        enabled = api->setting(api->plugin, "enabled", 1) != 0;
+        api->add_choice(api->plugin, &row);
+    } else if (!GetPrivateProfileIntW(L"borderless", L"enabled", 1, ini)) {
         say("off (ribosome.ini [borderless] enabled=0)");
         return 1;
     }
@@ -158,6 +258,6 @@ __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* ribosome)
     if (swscanf(fill, L"%d:%d", &shape_w, &shape_h) != 2 || shape_w < 1 || shape_h < 1)
         shape_w = shape_h = 0;
     api->on_frame(api->plugin, on_frame, NULL);
-    say("on: the game's window becomes borderless (%s)", fill_screen ? "the whole screen" : "in place");
+    say("%s: the game's window becomes borderless (%s)", enabled ? "on" : "off for now", fill_screen ? "the whole screen" : "in place");
     return 0;
 }

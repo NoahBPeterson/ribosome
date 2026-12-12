@@ -242,7 +242,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 
 - [~] Borderless window: `examples/plugins/borderless`, a native plugin (`borderless.dll` in `plugins\`); in
       windowed mode the window loses its border and covers its screen (`[borderless] fill=screen`, the default) or
-      stays in place (`fill=window`), and gets the style back each frame if the game resets it. Seen under
+      stays in place (`fill=window`), and gets the style back each frame if the game resets it. On or off from
+      the options screen's Image quality tab ("Borderless window"), at once: off gives the window its border back. Seen under
       CrossOver (2026-12-03): the style became WS_POPUP in place, once. Not yet seen filling a Windows screen
 - [ ] Autosave
 - [ ] Others, with credit, where their licenses allow
