@@ -19,7 +19,8 @@ Run it with a Python that has numpy and Pillow:
 ## Data
 
 The scripts read their data from `work/flora/` (or `$FLORA_DATA`). It is extracted from the game, so it stays out
-of git:
+of git. `data.py <Spore's Data folder>` writes all of it but `parts.pkl` (`extract.py`) from the game's packages,
+each change made by recipe:
 
 | file | what |
 | --- | --- |
