@@ -532,6 +532,17 @@ int LuaOn(lua_State* L)
     return AddHandler(L, event, 2);
 }
 
+// editor.createButton(id, handler): a button a mod's layout adds to the galaxy screen's Create menu
+int EditorCreateButton(lua_State* L)
+{
+    unsigned id = (unsigned)luaL_checknumber(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    char name[48];
+    snprintf(name, sizeof name, "editor.createButton.%08x", id);
+    WatchCreateButtons();
+    return AddHandler(L, name, 2);
+}
+
 // editor.on(name, handler): its own entry point so each handler's argument has one type (an EditorEvent) for the checker
 int EditorOn(lua_State* L)
 {
@@ -1324,6 +1335,12 @@ void RunScripts(const GameBuild& build)
     lua_newtable(L);
     lua_pushcfunction(L, EditorOn, "on");
     lua_setfield(L, -2, "on");
+    lua_pushcfunction(L, EditorOpen, "open");
+    lua_setfield(L, -2, "open");
+    lua_pushcfunction(L, EditorCreateButton, "createButton");
+    lua_setfield(L, -2, "createButton");
+    lua_pushcfunction(L, EditorFixFloraPaint, "fixFloraPaint");
+    lua_setfield(L, -2, "fixFloraPaint");
     lua_setglobal(L, "editor");
     lua_newtable(L);
     lua_pushcfunction(L, SettingsGet, "get");

@@ -147,10 +147,11 @@ bool MoveTo(HWND w, double fx, double fy)
     POINT p = {LONG(r.left + fx * (r.right - r.left)), LONG(r.top + fy * (r.bottom - r.top))};
     if (OnWine()) {
         g_inputWindow = w;
-        PostMessageW(w, WM_MOUSEMOVE, 0, MAKELPARAM(p.x - 2, p.y - 2));
+        WPARAM held = g_mouseDown ? MK_LBUTTON : 0;  // a drag
+        PostMessageW(w, WM_MOUSEMOVE, held, MAKELPARAM(p.x - 2, p.y - 2));
         Sleep(30);
         g_mouseAt = MAKELPARAM(p.x, p.y);
-        PostMessageW(w, WM_MOUSEMOVE, 0, g_mouseAt);
+        PostMessageW(w, WM_MOUSEMOVE, held, g_mouseAt);
         Sleep(150);
         return true;
     }
@@ -479,6 +480,24 @@ bool Run(const Step& s, std::string& why)
             return why = "no game window", false;
         return true;
     }
+    if (s.verb == "drag") {  // drag <fx> <fy> <tx> <ty>: press at the first point, move to the second, release
+        double fx = -1, fy = -1, tx = -1, ty = -1;
+        if (!(in >> fx >> fy >> tx >> ty) || fx < 0 || fx > 1 || fy < 0 || fy > 1 || tx < 0 || tx > 1 || ty < 0 || ty > 1)
+            return why = s.verb + " needs four fractions between 0 and 1", false;
+        HWND w = GameWindow();
+        if (!w || !MoveTo(w, fx, fy))
+            return why = "no game window", false;
+        Button(MOUSEEVENTF_LEFTDOWN);
+        Sleep(200);
+        for (int i = 1; i <= 12; ++i) {  // over a few frames: a placed part starts moving only once the game sees it
+            MoveTo(w, fx + (tx - fx) * i / 12, fy + (ty - fy) * i / 12);
+            Sleep(30);
+        }
+        Sleep(200);
+        Button(MOUSEEVENTF_LEFTUP);
+        Sleep(100);
+        return true;
+    }
     if (s.verb == "wheel") {
         int notches = 0;
         if (!(in >> notches) || notches == 0 || notches < -50 || notches > 50)
@@ -778,6 +797,36 @@ void PatchWineInput()
     if (!g_getAsyncKeyState) g_getAsyncKeyState = GetAsyncKeyState;
     if (!g_getKeyState) g_getKeyState = GetKeyState;
     Log("drive: under Wine; %d of the game's cursor, key and window imports answer from the drive", n);
+}
+
+// Under Wine, GetAsyncKeyState reads the Mac's whole keyboard, and a modifier can stay "held" there long after it
+// was let go (Command or Option, which arrive as Alt, down when focus left the game). Spore builds its input
+// modifiers from it (0x008d2db0: Shift 1, Ctrl 2, Alt 4, Windows 0x10), and in its editors Alt is the copy key: a
+// stuck Alt makes every drag copy the part, so parts can't be moved or removed. For every player under Wine, the
+// game's asks about modifiers answer from its own key messages (GetKeyState, the state of the keys its window
+// received), so only a modifier pressed in the game counts.
+KeyStateFn g_realAsyncKeyState;
+SHORT WINAPI GameModifierState(int vk)
+{
+    switch (vk) {
+    case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+    case VK_MENU: case VK_LMENU: case VK_RMENU: case VK_LWIN: case VK_RWIN:
+        return SHORT(GetKeyState(vk) & 0x8000);
+    default:
+        return g_realAsyncKeyState(vk);
+    }
+}
+
+void FixWineModifiers()
+{
+    if (!OnWine())
+        return;
+    g_realAsyncKeyState = reinterpret_cast<KeyStateFn>(PatchUser32Import("GetAsyncKeyState", reinterpret_cast<void*>(GameModifierState)));
+    if (!g_realAsyncKeyState) {
+        g_realAsyncKeyState = GetAsyncKeyState;
+        Log("input: the game doesn't import GetAsyncKeyState; modifiers left as Wine reports them");
+    } else
+        Log("input: under Wine, Shift, Ctrl, Alt and Windows count only when pressed in the game");
 }
 
 void StartDrive(const GameBuild& build)

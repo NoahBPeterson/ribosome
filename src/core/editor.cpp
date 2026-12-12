@@ -5,6 +5,8 @@
 //   editor.on("leave", function(e) ... end)                        -- before it closes
 //   editor.on("partFromPalette", function(e) ... end)              -- a part picked from the palette, before it is
 //                                                                   -- paid for
+//   editor.open("flora")                                            -- open an editor (a config name or id) on a new
+//                                                                   -- creation: true, or false and why not
 //   e.config: which editor ("creature", "cell", "building", "vehicleMilitaryLand", ... or "0x<id>"), e.configId (number),
 //   e.mode: "parts", "paint", "play" (or "modeN")
 //
@@ -21,6 +23,9 @@
 // functions the decompilation can't place yet.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+
+#include <cstdio>
+#include <cstring>
 
 #include "lua.h"
 #include "lualib.h"
@@ -89,6 +94,12 @@ using PurchaseBlockFn = void(__fastcall*)(void* self, void* edx, void* block);
 ActivateFn g_activate = nullptr;
 DeactivateFn g_deactivate = nullptr;
 PurchaseBlockFn g_purchaseBlock = nullptr;
+
+template <class R, class... A> R Virtual(void* obj, int slot, A... args)
+{
+    void** vtbl = *static_cast<void***>(obj);
+    return reinterpret_cast<R(__fastcall*)(void*, void*, A...)>(vtbl[slot])(obj, nullptr, args...);
+}
 
 template <class T> T Field(uintptr_t obj, uintptr_t off, T fallback)
 {
@@ -184,7 +195,186 @@ DWORD WINAPI Install(void*)
     return 0;
 }
 
+// editor.open: SP::Editor::Launch(cEditorLaunchData*), the launcher every editor button goes through
+// (src/game/SPBake/SPEditorLauncher.cpp in the decompilation). The launch data is the game's own object, made with
+// its allocator and constructor; Launch posts it to the message server, which keeps a reference.
+//   launch data: +0 IMessageRC vtable (1 AddRef, 2 Release), +0xc config, +0x10 model key (zero: a new creation),
+//   +0x34 can switch editor, +0x36/+0x37/+0x38 Load/Save/New buttons, +0x3c/+0x3d, +0x64 (as the keyed Launch sets
+//   them for an editor that can switch; 0x005a94d0)
+constexpr uint32_t kLaunchDataSize = 0x9c, kOperatorNewSize = 42;
+struct {
+    bool tried = false;
+    uintptr_t opNew = 0, ctor = 0, launch = 0;
+} gl;
+
+uintptr_t Checked(const char* name)
+{
+    uintptr_t a = FindFunction(name);
+    return a && VerifyFunction(name, a) ? Live(a) : 0;
+}
+
+
+// The galaxy screen's Create menu: its UI messages go to SP::cGalaxyGameEntryImpl::HandleUIMessage (0x00de1ae0;
+// tools/names.tsv), which acts on button clicks (message type 0x287259f6 at +8; the window at +0, its id from vtable
+// slot 7) by the window's id and returns false for ids it doesn't know. A button a mod's layout adds there has such
+// an id: its handlers run, and the message counts as handled.
+using UIMessageFn = bool(__fastcall*)(void* self, void* edx, void* arg, void* msg);
+UIMessageFn g_uiMessage = nullptr;
+constexpr uint32_t kButtonClick = 0x287259f6;
+bool __fastcall UIMessage(void* self, void* edx, void* arg, void* msg)
+{
+    uint32_t type = 0;
+    void* window = nullptr;
+    if (msg) {
+        ReadMem(reinterpret_cast<uintptr_t>(msg) + 8, &type, sizeof type);
+        ReadMem(reinterpret_cast<uintptr_t>(msg), &window, sizeof window);
+    }
+    if (type == kButtonClick && window) {
+        unsigned id = Virtual<unsigned>(window, 7);
+        char name[48];
+        snprintf(name, sizeof name, "editor.createButton.%08x", id);
+        if (HasHandlers(name)) {
+            EmitEvent(name, [&](lua_State* L) { lua_pushnumber(L, id); lua_setfield(L, -2, "id"); }, nullptr);
+            return true;
+        }
+    }
+    return g_uiMessage(self, edx, arg, msg);
+}
+
 }  // namespace
+
+// editor.fixFloraPaint: three places where the game paints a plant (type 0x438f6347) its own way, with parts of
+// the plant pipeline that never shipped or that wash its paint out. Each patch goes to the creature's way; the
+// function is checked against its fingerprint and the bytes against the expected instruction first.
+//   SP::cSPEditorSkinManager::UpdatePaintedSkin +0x6e   `mov byte ptr [ebp-5], 5`: paint tag 5, whose shaders
+//     never shipped (a painted plant draws black); 7, the creature's.
+//   nSPSkinner::cPaintSystem::HandleUpdateMessage +0x1c3 and nSPSkinner::cPaintAmbOccJob::Render +0x1d5
+//     `jne` after `cmp eax, 0x438f6347`: plants take ambient-occlusion settings 0xf01f7f52 (40200100) that leave
+//     the plant unpainted outside paint mode; the `jne` becomes `jmp`, so they take the creature's (0xf1cf8a9d).
+struct CodePatch {
+    const char* function;
+    uintptr_t offset;
+    unsigned char expect[4];
+    int length;       // bytes to compare
+    int at;           // which compared byte to change
+    unsigned char value;
+};
+const CodePatch kFloraPaint[] = {
+    {"SP::cSPEditorSkinManager::UpdatePaintedSkin", 0x6e, {0xc6, 0x45, 0xfb, 0x05}, 4, 3, 0x07},
+    {"nSPSkinner::cPaintSystem::HandleUpdateMessage", 0x1c3, {0x75, 0x07}, 2, 0, 0xeb},
+    {"nSPSkinner::cPaintAmbOccJob::Render", 0x1d5, {0x75, 0x0d}, 2, 0, 0xeb},
+};
+
+int EditorFixFloraPaint(lua_State* L)
+{
+    static int done = -1;
+    if (done < 0) {
+        int applied = 0;
+        unsigned char* sites[3] = {};
+        for (int i = 0; i < 3; ++i) {     // check all three before changing any
+            const CodePatch& c = kFloraPaint[i];
+            uintptr_t f = FindFunction(c.function);
+            unsigned char* p = f && VerifyFunction(c.function, f) ? reinterpret_cast<unsigned char*>(Live(f) + c.offset) : nullptr;
+            if (p && memcmp(p, c.expect, c.length) == 0)
+                sites[i] = p;
+            else
+                Log("editor: %s isn't as expected; plants keep the game's own paint", c.function);
+        }
+        bool all = sites[0] && sites[1] && sites[2];
+        for (int i = 0; all && i < 3; ++i) {
+            const CodePatch& c = kFloraPaint[i];
+            unsigned char* p = sites[i] + c.at;
+            DWORD old;
+            if (VirtualProtect(p, 1, PAGE_EXECUTE_READWRITE, &old)) {
+                *p = c.value;
+                VirtualProtect(p, 1, old, &old);
+                FlushInstructionCache(GetCurrentProcess(), p, 1);
+                ++applied;
+            }
+        }
+        done = applied == 3 ? 1 : 0;
+        if (done)
+            Log("editor: plants paint the creature's way (paint tag, ambient occlusion)");
+    }
+    lua_pushboolean(L, done == 1);
+    return 1;
+}
+
+void WatchCreateButtons()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    HookFunction("ribosome (Create menu buttons)", "SP::cGalaxyGameEntryImpl::HandleUIMessage", nullptr,
+                 reinterpret_cast<void*>(&UIMessage), reinterpret_cast<void**>(&g_uiMessage));
+}
+
+
+int EditorOpen(lua_State* L)
+{
+    unsigned config = 0;
+    if (lua_type(L, 1) == LUA_TNUMBER)
+        config = (unsigned)luaL_checknumber(L, 1);
+    else {
+        const char* name = luaL_checkstring(L, 1);
+        for (const ConfigName& c : kConfigs)
+            if (_stricmp(c.name, name) == 0) {
+                config = c.id;
+                break;
+            }
+        if (!config)
+            luaL_error(L, "unknown editor '%s' (a name like \"creature\" or \"flora\", or a config id)", name);
+    }
+    uint32_t key[3] = {0, 0, 0};  // instance, type, group: the creation to open (none: a new one)
+    if (!lua_isnoneornil(L, 2)) {
+        const char* k = luaL_checkstring(L, 2);
+        unsigned g = 0, i = 0, t = 0;
+        if (sscanf(k, "%x!%x.%x", &g, &i, &t) != 3)
+            luaL_error(L, "model key '%s' isn't GROUP!INSTANCE.TYPE in hex", k);
+        key[0] = i, key[1] = t, key[2] = g;
+    }
+    auto fail = [&](const char* why) {
+        Log("editor: not opened: %s", why);
+        lua_pushboolean(L, false);
+        lua_pushstring(L, why);
+        return 2;
+    };
+    if (!gl.tried) {
+        gl.tried = true;
+        uintptr_t n = FindFunctionOfSize("operator new", kOperatorNewSize);
+        gl.opNew = n && VerifyFunction("operator new", n) ? Live(n) : 0;
+        gl.ctor = Checked("SP::Editor::cEditorLaunchData::cEditorLaunchData");
+        gl.launch = Checked("SP::Editor::Launch");
+    }
+    if (!gl.opNew || !gl.ctor || !gl.launch)
+        return fail("the game's editor launcher wasn't found in this build");
+    using NewFn = void*(__cdecl*)(uint32_t, const char*, int, int, int, int);
+    using CtorFn = void*(__fastcall*)(void*, void*);
+    using LaunchFn = bool(__cdecl*)(void*);
+    using RefFn = int(__fastcall*)(void*, void*);
+    static const char kAllocName[] = "Ribosome";
+    char* data = static_cast<char*>(reinterpret_cast<NewFn>(gl.opNew)(kLaunchDataSize, kAllocName, 0, 0, 0, 0));
+    if (!data)
+        return fail("out of memory");
+    reinterpret_cast<CtorFn>(gl.ctor)(data, nullptr);
+    void** vt = *reinterpret_cast<void***>(data);
+    reinterpret_cast<RefFn>(vt[1])(data, nullptr);  // our reference
+    *reinterpret_cast<uint32_t*>(data + 0xc) = config;
+    memcpy(data + 0x10, key, 12);
+    data[0x34] = 1;
+    data[0x36] = data[0x37] = data[0x38] = 1;
+    data[0x3c] = data[0x3d] = 0;
+    data[0x64] = 1;
+    bool ok = reinterpret_cast<LaunchFn>(gl.launch)(data);
+    reinterpret_cast<RefFn>(vt[2])(data, nullptr);
+    if (!ok)
+        return fail("the game refused to launch it");
+    Log("editor: opening 0x%08x on %08x!%08x.%08x", config, key[2], key[0], key[1]);
+    lua_pushboolean(L, true);
+    return 1;
+}
+
 
 void StartEditorEvents(const GameBuild&)
 {

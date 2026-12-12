@@ -116,6 +116,9 @@ uintptr_t PlayerCombatant();
 void StartCombatEvents(const GameBuild& build);
 // editor.on events: enter, leave, partFromPalette (editor.cpp)
 void StartEditorEvents(const GameBuild& build);
+int EditorOpen(lua_State* L);  // editor.open (editor.cpp)
+void WatchCreateButtons();
+int EditorFixFloraPaint(lua_State* L);  // editor.fixFloraPaint (editor.cpp)     // editor.createButton: hooks the Create menu's button handler once (editor.cpp)
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
 void StartLayerWatch(const GameBuild& build);
@@ -211,6 +214,7 @@ std::string AppModeName(unsigned id);
 
 // ---- test drives (drive.cpp): <home>\drive.txt, when present, steers the game (see the file's header) ----
 void StartDrive(const GameBuild& build);
+void FixWineModifiers();  // drive.cpp: under Wine, modifier keys count only when pressed in the game
 // Start recording bone matrices of draws of meshes with this many vertices (d3dhooks.cpp); false before the
 // device is hooked.
 bool StartBoneCapture(unsigned vertices);

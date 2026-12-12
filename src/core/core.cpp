@@ -154,5 +154,6 @@ extern "C" __declspec(dllexport) void ribosome_start()
     StartLayerWatch(b);
     StartDeviceHooks(b);
     StartOptionsMenu(b);
+    FixWineModifiers();  // before the drive patches the same import, so its answers chain to this
     StartDrive(b);
 }
