@@ -1,0 +1,14 @@
+play
+# Someone plays (tools/drive-cx.sh live): the game keeps the real mouse and keyboard. Every stage is unlocked for new
+# games, this session only (the console's `levels -unlock`); the rest is the player's.
+timeout 300
+wait mode galaxy
+wait ui Play
+sleep 3
+key Ctrl+Shift+C
+sleep 2
+key Backspace
+type levels -unlock
+key Enter
+sleep 2
+key Ctrl+Shift+C

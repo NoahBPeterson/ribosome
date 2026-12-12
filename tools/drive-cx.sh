@@ -106,7 +106,7 @@ case $1 in
     # the game rotates the log only once Ribosome starts: move it now, or the last run's "drive: done" ends this one
     [[ -f $LOG ]] && mv -f "$LOG" "$LOG.1"
     wl=$ROOT/work/drive/wine.log; mkdir -p $ROOT/work/drive
-    ( cd "$BIN" && "$W" --bottle $BOTTLE --cx-app "$EXE" </dev/null >$wl 2>&1 ) &
+    ( cd "$BIN" && "$W" --bottle $BOTTLE --cx-app "$EXE" ${=RIBOSOME_ARGS} </dev/null >$wl 2>&1 ) &
     launcher=$!
     for i in {1..60}; do [[ -n $(game_pids) ]] && break; sleep 0.5; done
     [[ -z $(game_pids) ]] && { echo "END FAILED: Spore did not start (wine output: $wl)"; rm -f "$HOME_/drive.txt"; exit 1; }
