@@ -13,7 +13,7 @@ extern const RibosomeApi* api;
 void Log(const char* fmt, ...);
 std::wstring Wide(const char* utf8);
 
-// The plain view (Ctrl+Shift+X, only with ribosome.ini [graphics] plainview=1): this frame is drawn as the game
+// The plain view (Ctrl+Shift+X, a debug key, only with ribosome.ini [graphics] hotkeys=1): this frame is drawn as the game
 // alone would, to compare. It changes only between frames.
 bool PlainView();
 

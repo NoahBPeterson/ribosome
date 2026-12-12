@@ -8,10 +8,10 @@
 //         another (with SMAA's precomputed area and search textures), then the blend into the backbuffer
 //   Sharpening (RCAS, shaders/rcas_ps.hlsl): one pass after either, at one of three strengths
 // Settings: ribosome.ini [graphics] antialiasing (0 off, 1 FXAA, 2 SMAA) and sharpening (0 off, 1-3), also two
-// drop-downs on the options screen's Image quality tab; Ctrl+Shift+A cycles the method, Ctrl+Shift+D measures
-// what the passes change, and <home>\capture.request saves the frame before and after the passes as BMPs. With
-// plainview=1 (off by default: a tool for comparisons, not for players), Ctrl+Shift+X shows the picture without
-// supersampling and the passes, and with them again.
+// drop-downs on the options screen's Image quality tab, and <home>\capture.request saves the frame before and
+// after the passes as BMPs. Debug hotkeys, only with [graphics] hotkeys=1 (off by default: for development, not
+// for players): Ctrl+Shift+A cycles the method, Ctrl+Shift+D measures what the passes change, and Ctrl+Shift+X
+// shows the picture without supersampling and the passes, and with them again.
 //
 // Everything it needs from the game comes through the plugin interface (include/ribosome_plugin.h, version 2):
 // the render layer, the device reset, the settings, the keys, the choices and the supersampling exemption.
@@ -655,10 +655,11 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
     g_sharpen = sharpen >= 0 && sharpen < kSharpenLevels ? sharpen : 0;
     if (a->add_render_layer(a->plugin, kLayerNumber, Frame, nullptr) != 0 || a->on_reset(a->plugin, OnReset, nullptr) != 0)
         return 1;
-    a->add_hotkey(a->plugin, "Ctrl+Shift+A", "cycles anti-aliasing: off, FXAA, SMAA", CycleKey, nullptr);
-    a->add_hotkey(a->plugin, "Ctrl+Shift+D", "measures what anti-aliasing changes", MeasureKey, nullptr);
-    if (a->setting(a->plugin, "plainview", 0) == 1)
+    if (a->setting(a->plugin, "hotkeys", 0) == 1) {  // debug keys: off for players
+        a->add_hotkey(a->plugin, "Ctrl+Shift+A", "cycles anti-aliasing: off, FXAA, SMAA", CycleKey, nullptr);
+        a->add_hotkey(a->plugin, "Ctrl+Shift+D", "measures what anti-aliasing changes", MeasureKey, nullptr);
         a->add_hotkey(a->plugin, "Ctrl+Shift+X", "shows the picture without supersampling, anti-aliasing and sharpening, or with them again", PlainKey, nullptr);
+    }
     const Words& w = WordsFor(a->locale);
     const char* methods[] = {w.off, "FXAA", "SMAA"};
     const char* levels[] = {w.off, "#low", "#medium", "#high"};

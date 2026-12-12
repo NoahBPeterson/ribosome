@@ -20,7 +20,8 @@ end)
 -- Ctrl+Shift+S is Ribosome's screenshot key, so this returns nil and ribosome.log says why.
 local taken = input.bind("Ctrl+Shift+S", function() end)
 print(`binding Ctrl+Shift+S worked: {taken ~= nil}`)
--- Ctrl+Shift+A belongs to the graphics plugin (anti-aliasing) when graphics.dll is installed: nil again.
+-- Ctrl+Shift+A belongs to the graphics plugin (anti-aliasing) when graphics.dll is installed and its debug keys
+-- are on (ribosome.ini [graphics] hotkeys=1): nil again. Otherwise the mod gets it.
 local plugins = input.bind("Ctrl+Shift+A", function() end)
 print(`binding Ctrl+Shift+A worked: {plugins ~= nil}`)
 

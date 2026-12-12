@@ -61,7 +61,7 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [ ] Screenshots with bloom (render layer 22's composite at full size for the shot)
 - [ ] Screenshots with the UI, optionally
 - [x] SMAA 1x (high preset), from the reference shaders (`third_party/smaa`, MIT). `antialiasing=0/1/2` (off,
-      FXAA, SMAA); Ctrl+Shift+A cycles them
+      FXAA, SMAA); with the debug keys on (`hotkeys=1`), Ctrl+Shift+A cycles them
 - [x] Sharpening with FSR 1's RCAS filter, after anti-aliasing: off, low, medium, high (`sharpening=0..3`)
 - [x] Base Spore (`SporeBin`): played into the cell stage (Steam, CrossOver) with 4x supersampling, SMAA and
       sharpening 3 switched on in the game, 2026-11-28
