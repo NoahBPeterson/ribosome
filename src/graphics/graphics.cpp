@@ -9,7 +9,8 @@
 //   Sharpening (RCAS, shaders/rcas_ps.hlsl): one pass after either, at one of three strengths
 // Settings: ribosome.ini [graphics] antialiasing (0 off, 1 FXAA, 2 SMAA) and sharpening (0 off, 1-3), also two
 // drop-downs on the options screen's Image quality tab; Ctrl+Shift+A cycles the method, Ctrl+Shift+D measures
-// what the passes change (and <home>\capture.request saves the frame before and after them as BMPs).
+// what the passes change, Ctrl+Shift+X shows the picture without any of
+// it, and <home>\capture.request saves the frame before and after the passes as BMPs.
 //
 // Everything it needs from the game comes through the plugin interface (include/ribosome_plugin.h, version 2):
 // the render layer, the device reset, the settings, the keys, the choices and the supersampling exemption.
@@ -326,6 +327,8 @@ void Sampler(IDirect3DDevice9* dev, DWORD stage, IDirect3DBaseTexture9* tex, boo
     dev->SetSamplerState(stage, D3DSAMP_SRGBTEXTURE, FALSE);
 }
 
+volatile bool g_plainAsked = false, g_plain = false;  // the plain view (Ctrl+Shift+X): asked for; this frame's
+
 void Triangle(IDirect3DDevice9* dev)
 {
     struct Vertex {
@@ -496,6 +499,12 @@ void CycleKey(void*)
     g_indicatorUntil = GetTickCount() + 2000;
 }
 
+void PlainKey(void*)
+{
+    g_plainAsked = !g_plainAsked;
+    Log("plain view %s", g_plainAsked ? "on: 1x, no anti-aliasing or sharpening" : "off");
+}
+
 void MeasureKey(void*)
 {
     g_measure = true;
@@ -527,7 +536,7 @@ void Frame(void*, void* device)
         ReleaseAll();
         g_device = dev;
     }
-    const int method = g_method, sharpen = g_sharpen;
+    const int method = g_plain ? (int)kAAOff : g_method, sharpen = g_plain ? 0 : g_sharpen;
     const bool inspect = g_measure || g_capture, work = method != kAAOff || sharpen > 0;
     if (!g_broken && dev->TestCooperativeLevel() == D3D_OK) {
         IDirect3DSurface9 *rt = nullptr, *bb = nullptr;
@@ -567,6 +576,7 @@ void Frame(void*, void* device)
     } else if (!g_broken) {
         ReleaseDeviceBound();  // lost: release now so the game's Reset can succeed
     }
+    g_plain = g_plainAsked;  // from the next frame: this one's scene is drawn
     LeaveCriticalSection(&g_lock);
 }
 
@@ -623,6 +633,8 @@ void SharpeningChosen(void*, int value) { SetSharpening(value); }
 
 }  // namespace
 
+bool PlainView() { return g_plain; }
+
 }  // namespace graphics
 
 using namespace graphics;
@@ -644,6 +656,7 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
         return 1;
     a->add_hotkey(a->plugin, "Ctrl+Shift+A", "cycles anti-aliasing: off, FXAA, SMAA", CycleKey, nullptr);
     a->add_hotkey(a->plugin, "Ctrl+Shift+D", "measures what anti-aliasing changes", MeasureKey, nullptr);
+    a->add_hotkey(a->plugin, "Ctrl+Shift+X", "shows the picture without supersampling, anti-aliasing and sharpening, or with them again", PlainKey, nullptr);
     const Words& w = WordsFor(a->locale);
     const char* methods[] = {w.off, "FXAA", "SMAA"};
     const char* levels[] = {w.off, "#low", "#medium", "#high"};

@@ -107,6 +107,10 @@ void ReadAutoDepth(IDirect3DDevice9* dev)
     g_gameDS = g_autoDS;
 }
 
+// How many times larger than the screen the scene is drawn into the enlarged textures: g_scale, or, for the plain
+// view, 1 (in a corner of them).
+int DrawScale() { return PlainView() ? 1 : g_scale; }
+
 bool IsBig(IDirect3DSurface9* s)
 {
     D3DSURFACE_DESC d;
@@ -237,6 +241,14 @@ bool Resolve(IDirect3DDevice9* dev, BigTexture& b)
     };
     const Vertex tri[3] = {{-1, -1, 0, 1, 0, 1}, {-1, 3, 0, 1, 0, -1}, {3, -1, 0, 1, 2, 1}};
     hr = dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, tri, sizeof(Vertex));
+    if (PlainView()) {  // the plain view's scene is in the corner, at 1x: copy it as it is
+        IDirect3DSurface9* level = nullptr;
+        if (SUCCEEDED(b.big->GetSurfaceLevel(0, &level))) {
+            const RECT corner = {0, 0, (LONG)b.w, (LONG)b.h};
+            hr = dev->StretchRect(level, &corner, target, nullptr, D3DTEXF_NONE);
+            level->Release();
+        }
+    }
 
     ORIG(kSetRenderTarget, HRESULT, DWORD, IDirect3DSurface9*)(dev, 0, savedRT);
     ORIG(kSetDepthStencil, HRESULT, IDirect3DSurface9*)(dev, savedDS);
@@ -317,6 +329,10 @@ H(HRESULT, HSetRenderTarget, DWORD i, IDirect3DSurface9* s)
             g_bigRT = big;
             BindDepth(dev);  // the automatic depth buffer or ours, to match
         }
+        if (big && PlainView()) {  // setting a target also sets the viewport to all of it
+            const D3DVIEWPORT9 corner = {0, 0, g_bbW, g_bbH, 0.0f, 1.0f};
+            ORIG(kSetViewport, HRESULT, const D3DVIEWPORT9*)(dev, &corner);
+        }
     }
     return hr;
 }
@@ -347,10 +363,10 @@ H(HRESULT, HSetViewport, const D3DVIEWPORT9* v)
     D3DVIEWPORT9 scaled;
     if (v && g_bigRT) {
         scaled = *v;
-        scaled.X *= g_scale;
-        scaled.Y *= g_scale;
-        scaled.Width *= g_scale;
-        scaled.Height *= g_scale;
+        scaled.X *= DrawScale();
+        scaled.Y *= DrawScale();
+        scaled.Width *= DrawScale();
+        scaled.Height *= DrawScale();
         v = &scaled;
     }
     return ORIG(kSetViewport, HRESULT, const D3DVIEWPORT9*)(dev, v);
@@ -360,10 +376,10 @@ H(HRESULT, HGetViewport, D3DVIEWPORT9* v)
 {
     HRESULT hr = ORIG(kGetViewport, HRESULT, D3DVIEWPORT9*)(dev, v);
     if (SUCCEEDED(hr) && v && g_bigRT) {  // report the viewport in the game's units
-        v->X /= g_scale;
-        v->Y /= g_scale;
-        v->Width /= g_scale;
-        v->Height /= g_scale;
+        v->X /= DrawScale();
+        v->Y /= DrawScale();
+        v->Width /= DrawScale();
+        v->Height /= DrawScale();
     }
     return hr;
 }
@@ -372,7 +388,7 @@ H(HRESULT, HSetScissorRect, const RECT* r)
 {
     RECT scaled;
     if (r && g_bigRT) {
-        scaled = {r->left * g_scale, r->top * g_scale, r->right * g_scale, r->bottom * g_scale};
+        scaled = {r->left * DrawScale(), r->top * DrawScale(), r->right * DrawScale(), r->bottom * DrawScale()};
         r = &scaled;
     }
     return ORIG(kSetScissorRect, HRESULT, const RECT*)(dev, r);

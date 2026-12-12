@@ -8,7 +8,9 @@
    ribosome.ini:
      [borderless]
      enabled=1      0 leaves the window as the game made it
-     fill=screen    screen: cover the whole screen the window is on; window: only drop the border, in place
+     fill=screen    screen: cover the whole screen the window is on; window: only drop the border, in place;
+                    16:9 (or any W:H): the largest picture of that shape, centred on a black screen (for recording
+                    video on a screen of another shape; set Spore's resolution to that shape too)
 
    The game sets its window's style when it starts and when its display settings change, so the plugin checks once
    a frame and puts the borderless style back when it is gone. */
@@ -22,6 +24,8 @@
 static const RibosomeApi* api;
 static HWND window;
 static int fill_screen = 1;
+static int shape_w, shape_h;  /* fill=W:H */
+static HWND backdrop;         /* the black screen behind it */
 static unsigned applied;
 
 static void say(const char* fmt, ...)
@@ -40,7 +44,7 @@ static BOOL CALLBACK each_window(HWND w, LPARAM found)
     DWORD pid = 0;
     RECT r;
     GetWindowThreadProcessId(w, &pid);
-    if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || GetWindow(w, GW_OWNER) || !GetWindowRect(w, &r))
+    if (w == backdrop || pid != GetCurrentProcessId() || !IsWindowVisible(w) || GetWindow(w, GW_OWNER) || !GetWindowRect(w, &r))
         return TRUE;
     HWND* best = (HWND*)found;
     RECT b;
@@ -48,6 +52,26 @@ static BOOL CALLBACK each_window(HWND w, LPARAM found)
                    (r.right - r.left) * (r.bottom - r.top) > (b.right - b.left) * (b.bottom - b.top)))
         *best = w;
     return TRUE;
+}
+
+/* A black window over the whole screen. It owns the game's window, so it stays right behind it. */
+static void make_backdrop(const RECT* screen)
+{
+    if (!backdrop) {
+        WNDCLASSW c = {0};
+        c.lpfnWndProc = DefWindowProcW;
+        c.hInstance = GetModuleHandleW(NULL);
+        c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+        c.lpszClassName = L"RibosomeBackdrop";
+        RegisterClassW(&c);
+        backdrop = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, c.lpszClassName, L"", WS_POPUP, 0, 0, 1, 1, NULL,
+                                   NULL, c.hInstance, NULL);
+        if (!backdrop)
+            return;
+        SetWindowLongPtrW(window, GWLP_HWNDPARENT, (LONG_PTR)backdrop);
+    }
+    SetWindowPos(backdrop, window, screen->left, screen->top, screen->right - screen->left,
+                 screen->bottom - screen->top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
 static void make_borderless(void)
@@ -61,6 +85,17 @@ static void make_borderless(void)
         if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mi))
             return;
         target = mi.rcMonitor;
+        if (shape_w) {
+            LONG w = target.right - target.left, h = target.bottom - target.top;
+            LONG pw = w, ph = MulDiv(w, shape_h, shape_w);
+            if (ph > h)
+                ph = h, pw = MulDiv(h, shape_w, shape_h);
+            make_backdrop(&mi.rcMonitor);
+            target.left += (w - pw) / 2;
+            target.top += (h - ph) / 2;
+            target.right = target.left + pw;
+            target.bottom = target.top + ph;
+        }
     } else {  /* where the inside of the window is now */
         POINT origin = {0, 0};
         GetClientRect(window, &target);
@@ -120,6 +155,8 @@ __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* ribosome)
     }
     GetPrivateProfileStringW(L"borderless", L"fill", L"screen", fill, 16, ini);
     fill_screen = _wcsicmp(fill, L"window") != 0;
+    if (swscanf(fill, L"%d:%d", &shape_w, &shape_h) != 2 || shape_w < 1 || shape_h < 1)
+        shape_w = shape_h = 0;
     api->on_frame(api->plugin, on_frame, NULL);
     say("on: the game's window becomes borderless (%s)", fill_screen ? "the whole screen" : "in place");
     return 0;

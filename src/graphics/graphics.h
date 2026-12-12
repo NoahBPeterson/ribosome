@@ -13,6 +13,10 @@ extern const RibosomeApi* api;
 void Log(const char* fmt, ...);
 std::wstring Wide(const char* utf8);
 
+// The plain view (Ctrl+Shift+X): this frame is drawn as the game alone would, to compare. It changes only between
+// frames.
+bool PlainView();
+
 // Supersampling: its device hooks, its Render scale choice and its screenshots. During ribosome_plugin_init;
 // false when it could not register them.
 bool StartSupersampling();
