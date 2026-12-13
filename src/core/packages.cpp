@@ -201,9 +201,20 @@ void CheckPackages()
 // The flora editor's package (src/flora): built from the game's own packages when the flora-editor mod is installed,
 // kept in <ribosome>\cache\, and built again when the game's packages or the build change. Nothing of the game's
 // ships with Ribosome.
+// Whether the mod in this folder of mods/ is loaded: a clean manifest, and turned on in settings.luau. The scripts
+// have started by now (ribosome_start), so InstalledMods() is complete.
+static bool ModOn(const std::wstring& folder)
+{
+    std::string name = Utf8(folder);
+    for (const InstalledMod& m : InstalledMods())
+        if (m.folder == name)
+            return m.settings.enabled;
+    return false;
+}
+
 static void AddFloraPackage(std::vector<std::wstring>& files)
 {
-    if (GetFileAttributesW((HomeDir() + L"mods\\flora-editor").c_str()) == INVALID_FILE_ATTRIBUTES)
+    if (!ModOn(L"flora-editor"))
         return;
     wchar_t exe[MAX_PATH];
     DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
@@ -270,8 +281,13 @@ void LoadPackages()
     HANDLE h = FindFirstFileW((HomeDir() + L"mods\\*").c_str(), &f);
     if (h != INVALID_HANDLE_VALUE) {
         do {
-            if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && f.cFileName[0] != L'.')
-                Files(HomeDir() + L"mods\\" + f.cFileName + L"\\packages\\", files);
+            if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && f.cFileName[0] != L'.') {
+                std::wstring dir = HomeDir() + L"mods\\" + f.cFileName + L"\\packages\\";
+                if (ModOn(f.cFileName))
+                    Files(dir, files);
+                else if (GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES)
+                    Log("packages: %s is off or not loaded; its packages are not loaded", Utf8(f.cFileName).c_str());
+            }
         } while (FindNextFileW(h, &f));
         FindClose(h);
     }

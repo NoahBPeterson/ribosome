@@ -956,7 +956,7 @@ void ApplySettings(std::vector<Mod>& mods)
     }
     g_installed.clear();
     for (const Mod& m : mods)
-        g_installed.push_back({m.manifest, m.settings});
+        g_installed.push_back({m.manifest, m.settings, m.name});
     g_fileSettings = settings;
     g_settingsClean = clean;
     std::string text = WriteSettings(settings, installed);

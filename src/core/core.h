@@ -78,6 +78,7 @@ bool FunctionHooked(uintptr_t address);
 struct InstalledMod {
     Manifest manifest;
     ModSettings settings;  // what settings.luau says now
+    std::string folder;    // its folder in mods/
 };
 // Every mod with a clean manifest, turned off or not, by folder name. Empty before the scripts start.
 std::vector<InstalledMod> InstalledMods();
