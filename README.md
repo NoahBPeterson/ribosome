@@ -19,7 +19,8 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
 - **Graphics:** `graphics.dll`, a plugin that ships with Ribosome, adds supersampled anti-aliasing (2x to 4x)
   with a Render scale setting in the game's options screen, high-resolution screenshots, FXAA, SMAA and
   sharpening, and sharper baked creations: 1024 x 1024 textures instead of 256, and skins with 2 to 3 times the
-  triangles, and a borderless window that fills the screen (off until turned on in the Image quality tab).
+  triangles, and borderless full screen: the Graphics tab's Full Screen Mode checkbox becomes a drop-down of
+  Full Screen, Borderless and Windowed.
   Delete it from `ribosome/plugins/` to turn it all off.
 
 - **Flora editor:** Spore's unreleased plant editor, from a Plant button in the Create menu (`mods/flora-editor`).

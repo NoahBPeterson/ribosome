@@ -1,14 +1,16 @@
 /* Borderless window, part of graphics.dll: Spore in a borderless window that fills the screen it is on (the
    "borderless fullscreen" of other games), a port of the borderless-window mods for Spore.
 
-   Set Spore to windowed mode in its settings; for a sharp picture, also set its resolution to the screen's. Then
-   turn "Borderless window" on in the options screen's Image quality tab: the window loses its title bar and border
-   and covers its screen, the taskbar too. Alt+Tab works as with any window, and the game never changes the display
-   mode. It changes at once: Off gives the window back its border, place and size.
+   The player ticks "Borderless Full Screen" under the game's own "Full Screen Mode" in the options screen's
+   Graphics tab (Ribosome's checkbox, src/core/options.cpp; ticking it unticks Full Screen Mode, so the game runs
+   windowed) and accepts: the window loses its title bar and border and covers its screen, the taskbar too. Alt+Tab
+   works as with any window, and the game never changes the display mode. For a sharp picture, set the game's
+   resolution to the screen's. It acts only while the game is windowed (its swap chain says so), and turned off it
+   gives the window back its border, place and size.
 
    ribosome.ini:
      [graphics]
-     borderless=0          1 makes the window borderless (the tab's row; off unless the player turns it on)
+     borderless=0          1 makes the window borderless (the checkbox; off unless the player ticks it)
      borderless_fill=screen
                            screen: cover the whole screen the window is on; window: only drop the border, in place;
                            16:9 (or any W:H): the largest picture of that shape, centred on a black screen (for
@@ -20,6 +22,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
+#define COBJMACROS
+#include <d3d9.h>
 
 #include "ribosome_plugin.h"
 
@@ -42,7 +46,7 @@ typedef struct Words {
     const char* on;
 } Words;
 static const Words words[] = {
-    {"en-us", "Borderless window", "Off", "On"},
+    {"en-us", "Borderless", "Off", "On"},
     {"es-es", "Ventana sin bordes", "Desactivado", "Activado"},
     {"fr-fr", "Fen\xc3\xaatre sans bordure", "D\xc3\xa9sactiv\xc3\xa9", "Activ\xc3\xa9"},
     {"de-de", "Randloses Fenster", "Aus", "An"},
@@ -197,10 +201,28 @@ static void give_back(void)
     say("off: the window has its border back");
 }
 
+/* Whether the game runs windowed now (exclusive full screen has no window to make borderless): its swap chain's
+   present parameters, looked at every 30 frames. */
+static int game_windowed(void* device)
+{
+    static int windowed = 1;
+    static unsigned frames;
+    if (device && frames++ % 30 == 0) {
+        IDirect3DSwapChain9* chain = NULL;
+        D3DPRESENT_PARAMETERS pp;
+        if (SUCCEEDED(IDirect3DDevice9_GetSwapChain((IDirect3DDevice9*)device, 0, &chain)) && chain) {
+            if (SUCCEEDED(IDirect3DSwapChain9_GetPresentParameters(chain, &pp)))
+                windowed = pp.Windowed != 0;
+            IDirect3DSwapChain9_Release(chain);
+        }
+    }
+    return windowed;
+}
+
 static void on_frame(void* user, void* device)
 {
-    (void)user, (void)device;
-    if (!enabled) {
+    (void)user;
+    if (!enabled || !game_windowed(device)) {
         if (applied && window && IsWindow(window))
             give_back();
         return;
@@ -234,7 +256,7 @@ static void chosen(void* user, int value)
     (void)user;
     enabled = value;
     if (value)
-        say("on (the Image quality tab)");
+        say("on (Borderless Full Screen)");
 }
 
 /* graphics.dll's start, after its other rows; the plugin interface is version 2 or later (graphics.cpp checks). */

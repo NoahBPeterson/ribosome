@@ -93,8 +93,13 @@ adds one, there is no tab. `graphics.dll` adds four:
   - **Sharpening**: off, then the game's own words for low, medium and high (`[graphics] sharpening`). Any
     plugin's item `#low`, `#medium` or `#high` shows those words, read from the Graphics tab's column headers.
 - **Creation textures**: 256 (Spore), 512, 1024 (the default), 2048: the size of the textures the game bakes
-  for creations (`[graphics] creation_textures`, read at start, so it applies from the next one). Bakes also get
-  the finest skin mesh the game's tessellator can make (`[graphics] creation_mesh_percent`, ribosome.ini only:
-  the starting cell size as a share of the game's, 12 by default, 100 for the game's own).
+  for creations (`[graphics] creation_textures`, read at start, so it applies from the next one).
+- **Creation skin**: Spore's, 2x finer, 4x finer, Finest (the default): the grid the game's tessellator builds a
+  baked creation's skin on, its cells 100%, 50%, 25% or 12% of the game's size (`[graphics] creation_skin`; the
+  next bake uses it). A creation too big for the tessellator's 256-cell limit gets the finest skin that fits.
 
-Every change applies immediately. The game's Graphics tab is left exactly as the game builds it.
+Every change applies immediately. In the game's own Graphics tab, Ribosome changes one thing: the Full Screen
+Mode checkbox becomes a drop-down of Full Screen, Borderless and Windowed (a copy of the tab's Screen Size
+drop-down). Full Screen and Windowed reach the game as clicks on its own checkbox, so it saves them as always;
+Borderless is graphics.dll's borderless window (`[graphics] borderless`) on top of Windowed. Like the game's
+own settings, the choice applies when the player accepts.

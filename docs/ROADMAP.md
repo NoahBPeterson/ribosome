@@ -243,9 +243,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [~] Borderless window, part of `graphics.dll` (`src/graphics/borderless.c`; a separate example plugin until
       2026-12-12): in windowed mode the window loses its border and covers its screen
       (`[graphics] borderless_fill=screen`, the default) or stays in place (`window`), and gets the style back each
-      frame if the game resets it. "Borderless window" on the options screen's Image quality tab, Off for new
-      players, changes at once: Off gives the window its border, place and size back. Seen under CrossOver
-      (2026-12-12): On covered the screen, Off restored the border. Not yet seen filling a Windows screen
+      frame if the game resets it. Chosen in the Graphics tab, where Ribosome replaces the game's Full Screen Mode
+      checkbox with a drop-down (Full Screen, Borderless, Windowed; the game's own option underneath), applied
+      when the player accepts. Seen under CrossOver (2026-12-13): picking Borderless and accepting covered the
+      screen. Not yet seen filling a Windows screen
 - [~] Flora editor (`mods/flora-editor`): Spore's unreleased plant editor, opened from a Plant button Ribosome adds
       to the galaxy screen's Create menu (`editor.createButton`), with its paint fixed (`editor.fixFloraPaint`).
       Maxis shipped none of its parts' models; Ribosome builds them, their textures, a start plant and the menu

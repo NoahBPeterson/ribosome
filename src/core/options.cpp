@@ -488,13 +488,149 @@ void RemoveModsTabOnly()
 }
 
 // Everything built from layout copies: the Mods tab and the Graphics tab's extra rows.
+void ForgetBorderless();
+
 void RemoveModsTab()
 {
+    ForgetBorderless();
     if (g_imagePanel)
         Virtual<void>(g_imagePanel, 66, g_imageProc);  // RemoveProc
     g_imagePanel = g_imageRows = g_imageProc = nullptr;
     ForgetModsTab();
     GiveBack(0, 0);
+}
+
+// ---- Screen mode: one drop-down (Full Screen, Borderless Full Screen, Windowed) in place of the Graphics tab's
+// "Full Screen Mode" checkbox ----
+// The game's checkbox (window 0x05b591c0) sets option 0x46170a2 in the tab's copy of the settings, and the tab's
+// SaveSettings writes it to the config manager when the player accepts. Ribosome hides the checkbox and its label
+// and puts a copy of the tab's Screen Size drop-down in their box, holding the three modes; borderless is
+// graphics.dll's (its choice "borderless", which then stays off the Image quality tab). A pick goes to the game as
+// a click on its own checkbox (ticked for Full Screen, not for the other two), so the game saves its part as
+// always; after SaveSettings, borderless is on when it was picked and the game is windowed.
+constexpr uint32_t kFullScreenBox = 0x05b591c0, kFullScreenLabel = 0x0695b438;
+constexpr uint32_t kOptionFullScreen = 0x46170a2;
+constexpr uint32_t kScreenMenu = 0x52b05ef0;
+enum ScreenMode { kModeFullScreen, kModeBorderless, kModeWindowed };
+void* g_screenMenu = nullptr;     // ours, in the live tab
+void* g_fullScreenBox = nullptr;  // the game's checkbox (hidden)
+void* g_graphicsTab = nullptr;
+int g_screenMode = kModeFullScreen;
+
+void ForgetBorderless() { g_screenMenu = g_fullScreenBox = g_graphicsTab = nullptr; }
+using SaveSettingsFn = void(__fastcall*)(void* self, void*);
+SaveSettingsFn g_realSaveSettings = nullptr;
+
+size_t BorderlessChoice()
+{
+    const std::vector<PluginChoice>& choices = PluginChoices();
+    for (size_t i = 0; i < choices.size(); ++i)
+        if (choices[i].plugin == "graphics" && choices[i].key == "borderless")
+            return i;
+    return ~size_t(0);
+}
+
+// The game's saved Full Screen Mode (SP::ConfigManager()->GetOption); true when it can't tell.
+bool FullScreenSaved()
+{
+    static uintptr_t accessor = FindFunction("SP::ConfigManager");
+    static uintptr_t getOption = FindFunction("SP::cConfigManager::GetOption");
+    if (!accessor || !getOption)
+        return true;
+    void* config = reinterpret_cast<void*(__cdecl*)()>(Live(accessor))();
+    return !config || Method<uint32_t>(getOption, config, kOptionFullScreen) != 0;
+}
+
+// "Windowed", in the game's language (the other two modes' names are the game's label and graphics.dll's).
+const wchar_t* WindowedWord(const std::string& locale)
+{
+    static const struct {
+        const char* locale;
+        const wchar_t* word;
+    } kWindowed[] = {
+        {"en", L"Windowed"}, {"es", L"En ventana"}, {"fr", L"Fen\u00eatr\u00e9"}, {"de", L"Fenstermodus"},
+        {"it", L"In finestra"}, {"nl", L"Venster"}, {"pt", L"Em janela"}, {"pl", L"W oknie"},
+        {"ru", L"\u0412 \u043e\u043a\u043d\u0435"}, {"cs", L"V okn\u011b"}, {"hu", L"Ablakos"}, {"da", L"Vindue"},
+        {"fi", L"Ikkunoitu"}, {"no", L"Vindu"}, {"nb", L"Vindu"}, {"sv", L"F\u00f6nster"},
+        {"el", L"\u03a3\u03b5 \u03c0\u03b1\u03c1\u03ac\u03b8\u03c5\u03c1\u03bf"}, {"ja", L"\u30a6\u30a3\u30f3\u30c9\u30a6"},
+        {"ko", L"\ucc3d \ubaa8\ub4dc"}, {"zh-tw", L"\u8996\u7a97\u6a21\u5f0f"}, {"zh", L"\u7a97\u53e3\u6a21\u5f0f"},
+        {"th", L"\u0e2b\u0e19\u0e49\u0e32\u0e15\u0e48\u0e32\u0e07"},
+    };
+    for (const auto& w : kWindowed)
+        if (locale.rfind(w.locale, 0) == 0)
+            return w.word;
+    return L"Windowed";
+}
+
+void AddScreenMenu(void* graphicsTab, const void* gfxKey)
+{
+    size_t choice = BorderlessChoice();
+    if (choice == ~size_t(0) || !g_realSaveSettings)
+        return;
+    void* live = static_cast<char*>(graphicsTab) + 8;  // cSettingsTab::mLayout
+    void* fs = Method<void*>(g_at.layoutFind, live, kFullScreenBox, true);
+    void* fsLabel = Method<void*>(g_at.layoutFind, live, kFullScreenLabel, true);
+    void* group = fs ? Parent(fs) : nullptr;
+    void* copy = group && fsLabel ? LoadCopy(live, gfxKey, kLayoutParam) : nullptr;
+    const wchar_t* fsText = fsLabel ? Text(fsLabel) : nullptr;
+    std::vector<std::wstring> items = {fsText && *fsText ? fsText : L"Full Screen", Wide(PluginChoices()[choice].label),
+                                       WindowedWord(GameLocale())};
+    g_screenMode = FullScreenSaved() ? kModeFullScreen
+                   : PluginChoiceItem(PluginChoices()[choice]) == 1 ? kModeBorderless : kModeWindowed;
+    Rect g = group ? Area(group) : Rect{};
+    bool was = g_building;
+    g_building = true;  // the drop-down's own selection message isn't the player's
+    void* menu = copy ? AddMenu(copy, group, 12.0f, g.right - g.left - 12.0f, kScreenMenu, items, g_screenMode) : nullptr;
+    g_building = was;
+    if (!menu) {
+        Log("options: the Graphics tab's Full Screen Mode checkbox wasn't found; Borderless stays on the Image quality tab");
+        return;
+    }
+    Rect at = Area(menu);  // level with the Screen Size drop-down beside it, which sits below that box's title
+    at.top += 10.0f, at.bottom += 10.0f;
+    SetArea(menu, at);
+    SetFlagOn(fs, 1, false);
+    SetFlagOn(fsLabel, 1, false);
+    g_screenMenu = menu;
+    g_fullScreenBox = fs;
+    g_graphicsTab = graphicsTab;
+    Log("options: screen mode drop-down in place of Full Screen Mode (%ls)", items[g_screenMode].c_str());
+}
+
+// A pick in the screen mode drop-down: true when the message was its.
+bool ScreenMenuMessage(const Message* m)
+{
+    if (!g_screenMenu || !m || m->type != kMenuSelection || !m->source)
+        return false;
+    bool ours = false;
+    for (void* w = m->source; w && !ours; w = Parent(w))
+        ours = w == g_screenMenu;
+    if (!ours)
+        return false;
+    if (g_building || m->unknown10 > kModeWindowed)
+        return true;
+    g_screenMode = (int)m->unknown10;
+    if (g_fullScreenBox && g_graphicsTab) {  // the game's checkbox, as if the player clicked it
+        Message click = {};
+        click.source = g_fullScreenBox;
+        click.type = 0x18;
+        click.state = g_screenMode == kModeFullScreen ? 1 : 0;
+        g_realDoMessage(g_graphicsTab, nullptr, g_fullScreenBox, &click);
+    }
+    return true;
+}
+
+void __fastcall HookedSaveSettings(void* self, void*)
+{
+    g_realSaveSettings(self, nullptr);
+    size_t choice = BorderlessChoice();
+    if (!g_screenMenu || choice == ~size_t(0))
+        return;
+    bool fullScreen = FullScreenSaved();
+    int want = g_screenMode == kModeBorderless && !fullScreen ? 1 : 0;
+    if (want != PluginChoiceItem(PluginChoices()[choice]))
+        ChoosePluginChoice(choice, want);
+    Log("options: screen mode saved: %s", fullScreen ? "full screen" : want ? "borderless full screen" : "windowed");
 }
 
 // A tab of Ribosome's in the settings screen: a button below the strip's lowest, and a panel built from a copy
@@ -680,6 +816,8 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     const std::vector<PluginChoice>& choices = PluginChoices();
     for (size_t i = 0; i < choices.size() && i < kMaxChoices; ++i) {
         const PluginChoice& c = choices[i];
+        if (g_screenMenu && i == BorderlessChoice())
+            continue;  // a checkbox under the Graphics tab's Full Screen Mode instead
         Row r{kChoiceMenu + (uint32_t)i, Wide(c.label), {}, PluginChoiceItem(c)};
         for (size_t j = 0; j < c.items.size(); ++j) {
             const std::string& item = c.items[j];
@@ -946,6 +1084,8 @@ SettingsDoMessageFn g_realSettingsDoMessage = nullptr;
 bool __fastcall HookedSettingsDoMessage(void* self, void*, void* window, const void* msg)
 {
     const Message* m = static_cast<const Message*>(msg);
+    if (ScreenMenuMessage(m))
+        return true;  // never the tab's: it would take the pick for a screen resolution
     if (InPanel(m, g_modsPanel)) {
         if (m->type == kMenuSelection)
             ModsSelection(m, m->unknown10);
@@ -963,6 +1103,7 @@ void __fastcall HookedInit(void* self, void*, const void* key, void* winProc, ui
 {
     g_realInit(self, nullptr, key, winProc, id);
     RemoveModsTab();  // tabs built twice without a shutdown in between
+    AddScreenMenu(self, key);
     if (!PluginChoices().empty())  // the tab holds the plugins' choices: none, no tab
         AddImageTab(winProc, key, id);
     AddModsTab(winProc, key, id);
@@ -979,6 +1120,8 @@ bool __fastcall HookedDoMessage(void* self, void*, void* window, const void* msg
     const Message* m = static_cast<const Message*>(msg);
     if (InPanel(m, g_modsPanel) || InPanel(m, g_imagePanel))
         return true;  // ours (HookedSettingsDoMessage takes them first; this is a second guard)
+    if (ScreenMenuMessage(m))
+        return true;
     return g_realDoMessage(self, nullptr, window, msg);
 }
 
@@ -1085,6 +1228,9 @@ void StartOptionsMenu(const GameBuild& build)
     vtbl[2] = reinterpret_cast<void*>(&HookedDoMessage);
     VirtualProtect(vtbl, 3 * sizeof(void*), old, &old);
     Log("options: Graphics tab hooked");
+    if (!HookFunction("ribosome (options)", "SP::cGraphicsTab::SaveSettings", nullptr,
+                      reinterpret_cast<void*>(&HookedSaveSettings), reinterpret_cast<void**>(&g_realSaveSettings)))
+        Log("options: cGraphicsTab::SaveSettings not hooked; Borderless Full Screen can't be saved");
 
     // the settings screen's DoMessage, for the Mods tab's drop-downs
     void** svtbl = reinterpret_cast<void**>(Live(g_at.settingsVtbl));

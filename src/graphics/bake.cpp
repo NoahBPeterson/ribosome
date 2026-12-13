@@ -17,8 +17,9 @@
 // Creation mesh: the skin of a baked creation is an implicit surface tessellated on a grid. The bakes a game
 // queues (the species a planet shows, an editor's creation on leaving it) build it through SP::cBaker::
 // BuildSkinMesh with the cell size of the creation type's editor setup (property 0x711306ce: 0.032 for
-// creatures), which gives the 4,000 to 6,500 vertices of a game-baked creature. ribosome.ini [graphics]
-// creation_mesh_percent (default 12; 100 the game's) starts those builds at that share of the game's size; the
+// creatures), which gives the 4,000 to 6,500 vertices of a game-baked creature. The options screen's
+// "Creation skin" ([graphics] creation_skin: Spore's, 2x finer, 4x finer, Finest) starts those builds at 100%, 50%,
+// 25% or 12% (the default) of the game's size; the
 // tessellator refuses grids of 256 cells or more along an axis, so on a refusal the cells grow by 15% until it
 // builds (at most the game's size): each creation gets the finest skin the game can make of it.
 //
@@ -26,7 +27,7 @@
 // own texture size (256 for a game's bakes); the paint system's update hook raises it (PaintUpdate below).
 //
 // Settings: [graphics] creation_textures (0 256, Spore's; 1 512; 2 1024, the default; 3 2048), on the options
-// screen and read at start; creation_mesh_percent (ribosome.ini only). Tested 2026-12-07 in a creature-stage game:
+// screen and read at start; creation_skin, on the options screen, for the next bake. Tested 2026-12-07 in a creature-stage game:
 // the species it baked came out 1024 x 1024 with 10,900 to 14,300 vertices (the game's: 256 x 256, 4,000 to
 // 6,000), each in about a quarter of a second.
 #define WIN32_LEAN_AND_MEAN
@@ -50,8 +51,14 @@ const char* const kItems[] = {"256 (Spore)", "512", "1024", "2048"};
 constexpr uint32_t kSkinpaintTextureSize = 0xb8864eac;
 
 int g_choice = 0;
-constexpr int kMeshPercent = 12;  // the finest a bake starts at: 12% of the game's cell size (0.0038 for creatures)
-float g_meshScale = 1.0f;           // a queued bake's skin cell size, times the game's
+// Creation skin: a queued bake's skin cell size, as a share of the game's (smaller cells: a finer skin). "Finest"
+// starts at 12% (0.0038 for creatures); most creations then hit the tessellator's 256-cell limit and get a little
+// less (BuildSkinMesh below).
+const char* const kSkinItems[] = {"Spore's", "2x finer", "4x finer", "Finest"};
+const float kSkinScales[] = {1.0f, 0.5f, 0.25f, 0.12f};
+constexpr int kSkinCount = sizeof kSkinScales / sizeof *kSkinScales;
+constexpr int kDefaultSkin = 3;  // Finest
+volatile float g_meshScale = 1.0f;  // a queued bake's skin cell size, times the game's
 
 using CreateFn = void*(__cdecl*)();
 CreateFn g_create = nullptr;
@@ -148,6 +155,16 @@ void* __cdecl CreateGraphicsSystem()
     return system;
 }
 
+// Applies at once: the next bake uses it.
+void SkinChosen(void*, int value)
+{
+    if (value >= 0 && value < kSkinCount) {
+        g_meshScale = kSkinScales[value];
+        Log("creation skin: %s (cells %.0f%% of the game's) for the next bakes", kSkinItems[value],
+            kSkinScales[value] * 100.0);
+    }
+}
+
 void Chosen(void*, int value)
 {
     if (value >= 0 && value < kSizeCount && value != g_choice)
@@ -158,12 +175,15 @@ void Chosen(void*, int value)
 
 bool StartBakeSize()
 {
-    int mesh = api->setting(api->plugin, "creation_mesh_percent", kMeshPercent);
-    if (mesh >= 5 && mesh < 100) {
-        g_meshScale = mesh / 100.0f;
-        if (api->hook(api->plugin, "SP::cBaker::BuildSkinMesh", nullptr, reinterpret_cast<void*>(&BuildSkinMesh),
-                      reinterpret_cast<void**>(&g_buildMesh)) != 0)
-            Log("creation mesh: SP::cBaker::BuildSkinMesh not found; the game's detail stays");
+    int skin = api->setting(api->plugin, "creation_skin", kDefaultSkin);
+    g_meshScale = kSkinScales[skin >= 0 && skin < kSkinCount ? skin : kDefaultSkin];
+    if (api->hook(api->plugin, "SP::cBaker::BuildSkinMesh", nullptr, reinterpret_cast<void*>(&BuildSkinMesh),
+                  reinterpret_cast<void**>(&g_buildMesh)) != 0) {
+        Log("creation skin: SP::cBaker::BuildSkinMesh not found; the game's detail stays");
+    } else {
+        RibosomeChoice m = {sizeof(RibosomeChoice), "creation_skin", "Creation skin", kSkinItems, kSkinCount, 0,
+                            kDefaultSkin, SkinChosen, nullptr, nullptr};
+        api->add_choice(api->plugin, &m);
     }
     int v = api->setting(api->plugin, "creation_textures", kDefaultChoice);
     g_choice = v >= 0 && v < kSizeCount ? v : kDefaultChoice;
