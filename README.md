@@ -30,14 +30,21 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
 
 [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
-Tested: Spore (Steam) under CrossOver 26.3 on macOS, Galactic Adventures (GOG) on Windows 11 and Spore (GOG)
-under Wine 11.16 on macOS (the earlier milestones). Supported executables (the 2024 PC release, Steam or GOG):
+Tested: Spore and Galactic Adventures (Steam) under CrossOver 26.3 on macOS, Galactic Adventures (GOG) on
+Windows 11 and Spore (GOG) under Wine 11.16 on macOS (the earlier milestones). Supported executables (the 2024 PC release, Steam or GOG):
 `SporeBin/SporeApp.exe` (Spore) and `SporebinEP1/SporeApp.exe` (Galactic Adventures).
 
 ## Install
 
-Unzip the release into the folder with `SporeApp.exe` (`SporeBin` for Spore, `SporebinEP1` for Galactic
-Adventures): `version.dll` goes next to the game, and `ribosome/` beside it. Start the game as usual;
+Unzip the release into the folder with the `SporeApp.exe` you play: `version.dll` goes next to the game, and
+`ribosome/` beside it. Each game needs its own copy:
+
+- **Spore:** `SporeBin`.
+- **Galactic Adventures on Steam:** Steam installs it as a separate game, with its own full copy of Spore, in
+  `steamapps/common/spore 24720/SporebinEP1` (right-click Galactic Adventures in the library → Manage → Browse
+  local files). Installing into Spore's own folder does nothing for Galactic Adventures.
+- **Galactic Adventures on GOG:** `SporebinEP1`, beside `SporeBin`.
+ Start the game as usual;
 `ribosome/ribosome.log` says what loaded. On a Mac or Linux, see "Running under Wine, CrossOver or Proton"
 below first. Ribosome changes no game files: delete `version.dll` and `ribosome/` to uninstall it.
 

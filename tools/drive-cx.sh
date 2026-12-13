@@ -14,19 +14,21 @@
 # Input goes to the game's window as posted messages (src/core/drive.cpp): the drive never moves this Mac's
 # cursor or needs Spore in front. The Steam build needs the Steam client running and signed in in the bottle;
 # this starts it when it isn't.
-# RIBOSOME_CX (default ~/Applications/CrossOver.app), RIBOSOME_BOTTLE (default Steam).
+# RIBOSOME_CX (default ~/Applications/CrossOver.app), RIBOSOME_BOTTLE (default Steam), RIBOSOME_GAME (spore or ga).
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CX=${RIBOSOME_CX:-$HOME/Applications/CrossOver.app}
 W=$CX/Contents/SharedSupport/CrossOver/bin/wine
 BOTTLE=${RIBOSOME_BOTTLE:-Steam}
 C="$HOME/Library/Application Support/CrossOver/Bottles/$BOTTLE/drive_c"
 STEAM="$C/Program Files (x86)/Steam"
-BIN="$STEAM/steamapps/common/Spore/SporeBin"
-EXE='C:\Program Files (x86)\Steam\steamapps\common\Spore\SporeBin\SporeApp.exe'
+# RIBOSOME_GAME=ga: Galactic Adventures, which Steam installs as its own copy of the game in "spore 24720"
+if [[ ${RIBOSOME_GAME:-spore} == ga ]]; then GAMEDIR='spore 24720'; BINDIR=SporebinEP1; APPID=24720; else GAMEDIR=Spore; BINDIR=SporeBin; APPID=17390; fi
+BIN="$STEAM/steamapps/common/$GAMEDIR/$BINDIR"
+EXE="C:\\Program Files (x86)\\Steam\\steamapps\\common\\$GAMEDIR\\$BINDIR\\SporeApp.exe"
 HOME_=$BIN/ribosome
 LOG=$HOME_/ribosome.log
 
-game_pids() { ps -axo pid=,command= | rg 'SporeBin\\SporeApp\.exe' | rg -v ' rg ' | awk '{print $1}'; }
+game_pids() { ps -axo pid=,command= | rg -i 'Sporebin(EP1)?\\SporeApp\.exe' | rg -v ' rg ' | awk '{print $1}'; }
 close_game() {  # a running Spore here is always an earlier test
   local p=$(game_pids); [[ -z $p ]] && return
   echo "closing the Spore already running (pid ${p//$'\n'/, })"; kill ${=p} 2>/dev/null
@@ -106,7 +108,11 @@ case $1 in
     # the game rotates the log only once Ribosome starts: move it now, or the last run's "drive: done" ends this one
     [[ -f $LOG ]] && mv -f "$LOG" "$LOG.1"
     wl=$ROOT/work/drive/wine.log; mkdir -p $ROOT/work/drive
-    ( cd "$BIN" && "$W" --bottle $BOTTLE --cx-app "$EXE" ${=RIBOSOME_ARGS} </dev/null >$wl 2>&1 ) &
+    if [[ -f "$BIN/steam_appid.txt" ]]; then  # the game can start on its own
+      ( cd "$BIN" && "$W" --bottle $BOTTLE --cx-app "$EXE" ${=RIBOSOME_ARGS} </dev/null >$wl 2>&1 ) &
+    else  # as a player starts it: through Steam (SteamStub otherwise exits to have Steam start it)
+      ( "$W" --bottle $BOTTLE --cx-app 'C:\Program Files (x86)\Steam\steam.exe' -applaunch $APPID ${=RIBOSOME_ARGS} </dev/null >$wl 2>&1 ) &
+    fi
     launcher=$!
     for i in {1..60}; do [[ -n $(game_pids) ]] && break; sleep 0.5; done
     [[ -z $(game_pids) ]] && { echo "END FAILED: Spore did not start (wine output: $wl)"; rm -f "$HOME_/drive.txt"; exit 1; }

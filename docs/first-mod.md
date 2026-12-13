@@ -8,7 +8,9 @@ fifteen minutes. You need Spore (the 2024 PC release, Steam or GOG) and a text e
 1. Find the game's folder:
    - **Spore:** the folder with `SporeApp.exe` in it, `SporeBin`. On Steam, right-click Spore → Manage →
      Browse local files, then open `SporeBin`.
-   - **Galactic Adventures:** `SporebinEP1` in the same place.
+   - **Galactic Adventures:** `SporebinEP1`. On Steam it is a separate game with its own folder: right-click
+     Galactic Adventures (not Spore) → Manage → Browse local files, then open `SporebinEP1`. On GOG it is
+     beside `SporeBin`.
 2. Unzip the release into that folder. Next to `SporeApp.exe` you now have `version.dll` and a `ribosome`
    folder:
 
