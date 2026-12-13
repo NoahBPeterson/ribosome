@@ -268,8 +268,12 @@ void WaitForSteamStub()
         }
         Sleep(2);
     }
-    Log("SteamStub: the game's code is decrypted (waited %lu ms) and executable (%lu ms)", decrypted,
-        GetTickCount() - start);
+    DWORD executableAfter = GetTickCount() - start - decrypted;
+    if (executableAfter)
+        Log("SteamStub: the game's code was decrypted after %lu ms, and executable %lu ms after that", decrypted,
+            executableAfter);
+    else
+        Log("SteamStub: the game's code was decrypted and executable after %lu ms", decrypted);
 }
 
 bool FunctionHooked(uintptr_t address)
