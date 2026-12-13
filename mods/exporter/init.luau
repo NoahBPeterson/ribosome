@@ -1,6 +1,15 @@
--- Ctrl+Shift+E: save a creation as a glTF model (.glb) in <Documents>\My Spore Creations\Exports. In an editor, what the editor shows now,
--- unsaved changes included (baked as a temporary copy: the creation itself isn't touched); anywhere else, the
--- player's creature. Each file's name has the date and time, so nothing is overwritten.
+-- Exporter: Ctrl+Shift+E saves a creation as a glTF 2.0 model (.glb, for Blender and other 3D programs) in
+-- <Documents>\My Spore Creations\Exports, named with the date and time, so nothing is overwritten.
+--
+-- Where to press it:
+--   - In any editor: the creature, building, vehicle, spaceship or plant editor, opened from the galaxy screen's
+--     Create menu or from a game. It exports what the editor shows at that moment, unsaved changes included: the
+--     game bakes a temporary copy (a few seconds), and the creation itself isn't touched. Files: editor-<date>.glb.
+--   - In a game, outside an editor (creature stage onward): it exports the player's creature, as the game last
+--     baked it. Files: creature-<date>.glb.
+--   - Anywhere else (the galaxy screen with no game open): nothing is exported, and the notice says why.
+-- A notice at the bottom left of the screen gives the file's name, or why nothing was exported; ribosome.log has
+-- the full path.
 
 local function tell(text: string)
     print(`exporter: {text}`)
