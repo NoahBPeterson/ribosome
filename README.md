@@ -75,8 +75,8 @@ game) and in `ribosome.ini`'s `[graphics]` section. Each one has a setting that 
 | Creation skin (`creation_skin`) | how fine a baked creation's body mesh is | Spore's |
 | Screen mode, on the Graphics tab (`borderless`) | adds Borderless to Full Screen and Windowed | Full Screen or Windowed |
 
-With `[graphics] hotkeys=1`, debug keys for modders: Ctrl+Shift+W shows the 3D scene as wireframe (to see how
-fine meshes are), Ctrl+Shift+X the game's own picture, Ctrl+Shift+A cycles anti-aliasing and Ctrl+Shift+D
+With `[graphics] hotkeys=1`, debug keys for modders: Ctrl+Shift+W shows the creatures as wireframe (to see how
+fine their skin is), Ctrl+Shift+X the game's own picture, Ctrl+Shift+A cycles anti-aliasing and Ctrl+Shift+D
 measures what it changes.
 
 ## Design

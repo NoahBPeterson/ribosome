@@ -1,6 +1,11 @@
-// Wireframe view, a debug key of graphics.dll (Ctrl+Shift+W, only with ribosome.ini [graphics] hotkeys=1): the 3D
-// scene's triangles are drawn as their edges, to see how fine a creation's skin and the rest of the scene's meshes
-// are. The UI and the full-screen passes stay solid.
+// Wireframe view, a debug key of graphics.dll (Ctrl+Shift+W, only with ribosome.ini [graphics] hotkeys=1): the
+// creatures' triangles are drawn as their edges, to see how fine a creature's skin is, in the editor and in the
+// game. Everything else stays solid: the terrain, plants, buildings, the sky, the full-screen passes and the UI.
+// A creature is a skinned mesh: its vertex declaration has blend indices and blend weights (each vertex follows
+// several bones, weighted). Static meshes have neither, and the swaying plants have blend indices alone (each
+// vertex follows one bone): seen in creature stage, the creatures' declaration (position, normal, texture
+// coordinates, tangent, blend indices, blend weights; 5000-12000 vertices) and the plants' (position, normal,
+// texture coordinates, blend indices; 300-400). The editor's creature has blend weights too.
 //
 // Each draw call of the device (DrawPrimitive 81, DrawIndexedPrimitive 82, DrawPrimitiveUP 83,
 // DrawIndexedPrimitiveUP 84) goes through a hook that, while the view is on and the renderer is drawing one of the
@@ -16,6 +21,7 @@
 #include <d3d9.h>
 
 #include <cstdint>
+#include <cstring>
 
 #include "graphics.h"
 
@@ -29,7 +35,7 @@ constexpr int kDrawPrimitive = 81, kDrawIndexedPrimitive = 82, kDrawPrimitiveUP 
 
 volatile bool g_on = false;
 uintptr_t g_rendererGlobal = 0;  // live
-uint32_t g_counts[32];           // draws per layer in the first frame after turning it on, for the log
+uint32_t g_counts[32][2];        // draws per scene layer (other, creature) in the first frame after turning it on, for the log
 bool g_counting = false;
 DWORD g_countUntil = 0;
 
@@ -56,15 +62,51 @@ uint32_t CurrentLayer()
     return layer;
 }
 
-// Whether this draw is drawn as edges: the view is on and the scene is being drawn.
+// Whether the device's vertex declaration is a creature's (blend indices and blend weights). Remembered per
+// declaration: the game makes its declarations once and keeps them.
+bool Creature(IDirect3DDevice9* dev)
+{
+    IDirect3DVertexDeclaration9* decl = nullptr;
+    if (FAILED(dev->GetVertexDeclaration(&decl)) || !decl)
+        return false;
+    static IDirect3DVertexDeclaration9* known[256];
+    static bool skinned[256];
+    static unsigned count = 0;
+    bool result = false, found = false;
+    for (unsigned i = 0; i < count && !found; ++i)
+        if (known[i] == decl)
+            result = skinned[i], found = true;
+    if (!found) {
+        D3DVERTEXELEMENT9 elements[MAXD3DDECLLENGTH + 1];
+        UINT n = MAXD3DDECLLENGTH + 1;
+        bool indices = false, weights = false;
+        if (SUCCEEDED(decl->GetDeclaration(elements, &n)))
+            for (UINT i = 0; i < n && elements[i].Stream != 0xff; ++i) {
+                indices = indices || elements[i].Usage == D3DDECLUSAGE_BLENDINDICES;
+                weights = weights || elements[i].Usage == D3DDECLUSAGE_BLENDWEIGHT;
+            }
+        result = indices && weights;
+        if (count < 256) {
+            known[count] = decl;
+            skinned[count++] = result;
+        }
+    }
+    decl->Release();
+    return result;
+}
+
+// Whether this draw is drawn as edges: the view is on, the scene is being drawn, and it is a creature.
 bool Begin(IDirect3DDevice9* dev)
 {
     if (!g_on)
         return false;
     uint32_t layer = CurrentLayer();
-    if (g_counting && layer < 32)
-        ++g_counts[layer];
     if (layer == 0 || layer > kLastSceneLayer)
+        return false;
+    bool skinned = Creature(dev);
+    if (g_counting && layer < 32)
+        ++g_counts[layer][skinned];
+    if (!skinned)
         return false;
     dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
     return true;
@@ -116,8 +158,7 @@ void WireframeKey(void*)
 {
     g_on = !g_on;
     if (g_on) {
-        for (uint32_t& c : g_counts)
-            c = 0;
+        memset(g_counts, 0, sizeof g_counts);
         g_countUntil = GetTickCount() + 1000;
         g_counting = true;
     }
@@ -133,9 +174,9 @@ void Frame(void*, void*)
     char line[512];
     int n = 0;
     for (uint32_t i = 0; i < 32 && n < (int)sizeof line - 24; ++i)
-        if (g_counts[i])
-            n += snprintf(line + n, sizeof line - n, " %u:%u", i, g_counts[i]);
-    Log("wireframe: draws per layer in its first second (layers 1-%u drawn as edges):%s", kLastSceneLayer,
+        if (g_counts[i][0] || g_counts[i][1])
+            n += snprintf(line + n, sizeof line - n, " %u:%u/%u", i, g_counts[i][1], g_counts[i][0]);
+    Log("wireframe: creature/other draws per scene layer in its first second (the creatures as edges):%s",
         n ? line : " none");
 }
 
@@ -152,7 +193,7 @@ bool StartWireframe()
                          (void**)&g_drawIndexedPrimitiveUP) != 0)
         return false;
     api->on_frame(api->plugin, Frame, nullptr);
-    return api->add_hotkey(api->plugin, "Ctrl+Shift+W", "shows the 3D scene as wireframe, or solid again", WireframeKey,
+    return api->add_hotkey(api->plugin, "Ctrl+Shift+W", "shows the creatures as wireframe, or solid again", WireframeKey,
                            nullptr) == 0;
 }
 

@@ -11,7 +11,7 @@
 // drop-downs on the options screen's Image quality tab, and <home>\capture.request saves the frame before and
 // after the passes as BMPs. Debug hotkeys, only with [graphics] hotkeys=1 (off by default: for development, not
 // for players): Ctrl+Shift+A cycles the method, Ctrl+Shift+D measures what the passes change, Ctrl+Shift+X
-// shows the picture without supersampling and the passes, and with them again, and Ctrl+Shift+W shows the 3D scene
+// shows the picture without supersampling and the passes, and with them again, and Ctrl+Shift+W shows the creatures
 // as wireframe (wireframe.cpp).
 //
 // Everything it needs from the game comes through the plugin interface (include/ribosome_plugin.h, version 2):
