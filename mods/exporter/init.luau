@@ -1,4 +1,4 @@
--- Ctrl+Shift+E: save a creation as a glTF model (.glb) in <ribosome>\exports. In an editor, what the editor shows now,
+-- Ctrl+Shift+E: save a creation as a glTF model (.glb) in <Documents>\My Spore Creations\Exports. In an editor, what the editor shows now,
 -- unsaved changes included (baked as a temporary copy: the creation itself isn't touched); anywhere else, the
 -- player's creature. Each file's name has the date and time, so nothing is overwritten.
 

@@ -1,7 +1,7 @@
 // creations: the creations the game has baked (creatures, and so on), and their export to glTF.
 //
 //   creations.list()           -- the ID of every creation with a baked model, as numbers
-//   creations.export(id)       -- writes <home>\exports\0x<id>.glb; its path, or nil and why not
+//   creations.export(id)       -- writes <Documents>\My Spore Creations\Exports\0x<id>.glb; its path, or nil and why not
 //   creations.player()         -- the ID of the player's creature's species (its creation), or nil
 //   creations.editing()        -- the ID of the creation open in an editor, or nil and why not (unsaved: no ID yet)
 //   creations.bake(id)         -- queues a full bake of the creation; true, or false and why not
@@ -41,6 +41,7 @@
 //   which is freed as the game frees it: operator delete[] when the word before the storage isn't 0.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shlobj.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -334,7 +335,18 @@ int CreationsExport(lua_State* L)
     std::vector<uint8_t> model;
     if (!ReadResource(mk, model, error))
         return fail("no baked model (" + error + "): the game bakes a creation when it first shows it");
-    std::wstring dir = HomeDir() + L"exports";
+    // <Documents>\My Spore Creations\Exports, beside the game's own folders of creations; <ribosome>\exports without
+    // a Documents folder
+    std::wstring dir;
+    PWSTR documents = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &documents)) && documents) {
+        dir = std::wstring(documents) + L"\\My Spore Creations";
+        CoTaskMemFree(documents);
+        CreateDirectoryW(dir.c_str(), nullptr);
+        dir += L"\\Exports";
+    } else {
+        dir = HomeDir() + L"exports";
+    }
     CreateDirectoryW(dir.c_str(), nullptr);
     wchar_t file[32];
     swprintf(file, 32, L"\\0x%08x", id);

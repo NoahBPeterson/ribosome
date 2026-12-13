@@ -1,4 +1,4 @@
--- Lists every creation with a baked model and exports each to <ribosome>\exports\0x<id>.glb.
+-- Lists every creation with a baked model and exports each to <Documents>\My Spore Creations\Exports\0x<id>.glb.
 local function exportAll()
     local ids = creations.list()
     print(`creations-test: {#ids} baked creations`)
