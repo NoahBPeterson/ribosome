@@ -534,7 +534,7 @@ bool StartSupersampling()
         return true;  // the rest of the plugin still works
     }
     InitializeCriticalSection(&g_lock);
-    g_scale = Clamp(api->setting(api->plugin, "supersample", 2));
+    g_scale = Clamp(api->setting(api->plugin, "supersample", 1));  // off until the player picks a scale
     const struct {
         int slot;
         void* detour;
@@ -553,7 +553,7 @@ bool StartSupersampling()
     const Words& w = WordsFor(api->locale);
     g_off = w.off;
     const char* scales[kMaxScale] = {"1x", "2x", "3x", "4x"};
-    RibosomeChoice c = {sizeof(RibosomeChoice), "supersample", w.label, scales, kMaxScale, 1, 2, ScaleChosen, nullptr, DescribeScale};
+    RibosomeChoice c = {sizeof(RibosomeChoice), "supersample", w.label, scales, kMaxScale, 1, 1, ScaleChosen, nullptr, DescribeScale};
     api->add_choice(api->plugin, &c);
     return true;
 }
