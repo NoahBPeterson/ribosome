@@ -75,6 +75,54 @@ int Setting(const wchar_t* key, int fallback)
     return (int)GetPrivateProfileIntW(L"graphics", key, fallback, (HomeDir() + L"ribosome.ini").c_str());
 }
 
+// ribosome.ini, when there is none: every player setting with its default and a note, so the file is there to
+// find and edit from the first start. Only written when absent (CREATE_NEW); the defaults match the code's.
+void WriteDefaultIni()
+{
+    static const char kDefault[] =
+        "; Ribosome's settings. Written with the defaults the first time Ribosome started; the options screen's\r\n"
+        "; Image quality and Mods tabs change most of them (Settings, in the game). A setting removed from here goes back\r\n"
+        "; to its default. Lines starting with ; are notes.\r\n"
+        "\r\n"
+        "[startup]\r\n"
+        "; 1: the opening movie plays. 0: skipped, so the galaxy menu is up sooner.\r\n"
+        "intro=1\r\n"
+        "\r\n"
+        "[plugins]\r\n"
+        "; Native plugins in ribosome\\plugins\\, each on (1) or off (0), from the next start (also on the Mods tab).\r\n"
+        "; graphics.dll is everything on the Image quality tab, and the borderless window.\r\n"
+        "graphics=1\r\n"
+        "\r\n"
+        "[graphics]\r\n"
+        "; Render scale (supersampling): 1 (off, Spore's), 2, 3 or 4 times the screen's resolution, then scaled down.\r\n"
+        "supersample=1\r\n"
+        "; Anti-aliasing: 0 off, 1 FXAA, 2 SMAA.\r\n"
+        "antialiasing=0\r\n"
+        "; Sharpening: 0 off, 1 low, 2 medium, 3 high.\r\n"
+        "sharpening=0\r\n"
+        "; Creation textures, the size the game bakes a creation's painted skin into:\r\n"
+        "; 0 = 256 (Spore's), 1 = 512, 2 = 1024, 3 = 2048. From the next creation baked.\r\n"
+        "creation_textures=2\r\n"
+        "; Creation skin, how fine the mesh of a baked creation's body is:\r\n"
+        "; 0 = Spore's, 1 = 2x finer, 2 = 4x finer, 3 = finest. From the next creation baked.\r\n"
+        "creation_skin=3\r\n"
+        "; Borderless (the Screen mode drop-down's Borderless): 0 off, 1 on, while the game is windowed.\r\n"
+        "borderless=0\r\n"
+        "; Borderless window size: screen (fills the screen) or window (stays the size it is).\r\n"
+        "borderless_fill=screen\r\n"
+        "; Debug keys for developers: 1 turns on Ctrl+Shift+A (cycle anti-aliasing), Ctrl+Shift+D (measure it),\r\n"
+        "; Ctrl+Shift+X (the game's own picture, to compare) and Ctrl+Shift+W (wireframe).\r\n"
+        "hotkeys=0\r\n";
+    HANDLE f = CreateFileW((HomeDir() + L"ribosome.ini").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE)
+        return;  // there is one already (or the folder can't be written: the defaults apply all the same)
+    DWORD wrote = 0;
+    WriteFile(f, kDefault, sizeof kDefault - 1, &wrote, nullptr);
+    CloseHandle(f);
+    Log("ribosome.ini written with the defaults (there was none)");
+}
+
 void LogOpen()
 {
     InitializeCriticalSection(&g_logLock);
@@ -139,6 +187,7 @@ extern "C" __declspec(dllexport) void ribosome_start()
     using namespace ribosome;
     LogOpen();
     Log("Ribosome %s starting", kVersion);
+    WriteDefaultIni();
     GameBuild b = DetectBuild();
     Log("game: %s (%s), build %s, sha256 %s", b.game, b.store, b.id, b.sha256.c_str());
     LoadFunctionTable(b);

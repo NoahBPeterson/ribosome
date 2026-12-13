@@ -170,6 +170,7 @@ std::wstring Wide(const std::string& s)
 struct ModWords {
     std::wstring tab, on, off, none;
     std::wstring key, change, waiting, reset;  // key rows: "Hotkey F9", its drop-down's "Change...", ...
+    std::wstring plugin, onRestart, offRestart;  // plugin rows: "Plugin graphics.dll", "Off after a restart"
 };
 std::wstring W(const char* key, const char* english) { return Wide(Word("ribosome", key, english)); }
 const ModWords& LoadModWords()
@@ -177,7 +178,9 @@ const ModWords& LoadModWords()
     static const ModWords words = {W("mods.tab", "Mods"), W("mods.on", "On"), W("mods.off", "Off"),
                                    W("mods.none", "No mods are installed."), W("mods.key", "Hotkey"),
                                    W("mods.change", "Change\xe2\x80\xa6"), W("mods.waiting", "Press a key\xe2\x80\xa6"),
-                                   W("mods.default", "Default:") + L" "};
+                                   W("mods.default", "Default:") + L" ", W("mods.plugin", "Plugin"),
+                                   W("mods.on_restart", "On after a restart"),
+                                   W("mods.off_restart", "Off after a restart")};
     return words;
 }
 
@@ -223,7 +226,7 @@ bool MoveWindow(void* win, void* to)
 
 void SetFlagOn(void* w, uint32_t flag, bool on) { Virtual<void>(w, 31, flag, on); }
 
-enum class RowKind { Mod, Option, Key, Note };
+enum class RowKind { Plugin, Mod, Option, Key, Note };
 struct ModRow {
     RowKind kind;
     size_t mod = 0, option = 0;
@@ -231,6 +234,7 @@ struct ModRow {
 };
 std::vector<ModRow> g_modRows;
 std::vector<InstalledMod> g_tabMods;
+std::vector<PluginFile> g_tabPlugins;  // a plugin row's `mod` indexes these
 void* g_modsPanel = nullptr;  // our panel's root window
 void* g_modsRows = nullptr;   // the panel holding the rows
 void* g_modsProc = nullptr;   // the cSPUISettings (as IWinProc) added to it
@@ -796,9 +800,12 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     if (maxRows > kMaxModRows)
         maxRows = kMaxModRows;
 
-    // the rows: each mod, then its options; a note last
+    // the rows: each plugin DLL, each mod, then its options; a note last
     g_tabMods = InstalledMods();
+    g_tabPlugins = PluginFiles();
     std::vector<ModRow> rows;
+    for (size_t i = 0; i < g_tabPlugins.size(); ++i)
+        rows.push_back({RowKind::Plugin, i, 0});
     for (size_t i = 0; i < g_tabMods.size(); ++i) {
         rows.push_back({RowKind::Mod, i, 0});
         for (size_t j = 0; j < g_tabMods[i].manifest.options.size(); ++j)
@@ -826,7 +833,14 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
         std::vector<std::wstring> items;
         int selected = 0;
         float indent = 0;
-        if (r.kind == RowKind::Mod) {
+        if (r.kind == RowKind::Plugin) {
+            // a plugin's hooks can't be taken out while the game runs: the change waits for a restart, and the
+            // drop-down says so (the item that differs from how the plugin runs now)
+            const PluginFile& p = g_tabPlugins[r.mod];
+            label = words.plugin + L" " + Wide(p.name) + L".dll";
+            items = {p.loaded ? words.on : words.onRestart, p.loaded ? words.offRestart : words.off};
+            selected = p.enabled ? 0 : 1;
+        } else if (r.kind == RowKind::Mod) {
             const InstalledMod& m = g_tabMods[r.mod];
             label = Wide(m.manifest.name + " " + m.manifest.version);
             items = {words.on, words.off};
@@ -869,7 +883,8 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     g_modsRows = qpanel;
     g_modRows = rows;
     g_building = false;
-    Log("options: Mods tab added (%u mod(s), %u row(s)%s)", (unsigned)g_tabMods.size(), (unsigned)rows.size(),
+    Log("options: Mods tab added (%u plugin(s), %u mod(s), %u row(s)%s)", (unsigned)g_tabPlugins.size(),
+        (unsigned)g_tabMods.size(), (unsigned)rows.size(),
         hidden ? ", some left out: no room" : "");
 }
 
@@ -940,6 +955,13 @@ void ModsSelection(const Message* m, uint32_t pick)
     if (g_building || index >= g_modRows.size())
         return;
     const ModRow& r = g_modRows[index];
+    if (r.kind == RowKind::Plugin) {
+        if (pick <= 1 && r.mod < g_tabPlugins.size() && g_tabPlugins[r.mod].enabled != (pick == 0)) {
+            g_tabPlugins[r.mod].enabled = pick == 0;
+            SetPluginEnabled(g_tabPlugins[r.mod].name, pick == 0);
+        }
+        return;
+    }
     if (r.kind == RowKind::Note || r.mod >= g_tabMods.size())
         return;
     InstalledMod& mod = g_tabMods[r.mod];

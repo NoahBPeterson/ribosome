@@ -21,7 +21,7 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
   sharpening, and sharper baked creations: 1024 x 1024 textures instead of 256, and skins with 2 to 3 times the
   triangles, and borderless full screen: the Graphics tab's Full Screen Mode checkbox becomes a drop-down of
   Full Screen, Borderless and Windowed.
-  Delete it from `ribosome/plugins/` to turn it all off.
+  Each of these has its own setting (below); the Mods tab turns the whole plugin off.
 
 - **Flora editor:** Spore's unreleased plant editor, from a Plant button in the Create menu (`mods/flora-editor`).
 - **Exporter:** Ctrl+Shift+E saves a creation as a 3D model (glTF `.glb`, for Blender and other 3D programs) in
@@ -44,9 +44,40 @@ Unzip the release into the folder with the `SporeApp.exe` you play: `version.dll
   `steamapps/common/spore 24720/SporebinEP1` (right-click Galactic Adventures in the library → Manage → Browse
   local files). Installing into Spore's own folder does nothing for Galactic Adventures.
 - **Galactic Adventures on GOG:** `SporebinEP1`, beside `SporeBin`.
- Start the game as usual;
-`ribosome/ribosome.log` says what loaded. On a Mac or Linux, see "Running under Wine, CrossOver or Proton"
+
+Start the game as usual; `ribosome/ribosome.log` says what loaded. On a Mac or Linux, see "Running under Wine, CrossOver or Proton"
 below first. Ribosome changes no game files: delete `version.dll` and `ribosome/` to uninstall it.
+
+## What's included
+
+Everything is in the `ribosome/` folder beside the game's `SporeApp.exe`:
+
+| Where | What | How to turn it off |
+| --- | --- | --- |
+| `ribosome.dll`, `../version.dll` | Ribosome itself (`version.dll` only loads it) | delete both |
+| `plugins/graphics.dll` | the graphics settings below | Mods tab: "Plugin graphics.dll" (from the next start), or `[plugins] graphics=0` |
+| `mods/exporter/` | Ctrl+Shift+E saves a creation as a 3D model | Mods tab, or delete the folder |
+| `mods/flora-editor/` | the Plant button in the Create menu | Mods tab, or delete the folder |
+| `mods/hello/` | an example mod for modders: two lines in `ribosome.log` | Mods tab, or delete the folder |
+| `lang/` | the words on the options screen, in the game's 22 languages | |
+| `ribosome.ini` | the settings, written with the defaults at the first start, each with a note | |
+| `ribosome.log` | what loaded and what happened, for bug reports | |
+
+`graphics.dll`'s parts are separate settings, on the options screen's **Image quality** tab (Settings, in the
+game) and in `ribosome.ini`'s `[graphics]` section. Each one has a setting that is the game's own behaviour:
+
+| Setting (`ribosome.ini`) | What it changes | The game's own |
+| --- | --- | --- |
+| Render scale (`supersample`) | supersampling: the scene drawn at 2x to 4x the resolution, then scaled down | 1x |
+| Anti-aliasing (`antialiasing`) | FXAA or SMAA on the edges | Off |
+| Sharpening (`sharpening`) | sharpening after anti-aliasing | Off |
+| Creation textures (`creation_textures`) | the size of a baked creation's painted skin: 256 to 2048 | 256 |
+| Creation skin (`creation_skin`) | how fine a baked creation's body mesh is | Spore's |
+| Screen mode, on the Graphics tab (`borderless`) | adds Borderless to Full Screen and Windowed | Full Screen or Windowed |
+
+With `[graphics] hotkeys=1`, debug keys for modders: Ctrl+Shift+W shows the 3D scene as wireframe (to see how
+fine meshes are), Ctrl+Shift+X the game's own picture, Ctrl+Shift+A cycles anti-aliasing and Ctrl+Shift+D
+measures what it changes.
 
 ## Design
 

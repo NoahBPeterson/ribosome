@@ -57,9 +57,12 @@ A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options
 - **The tab button** is a copy of the lowest visible tab button, one step below it, with Ribosome's IDs; its
   command ID names the Mods panel, so the screen's own tab switching shows and hides it.
 - **The panel** is a copy of the Graphics tab's root, its rows hidden, in the screen's panel host. Each row is a
-  copy of the Graphics tab's last row with the resolution drop-down in it: a mod (On/Off), each of its options
-  (On/Off, or the choices) and each of its hotkeys indented below it; a note only when there are no mods or more
-  rows than fit. Labels come in the game's language, from the language files (below).
+  copy of the Graphics tab's last row with the resolution drop-down in it: first each native plugin in
+  `plugins\` ("Plugin graphics.dll"), then a mod (On/Off), each of its options (On/Off, or the choices) and each
+  of its hotkeys indented below it; a note only when there are no mods or more rows than fit.
+- **Plugin rows** turn a plugin on or off from the next start (`[plugins] <name>` in `ribosome.ini`, read by
+  `LoadPlugins`): a plugin's hooks can't be taken out while the game runs. The item that differs from how the
+  plugin runs now says so: "Off after a restart" while it is loaded, "On after a restart" while it isn't. Labels come in the game's language, from the language files (below).
 - **Selections** (message 0x4cab02d) reach a hook on the settings screen's `DoMessage` (vtable slot 6), which
   takes every message from the Mods panel before the game's handlers can, and saves through `SaveModSettings`
   to `settings.luau`. A `settings.luau` with mistakes is copied to `settings.luau.bak` before it is rewritten. The change applies at once (`ApplyLive` in `script.cpp`): the mod is loaded or unloaded, or its

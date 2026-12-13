@@ -443,6 +443,31 @@ int CallScriptFunctionUnguarded(lua_State* L)
 
 }  // namespace
 
+std::vector<PluginFile> PluginFiles()
+{
+    std::vector<PluginFile> out;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((HomeDir() + L"plugins\\*.dll").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return out;
+    do {
+        std::wstring file = fd.cFileName;
+        std::wstring stem = file.substr(0, file.size() - 4);
+        out.push_back({Utf8(stem), Named(Utf8(stem).c_str()) != nullptr, IniInt(L"plugins", stem.c_str(), 1) != 0});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(out.begin(), out.end(), [](const PluginFile& a, const PluginFile& b) { return a.name < b.name; });
+    return out;
+}
+
+void SetPluginEnabled(const std::string& name, bool on)
+{
+    WritePrivateProfileStringW(L"plugins", Wide(name.c_str()).c_str(), on ? L"1" : L"0",
+                               (HomeDir() + L"ribosome.ini").c_str());
+    Log("plugins: %s turned %s; it %s when Spore next starts", name.c_str(), on ? "on" : "off",
+        on ? "loads" : "stays unloaded");
+}
+
 void LoadPlugins(const GameBuild& build)
 {
     g_build = build;
@@ -463,6 +488,10 @@ void LoadPlugins(const GameBuild& build)
         std::string name = Utf8(file.substr(0, file.size() - 4));
         if (Named(name.c_str())) {
             Log("plugins: %s twice; the second is skipped", name.c_str());
+            continue;
+        }
+        if (IniInt(L"plugins", Wide(name.c_str()).c_str(), 1) == 0) {
+            Log("plugins: %s is turned off ([plugins] %s=0 in ribosome.ini, or the Mods tab)", name.c_str(), name.c_str());
             continue;
         }
         HMODULE m = LoadLibraryW((dir + file).c_str());

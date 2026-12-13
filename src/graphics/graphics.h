@@ -26,6 +26,10 @@ bool StartSupersampling();
 // ribosome_plugin_init; false when its hook could not be placed.
 bool StartBakeSize();
 
+// Wireframe view (wireframe.cpp, Ctrl+Shift+W): its draw hooks and key. During ribosome_plugin_init, only with
+// [graphics] hotkeys=1; false when they could not be added.
+bool StartWireframe();
+
 }  // namespace graphics
 
 // A word graphics.dll shows the player, in the game's language: `key` from lang\<locale>\graphics.txt (through

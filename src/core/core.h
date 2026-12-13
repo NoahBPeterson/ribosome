@@ -172,6 +172,14 @@ void CheckPackages();  // each frame: replaced resources loaded from elsewhere a
 // ---- native plugins (plugins.cpp; the interface is include/ribosome_plugin.h) ----
 // Loads <home>\plugins\*.dll and runs each one's ribosome_plugin_init; before the scripts start.
 void LoadPlugins(const GameBuild& build);
+// The DLLs in <home>\plugins: each one's name (no .dll), whether it loaded, and whether ribosome.ini lets it load
+// ([plugins] <name>=0 turns it off; it takes effect when Spore next starts, since a plugin's hooks can't be undone).
+struct PluginFile {
+    std::string name;
+    bool loaded, enabled;
+};
+std::vector<PluginFile> PluginFiles();
+void SetPluginEnabled(const std::string& name, bool on);
 // The scripts' `plugins` table: plugins["<name>"].<function>, before the sandbox is sealed.
 void RegisterPluginFunctions(lua_State* L);
 // The plugins' frame callbacks (after each Present) and reset callbacks (around IDirect3DDevice9::Reset).

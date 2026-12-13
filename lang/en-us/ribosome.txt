@@ -10,4 +10,7 @@ mods.key = Hotkey
 mods.change = Change…
 mods.waiting = Press a key…
 mods.default = Default: 
+mods.plugin = Plugin
+mods.on_restart = On after a restart
+mods.off_restart = Off after a restart
 screen_mode.windowed = Windowed
