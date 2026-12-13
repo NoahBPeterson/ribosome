@@ -581,53 +581,6 @@ void Frame(void*, void* device)
     LeaveCriticalSection(&g_lock);
 }
 
-// ---- the Image quality tab's words, in the game's language (api->locale) ----
-struct Words {
-    const char* locale;
-    const char* aa;       // "Anti-aliasing"
-    const char* sharpen;  // "Sharpening"
-    const char* off;      // "Off", as a choice
-};
-const Words kWords[] = {
-    {"en-us", "Anti-aliasing", "Sharpening", "Off"},
-    {"es-es", "Suavizado de bordes", "Nitidez", "Desactivado"},
-    {"fr-fr", "Anticr\xc3\xa9nelage", "Nettet\xc3\xa9", "D\xc3\xa9sactiv\xc3\xa9"},
-    {"de-de", "Kantengl\xc3\xa4ttung", "Sch\xc3\xa4rfe", "Aus"},
-    {"it-it", "Anti-aliasing", "Nitidezza", "Disattivato"},
-    {"nl-nl", "Anti-aliasing", "Verscherping", "Uit"},
-    {"pt-pt", "Suaviza\xc3\xa7\xc3\xa3o de arestas", "Nitidez", "Desativado"},
-    {"pl-pl", "Wyg\xc5\x82" "adzanie kraw\xc4\x99" "dzi", "Wyostrzanie", "Wy\xc5\x82."},
-    {"ru-ru", "\xd0\xa1\xd0\xb3\xd0\xbb\xd0\xb0\xd0\xb6\xd0\xb8\xd0\xb2\xd0\xb0\xd0\xbd\xd0\xb8\xd0\xb5", "\xd0\xa0\xd0\xb5\xd0\xb7\xd0\xba\xd0\xbe\xd1\x81\xd1\x82\xd1\x8c", "\xd0\x92\xd1\x8b\xd0\xba\xd0\xbb."},
-    {"cs-cz", "Vyhlazov\xc3\xa1n\xc3\xad hran", "Doost\xc5\x99" "en\xc3\xad", "Vypnuto"},
-    {"hu-hu", "\xc3\x89lsim\xc3\xadt\xc3\xa1s", "\xc3\x89les\xc3\xadt\xc3\xa9s", "Ki"},
-    {"da-dk", "Kantudj\xc3\xa6vning", "Skarphed", "Fra"},
-    {"fi-fi", "Reunanpehmennys", "Ter\xc3\xa4v\xc3\xb6inti", "Pois"},
-    {"no-no", "Kantutjevning", "Skarphet", "Av"},
-    {"nb-no", "Kantutjevning", "Skarphet", "Av"},
-    {"sv-se", "Kantutj\xc3\xa4mning", "Sk\xc3\xa4rpa", "Av"},
-    {"el-gr", "\xce\x95\xce\xbe\xce\xbf\xce\xbc\xce\xac\xce\xbb\xcf\x85\xce\xbd\xcf\x83\xce\xb7 \xce\xb1\xce\xba\xce\xbc\xcf\x8e\xce\xbd", "\xce\x9f\xce\xbe\xcf\x8d\xcf\x84\xce\xb7\xcf\x84\xce\xb1", "\xce\x91\xce\xbd\xce\xb5\xce\xbd\xce\xb5\xcf\x81\xce\xb3\xcf\x8c"},
-    {"ja-jp", "\xe3\x82\xa2\xe3\x83\xb3\xe3\x83\x81\xe3\x82\xa8\xe3\x82\xa4\xe3\x83\xaa\xe3\x82\xa2\xe3\x82\xb9", "\xe3\x82\xb7\xe3\x83\xa3\xe3\x83\xbc\xe3\x83\x97\xe3\x83\x8d\xe3\x82\xb9", "\xe3\x82\xaa\xe3\x83\x95"},
-    {"ko-kr", "\xec\x95\x88\xed\x8b\xb0 \xec\x95\xa8\xeb\xa6\xac\xec\x96\xb4\xec\x8b\xb1", "\xec\x84\xa0\xeb\xaa\x85\xeb\x8f\x84", "\xeb\x81\x94"},
-    {"zh-tw", "\xe5\x8f\x8d\xe9\x8b\xb8\xe9\xbd\x92", "\xe9\x8a\xb3\xe5\x88\xa9\xe5\x8c\x96", "\xe9\x97\x9c\xe9\x96\x89"},
-    {"zh-cn", "\xe6\x8a\x97\xe9\x94\xaf\xe9\xbd\xbf", "\xe9\x94\x90\xe5\x8c\x96", "\xe5\x85\xb3\xe9\x97\xad"},
-    {"th-th", "\xe0\xb8\x81\xe0\xb8\xb2\xe0\xb8\xa3\xe0\xb8\xa5\xe0\xb8\x94\xe0\xb8\xa3\xe0\xb8\xad\xe0\xb8\xa2\xe0\xb8\xab\xe0\xb8\xa2\xe0\xb8\xb1\xe0\xb8\x81", "\xe0\xb8\x84\xe0\xb8\xa7\xe0\xb8\xb2\xe0\xb8\xa1\xe0\xb8\x84\xe0\xb8\xa1\xe0\xb8\x8a\xe0\xb8\xb1\xe0\xb8\x94", "\xe0\xb8\x9b\xe0\xb8\xb4\xe0\xb8\x94"},
-};
-
-const Words& WordsFor(const char* locale)
-{
-    const size_t n = sizeof kWords / sizeof *kWords;
-    for (const Words& w : kWords)  // the exact language and region
-        if (strcmp(locale, w.locale) == 0)
-            return w;
-    for (const Words& w : kWords)  // the language (zh is told apart above: zh-tw / zh-cn)
-        if (strlen(locale) >= 2 && strncmp(locale, w.locale, 2) == 0 && strncmp(w.locale, "zh", 2) != 0)
-            return w;
-    if (!strncmp(locale, "zh-hk", 5) || !strncmp(locale, "zh-mo", 5) || !strncmp(locale, "zh-hant", 7))
-        return kWords[n - 3];  // zh-tw
-    if (!strncmp(locale, "zh", 2))
-        return kWords[n - 2];  // zh-cn
-    return kWords[0];
-}
 
 void MethodChosen(void*, int value) { SetAntiAliasing(value); }
 void SharpeningChosen(void*, int value) { SetSharpening(value); }
@@ -637,6 +590,12 @@ void SharpeningChosen(void*, int value) { SetSharpening(value); }
 bool PlainView() { return g_plain; }
 
 }  // namespace graphics
+
+extern "C" const char* graphics_word(const char* key, const char* english)
+{
+    using graphics::api;
+    return api && RIBOSOME_API_HAS(api, word) ? api->word(api->plugin, key, english) : english;
+}
 
 using namespace graphics;
 
@@ -660,11 +619,11 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
         a->add_hotkey(a->plugin, "Ctrl+Shift+D", "measures what anti-aliasing changes", MeasureKey, nullptr);
         a->add_hotkey(a->plugin, "Ctrl+Shift+X", "shows the picture without supersampling, anti-aliasing and sharpening, or with them again", PlainKey, nullptr);
     }
-    const Words& w = WordsFor(a->locale);
-    const char* methods[] = {w.off, "FXAA", "SMAA"};
-    const char* levels[] = {w.off, "#low", "#medium", "#high"};
-    RibosomeChoice aa = {sizeof(RibosomeChoice), "antialiasing", w.aa, methods, kAACount, 0, kAAOff, MethodChosen, nullptr, nullptr};
-    RibosomeChoice sh = {sizeof(RibosomeChoice), "sharpening", w.sharpen, levels, kSharpenLevels, 0, 0, SharpeningChosen, nullptr, nullptr};
+    const char* off = graphics_word("off", "Off");
+    const char* methods[] = {off, "FXAA", "SMAA"};
+    const char* levels[] = {off, "#low", "#medium", "#high"};
+    RibosomeChoice aa = {sizeof(RibosomeChoice), "antialiasing", graphics_word("antialiasing", "Anti-aliasing"), methods, kAACount, 0, kAAOff, MethodChosen, nullptr, nullptr};
+    RibosomeChoice sh = {sizeof(RibosomeChoice), "sharpening", graphics_word("sharpening", "Sharpening"), levels, kSharpenLevels, 0, 0, SharpeningChosen, nullptr, nullptr};
     if (!StartSupersampling())  // first: its Render scale row goes above these
         return 1;
     a->add_choice(a->plugin, &aa);

@@ -181,13 +181,23 @@ bool StartBakeSize()
                   reinterpret_cast<void**>(&g_buildMesh)) != 0) {
         Log("creation skin: SP::cBaker::BuildSkinMesh not found; the game's detail stays");
     } else {
-        RibosomeChoice m = {sizeof(RibosomeChoice), "creation_skin", "Creation skin", kSkinItems, kSkinCount, 0,
+        static const char* items[kSkinCount];  // as the player sees them; kSkinItems stays English for the log
+        const char* const keys[kSkinCount] = {"creation_skin.spore", "creation_skin.2x", "creation_skin.4x",
+                                              "creation_skin.finest"};
+        for (int i = 0; i < kSkinCount; ++i)
+            items[i] = graphics_word(keys[i], kSkinItems[i]);
+        RibosomeChoice m = {sizeof(RibosomeChoice), "creation_skin", graphics_word("creation_skin", "Creation skin"),
+                            items, kSkinCount, 0,
                             kDefaultSkin, SkinChosen, nullptr, nullptr};
         api->add_choice(api->plugin, &m);
     }
     int v = api->setting(api->plugin, "creation_textures", kDefaultChoice);
     g_choice = v >= 0 && v < kSizeCount ? v : kDefaultChoice;
-    RibosomeChoice c = {sizeof(RibosomeChoice), "creation_textures", "Creation textures", kItems, kSizeCount, 0,
+    static const char* sizes[kSizeCount];
+    for (int i = 0; i < kSizeCount; ++i)
+        sizes[i] = i == 0 ? graphics_word("creation_textures.spore", kItems[0]) : kItems[i];
+    RibosomeChoice c = {sizeof(RibosomeChoice), "creation_textures", graphics_word("creation_textures", "Creation textures"),
+                        sizes, kSizeCount, 0,
                         kDefaultChoice, Chosen, nullptr, nullptr};
     api->add_choice(api->plugin, &c);
     if (g_choice == 0)  // the game's sizes: nothing to hook

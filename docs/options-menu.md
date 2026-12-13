@@ -59,8 +59,7 @@ A seventh tab, "Mods", in the settings screen (`AddModsTab` in `src/core/options
 - **The panel** is a copy of the Graphics tab's root, its rows hidden, in the screen's panel host. Each row is a
   copy of the Graphics tab's last row with the resolution drop-down in it: a mod (On/Off), each of its options
   (On/Off, or the choices) and each of its hotkeys indented below it; a note only when there are no mods or more
-  rows than fit. Labels come in
-  the game's languages (`ModWords`).
+  rows than fit. Labels come in the game's language, from the language files (below).
 - **Selections** (message 0x4cab02d) reach a hook on the settings screen's `DoMessage` (vtable slot 6), which
   takes every message from the Mods panel before the game's handlers can, and saves through `SaveModSettings`
   to `settings.luau`. A `settings.luau` with mistakes is copied to `settings.luau.bak` before it is rewritten. The change applies at once (`ApplyLive` in `script.cpp`): the mod is loaded or unloaded, or its
@@ -103,3 +102,15 @@ Mode checkbox becomes a drop-down of Full Screen, Borderless and Windowed (a cop
 drop-down). Full Screen and Windowed reach the game as clicks on its own checkbox, so it saves them as always;
 Borderless is graphics.dll's borderless window (`[graphics] borderless`) on top of Windowed. Like the game's
 own settings, the choice applies when the player accepts.
+
+## Languages
+
+The words Ribosome and graphics.dll show on the options screen are not in the code but in language files,
+`ribosome\lang\<locale>\<file>.txt`: UTF-8 text, one `key = text` per line, `#` for comments. `<file>` is
+`ribosome` for Ribosome's own words (the tab names, the Mods tab, "Windowed") and a plugin's name for a plugin's
+(`graphics.txt`). The game's language picks the folder (`en-us`, `fr-fr`, `zh-tw`, ...; from Spore's registry
+record, else Windows's). Each word is looked up in that folder, then in the first folder of the same language
+(`fr-ca` reads `fr-fr`; Chinese goes to `zh-tw` or `zh-cn`), then in `en-us`, and last the code's own English. To
+add a language, or fix a word, edit or add a file: no build needed. A plugin reads its file through `api->word`
+(plugin API version 3). The repository's `lang/` holds 22 languages; "Creation skin" and "Creation textures" are
+English only so far.

@@ -30,7 +30,7 @@
    with a newer Ribosome. A plugin that needs a newer field checks api->size first (RIBOSOME_API_HAS).
 
    Version 2 is frozen (2026-12-06, before the first release): its fields, their order, types and meaning stay as
-   they are. RibosomeChoice grows the same way, at the end, behind its `size`. */
+   they are. Version 3 (2026-12-13) adds `word`. RibosomeChoice grows the same way, at the end, behind its `size`. */
 #ifndef RIBOSOME_PLUGIN_H
 #define RIBOSOME_PLUGIN_H
 
@@ -41,7 +41,7 @@
 extern "C" {
 #endif
 
-#define RIBOSOME_API_VERSION 2
+#define RIBOSOME_API_VERSION 3
 
 /* ---- values passed between scripts and a plugin's script functions ---- */
 typedef enum RibosomeValueType {
@@ -201,6 +201,13 @@ typedef struct RibosomeApi {
        <Pictures>\Spore, or where a test drive asked. `what` names it in the log. On the main thread (in a screenshot or
        frame callback); returns 0 on success. */
     int (*save_render_target)(void* device, void* surface, const char* what);
+
+    /* ---- version 3 (check RIBOSOME_API_HAS(api, word) before using it) ---- */
+    /* A word to show the player, in the game's language (api->locale): `key` from the plugin's language file,
+       <home>\lang\<locale>\<plugin>.txt (UTF-8, one `key = text` per line), else from the same language's file
+       without the region, else en-us's, else `english`. UTF-8; it stays valid for the life of the process. Any
+       thread. */
+    const char* (*word)(const char* plugin, const char* key, const char* english);
 } RibosomeApi;
 
 #define RIBOSOME_API_HAS(api, field) \

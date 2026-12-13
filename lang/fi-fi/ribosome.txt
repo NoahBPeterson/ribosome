@@ -1,0 +1,5 @@
+# Ribosome's words on the game's options screen, in this language. UTF-8; one `key = text` per line.
+# A key missing here falls back to the language without its region, then to en-us.
+
+image_quality.tab = Kuvanlaatu
+screen_mode.windowed = Ikkunoitu

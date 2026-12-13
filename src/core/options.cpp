@@ -124,35 +124,6 @@ template <class F> void ForChildren(void* w, int32_t nodeOffset, F f)
 
 bool g_building = false;  // while filling our drop-downs: ignore their selection messages
 
-// ---- the Image quality tab's words, in the game's language ----
-struct Words {
-    const char* locale;      // as Spore records it (language-region, lower case)
-    const wchar_t* tab;      // "Image quality": the tab's name
-};
-const Words kWords[] = {
-    {"en-us", L"Image quality"},
-    {"es-es", L"Calidad de imagen"},
-    {"fr-fr", L"Qualit\u00e9 d'image"},
-    {"de-de", L"Bildqualit\u00e4t"},
-    {"it-it", L"Qualit\u00e0 dell'immagine"},
-    {"nl-nl", L"Beeldkwaliteit"},
-    {"pt-pt", L"Qualidade de imagem"},
-    {"pl-pl", L"Jako\u015b\u0107 obrazu"},
-    {"ru-ru", L"\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f"},
-    {"cs-cz", L"Kvalita obrazu"},
-    {"hu-hu", L"K\u00e9pmin\u0151s\u00e9g"},
-    {"da-dk", L"Billedkvalitet"},
-    {"fi-fi", L"Kuvanlaatu"},
-    {"no-no", L"Bildekvalitet"},
-    {"nb-no", L"Bildekvalitet"},
-    {"sv-se", L"Bildkvalitet"},
-    {"el-gr", L"\u03a0\u03bf\u03b9\u03cc\u03c4\u03b7\u03c4\u03b1 \u03b5\u03b9\u03ba\u03cc\u03bd\u03b1\u03c2"},
-    {"ja-jp", L"\u753b\u8cea"},
-    {"ko-kr", L"\ud654\uc9c8"},
-    {"zh-tw", L"\u756b\u8cea"},
-    {"zh-cn", L"\u753b\u8d28"},
-    {"th-th", L"\u0e04\u0e38\u0e13\u0e20\u0e32\u0e1e\u0e02\u0e2d\u0e07\u0e20\u0e32\u0e1e"},
-};
 
 }  // namespace
 
@@ -180,20 +151,6 @@ std::string GameLocale()
 
 namespace {
 
-const Words& WordsFor(const std::string& locale)
-{
-    for (const Words& w : kWords)  // the exact language and region
-        if (locale == w.locale)
-            return w;
-    for (const Words& w : kWords)  // the language (zh is told apart above: zh-tw / zh-cn)
-        if (locale.size() >= 2 && strncmp(locale.c_str(), w.locale, 2) == 0 && strncmp(w.locale, "zh", 2) != 0)
-            return w;
-    if (locale.rfind("zh-hk", 0) == 0 || locale.rfind("zh-mo", 0) == 0 || locale.rfind("zh-hant", 0) == 0)
-        return kWords[sizeof kWords / sizeof *kWords - 3];  // zh-tw
-    if (locale.rfind("zh", 0) == 0)
-        return kWords[sizeof kWords / sizeof *kWords - 2];  // zh-cn
-    return kWords[0];
-}
 
 constexpr uint32_t kTabStrip = 0x43de590, kTabHost = 0x46967c0, kSettingsLayoutParam = 0x5b598f7;
 constexpr uint32_t kModsButton = 0x52b05e10, kModsPanel = 0x52b05e11, kModsGroup = 0x52b05e12;
@@ -201,53 +158,27 @@ constexpr uint32_t kModsRow = 0x52b05e40, kModsMenu = 0x52b05ec0;  // + the row'
 constexpr int kMaxModRows = 64;
 constexpr float kNoteExtra = 8.0f;
 
-struct ModWords {
-    const char* locale;
-    const wchar_t *tab, *on, *off, *none;
-    const wchar_t *key, *change, *waiting, *reset;  // key rows: "Hotkey F9", its drop-down's "Change...", ...
-};
-const ModWords kModWords[] = {
-    {"en-us", L"Mods", L"On", L"Off", L"No mods are installed.",
-     L"Hotkey", L"Change\u2026", L"Press a key\u2026", L"Default: "},
-    {"es-es", L"Mods", L"Activado", L"Desactivado",
-     L"No hay mods instalados.",
-     L"Tecla", L"Cambiar\u2026", L"Pulsa una tecla\u2026", L"Predeterminada: "},
-    {"fr-fr", L"Mods", L"Activ\u00e9", L"D\u00e9sactiv\u00e9",
-     L"Aucun mod n'est install\u00e9.",
-     L"Touche", L"Changer\u2026", L"Appuyez sur une touche\u2026", L"Par d\u00e9faut : "},
-    {"de-de", L"Mods", L"An", L"Aus",
-     L"Keine Mods installiert.",
-     L"Taste", L"\u00c4ndern\u2026", L"Taste dr\u00fccken\u2026", L"Standard: "},
-    {"it-it", L"Mod", L"Attivata", L"Disattivata",
-     L"Nessuna mod installata.",
-     L"Tasto", L"Cambia\u2026", L"Premi un tasto\u2026", L"Predefinito: "},
-    {"nl-nl", L"Mods", L"Aan", L"Uit",
-     L"Er zijn geen mods ge\u00efnstalleerd.",
-     L"Toets", L"Wijzigen\u2026", L"Druk op een toets\u2026", L"Standaard: "},
-    {"pt-pt", L"Mods", L"Ativado", L"Desativado",
-     L"N\u00e3o h\u00e1 mods instalados.",
-     L"Tecla", L"Alterar\u2026", L"Prima uma tecla\u2026", L"Predefinida: "},
-    {"pl-pl", L"Mody", L"W\u0142.", L"Wy\u0142.",
-     L"Brak zainstalowanych mod\u00f3w.",
-     L"Klawisz", L"Zmie\u0144\u2026", L"Naci\u015bnij klawisz\u2026", L"Domy\u015blny: "},
-    {"ru-ru", L"\u041c\u043e\u0434\u044b", L"\u0412\u043a\u043b.", L"\u0412\u044b\u043a\u043b.",
-     L"\u041c\u043e\u0434\u044b \u043d\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b.",
-     L"\u041a\u043b\u0430\u0432\u0438\u0448\u0430", L"\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c\u2026", L"\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u043a\u043b\u0430\u0432\u0438\u0448\u0443\u2026", L"\u041f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e: "},
-};
-const ModWords& ModWordsFor(const std::string& locale)
-{
-    for (const ModWords& w : kModWords)
-        if (locale.size() >= 2 && strncmp(locale.c_str(), w.locale, 2) == 0)
-            return w;
-    return kModWords[0];
-}
-
 std::wstring Wide(const std::string& s)
 {
     int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
     std::wstring w(n, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
     return w;
+}
+
+// The Mods tab's words, from lang\<locale>\ribosome.txt (Word).
+struct ModWords {
+    std::wstring tab, on, off, none;
+    std::wstring key, change, waiting, reset;  // key rows: "Hotkey F9", its drop-down's "Change...", ...
+};
+std::wstring W(const char* key, const char* english) { return Wide(Word("ribosome", key, english)); }
+const ModWords& LoadModWords()
+{
+    static const ModWords words = {W("mods.tab", "Mods"), W("mods.on", "On"), W("mods.off", "Off"),
+                                   W("mods.none", "No mods are installed."), W("mods.key", "Hotkey"),
+                                   W("mods.change", "Change\xe2\x80\xa6"), W("mods.waiting", "Press a key\xe2\x80\xa6"),
+                                   W("mods.default", "Default:") + L" "};
+    return words;
 }
 
 // Layout copies: allocated once and reused, never freed .
@@ -347,7 +278,7 @@ bool __fastcall RowProcHandle(void*, void*, void* window, const void* msg)
 const void* const kRowProcVtbl[] = {(void*)RowProcRef, (void*)RowProcRef, (void*)RowProcCast, (void*)RowProcNothing,
                                     (void*)RowProcPriority, (void*)RowProcFlags, (void*)RowProcHandle};
 struct { const void* const* vtbl; } g_rowProc = {kRowProcVtbl};
-const ModWords* g_modWords = &kModWords[0];
+const ModWords* g_modWords = nullptr;
 
 void DumpTree(void* w, int32_t nodeOffset, int depth, int& budget)
 {
@@ -541,26 +472,6 @@ bool FullScreenSaved()
     return !config || Method<uint32_t>(getOption, config, kOptionFullScreen) != 0;
 }
 
-// "Windowed", in the game's language (the other two modes' names are the game's label and graphics.dll's).
-const wchar_t* WindowedWord(const std::string& locale)
-{
-    static const struct {
-        const char* locale;
-        const wchar_t* word;
-    } kWindowed[] = {
-        {"en", L"Windowed"}, {"es", L"En ventana"}, {"fr", L"Fen\u00eatr\u00e9"}, {"de", L"Fenstermodus"},
-        {"it", L"In finestra"}, {"nl", L"Venster"}, {"pt", L"Em janela"}, {"pl", L"W oknie"},
-        {"ru", L"\u0412 \u043e\u043a\u043d\u0435"}, {"cs", L"V okn\u011b"}, {"hu", L"Ablakos"}, {"da", L"Vindue"},
-        {"fi", L"Ikkunoitu"}, {"no", L"Vindu"}, {"nb", L"Vindu"}, {"sv", L"F\u00f6nster"},
-        {"el", L"\u03a3\u03b5 \u03c0\u03b1\u03c1\u03ac\u03b8\u03c5\u03c1\u03bf"}, {"ja", L"\u30a6\u30a3\u30f3\u30c9\u30a6"},
-        {"ko", L"\ucc3d \ubaa8\ub4dc"}, {"zh-tw", L"\u8996\u7a97\u6a21\u5f0f"}, {"zh", L"\u7a97\u53e3\u6a21\u5f0f"},
-        {"th", L"\u0e2b\u0e19\u0e49\u0e32\u0e15\u0e48\u0e32\u0e07"},
-    };
-    for (const auto& w : kWindowed)
-        if (locale.rfind(w.locale, 0) == 0)
-            return w.word;
-    return L"Windowed";
-}
 
 void AddScreenMenu(void* graphicsTab, const void* gfxKey)
 {
@@ -574,7 +485,7 @@ void AddScreenMenu(void* graphicsTab, const void* gfxKey)
     void* copy = group && fsLabel ? LoadCopy(live, gfxKey, kLayoutParam) : nullptr;
     const wchar_t* fsText = fsLabel ? Text(fsLabel) : nullptr;
     std::vector<std::wstring> items = {fsText && *fsText ? fsText : L"Full Screen", Wide(PluginChoices()[choice].label),
-                                       WindowedWord(GameLocale())};
+                                       Wide(Word("ribosome", "screen_mode.windowed", "Windowed"))};
     g_screenMode = FullScreenSaved() ? kModeFullScreen
                    : PluginChoiceItem(PluginChoices()[choice]) == 1 ? kModeBorderless : kModeWindowed;
     Rect g = group ? Area(group) : Rect{};
@@ -786,9 +697,9 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
 {
     const size_t movedMark = g_moved.size(), copiesMark = g_copiesUsed;
     std::string locale = GameLocale();
-    const Words& words = WordsFor(locale);
+    const std::wstring name = Wide(Word("ribosome", "image_quality.tab", "Image quality"));
     Tab tab;
-    if (!AddTab(ui, gfxKey, gfxTabId, kImageButton, kImagePanel, words.tab, "Image quality", tab)) {
+    if (!AddTab(ui, gfxKey, gfxTabId, kImageButton, kImagePanel, name.c_str(), "Image quality", tab)) {
         GiveBack(movedMark, copiesMark);
         return;
     }
@@ -845,7 +756,7 @@ void AddImageTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
     RowsToFront(tab, kImageRow, made);
     g_imageRows = tab.rows;
     g_building = false;
-    Log("options: Image quality tab added (%zu plugin rows; language %s, using %s)", made, locale.c_str(), words.locale);
+    Log("options: Image quality tab added (%zu plugin rows; language %s)", made, locale.c_str());
 }
 
 // A key row's drop-down: the key now, "Change...", and "Default: <the mod's key>" once the player chose another.
@@ -866,10 +777,10 @@ void AddModsTab(void* ui, const void* gfxKey, uint32_t gfxTabId)
 {
     g_modsMovedMark = g_moved.size();
     g_modsCopiesMark = g_copiesUsed;
-    const ModWords& words = ModWordsFor(GameLocale());
+    const ModWords& words = LoadModWords();
     g_modWords = &words;
     Tab tab;
-    if (!AddTab(ui, gfxKey, gfxTabId, kModsButton, kModsPanel, words.tab, "Mods", tab)) {
+    if (!AddTab(ui, gfxKey, gfxTabId, kModsButton, kModsPanel, words.tab.c_str(), "Mods", tab)) {
         RemoveModsTabOnly();
         return;
     }

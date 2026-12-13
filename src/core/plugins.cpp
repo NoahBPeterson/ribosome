@@ -114,7 +114,8 @@ Plugin* g_initializing = nullptr;  // the plugin inside ribosome_plugin_init
 static_assert(sizeof(void*) == 4, "Ribosome and its plugins are 32-bit");
 static_assert(offsetof(RibosomeValue, number) == 8 && sizeof(RibosomeValue) == 24, "RibosomeValue's layout");
 static_assert(offsetof(RibosomeChoice, key) == 4 && sizeof(RibosomeChoice) == 40, "RibosomeChoice's layout");
-static_assert(offsetof(RibosomeApi, home) == 60 && sizeof(RibosomeApi) == 120, "RibosomeApi's version 2 layout");
+static_assert(offsetof(RibosomeApi, home) == 60 && offsetof(RibosomeApi, word) == 120, "RibosomeApi's version 2 layout");
+static_assert(sizeof(RibosomeApi) == 124, "RibosomeApi's version 3 layout");
 // A version 2 plugin's RibosomeChoice: everything up to `describe`.
 constexpr uint32_t kChoiceV2Size = offsetof(RibosomeChoice, describe) + sizeof(void*);
 
@@ -148,6 +149,11 @@ uintptr_t ApiFindFunction(const char* name, const char* declaration)
 uintptr_t ApiLive(uintptr_t linkTime)
 {
     return Live(linkTime);
+}
+
+const char* ApiWord(const char* plugin, const char* key, const char* english)
+{
+    return plugin && key ? Word(plugin, key, english ? english : "") : (english ? english : "");
 }
 
 int ApiHook(const char* plugin, const char* name, const char* declaration, void* detour, void** original)
@@ -504,6 +510,7 @@ void LoadPlugins(const GameBuild& build)
         a.request_scene_rebuild = ApiRebuild;
         a.on_screenshot = ApiOnScreenshot;
         a.save_render_target = ApiSaveRenderTarget;
+        a.word = ApiWord;
         Plugin* raw = p.get();
         g_plugins.push_back(std::move(p));
         g_initializing = raw;

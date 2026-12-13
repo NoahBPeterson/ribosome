@@ -28,5 +28,9 @@ bool StartBakeSize();
 
 }  // namespace graphics
 
+// A word graphics.dll shows the player, in the game's language: `key` from lang\<locale>\graphics.txt (through
+// api->word), else `english`. UTF-8; it stays valid for the life of the process.
+extern "C" const char* graphics_word(const char* key, const char* english);
+
 // Borderless window (borderless.c): its Image quality row and its frame callback. During ribosome_plugin_init.
 extern "C" int graphics_start_borderless(const RibosomeApi* api);

@@ -478,52 +478,6 @@ int DescribeScale(void*, int index, char* text, size_t size)
     return 1;
 }
 
-// The Render scale row's words, in the game's language (api->locale).
-struct Words {
-    const char* locale;
-    const char* label;  // "Render scale"
-    const char* off;    // for "1x (off)"
-};
-const Words kWords[] = {
-    {"en-us", "Render scale", "off"},
-    {"es-es", "Escala de renderizado", "desactivada"},
-    {"fr-fr", "\xc3\x89" "chelle de rendu", "d\xc3\xa9sactiv\xc3\xa9" "e"},
-    {"de-de", "Renderskalierung", "aus"},
-    {"it-it", "Scala di rendering", "disattivata"},
-    {"nl-nl", "Renderschaal", "uit"},
-    {"pt-pt", "Escala de renderiza\xc3\xa7\xc3\xa3o", "desativada"},
-    {"pl-pl", "Skala renderowania", "wy\xc5\x82."},
-    {"ru-ru", "\xd0\x9c\xd0\xb0\xd1\x81\xd1\x88\xd1\x82\xd0\xb0\xd0\xb1 \xd1\x80\xd0\xb5\xd0\xbd\xd0\xb4\xd0\xb5\xd1\x80\xd0\xb8\xd0\xbd\xd0\xb3\xd0\xb0", "\xd0\xb2\xd1\x8b\xd0\xba\xd0\xbb."},
-    {"cs-cz", "M\xc4\x9b\xc5\x99\xc3\xadtko vykreslov\xc3\xa1n\xc3\xad", "vypnuto"},
-    {"hu-hu", "Renderel\xc3\xa9si m\xc3\xa9retar\xc3\xa1ny", "ki"},
-    {"da-dk", "Renderingsskala", "fra"},
-    {"fi-fi", "Render\xc3\xb6intiskaala", "pois"},
-    {"no-no", "Gjengivelsesskala", "av"},
-    {"nb-no", "Gjengivelsesskala", "av"},
-    {"sv-se", "Renderingsskala", "av"},
-    {"el-gr", "\xce\x9a\xce\xbb\xce\xaf\xce\xbc\xce\xb1\xce\xba\xce\xb1 \xce\xb1\xcf\x80\xcf\x8c\xce\xb4\xce\xbf\xcf\x83\xce\xb7\xcf\x82", "\xce\xb1\xce\xbd\xce\xb5\xce\xbd\xce\xb5\xcf\x81\xce\xb3\xce\xae"},
-    {"ja-jp", "\xe3\x83\xac\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xaa\xe3\x83\xb3\xe3\x82\xb0\xe3\x82\xb9\xe3\x82\xb1\xe3\x83\xbc\xe3\x83\xab", "\xe3\x82\xaa\xe3\x83\x95"},
-    {"ko-kr", "\xeb\xa0\x8c\xeb\x8d\x94\xeb\xa7\x81 \xeb\xb0\xb0\xec\x9c\xa8", "\xeb\x81\x94"},
-    {"zh-tw", "\xe6\xb8\xb2\xe6\x9f\x93\xe6\xaf\x94\xe4\xbe\x8b", "\xe9\x97\x9c\xe9\x96\x89"},
-    {"zh-cn", "\xe6\xb8\xb2\xe6\x9f\x93\xe6\xaf\x94\xe4\xbe\x8b", "\xe5\x85\xb3\xe9\x97\xad"},
-    {"th-th", "\xe0\xb8\xaa\xe0\xb9\x80\xe0\xb8\x81\xe0\xb8\xa5\xe0\xb8\x81\xe0\xb8\xb2\xe0\xb8\xa3\xe0\xb9\x80\xe0\xb8\xa3\xe0\xb8\x99\xe0\xb9\x80\xe0\xb8\x94\xe0\xb8\xad\xe0\xb8\xa3\xe0\xb9\x8c", "\xe0\xb8\x9b\xe0\xb8\xb4\xe0\xb8\x94"},
-};
-
-const Words& WordsFor(const char* locale)
-{
-    const size_t n = sizeof kWords / sizeof *kWords;
-    for (const Words& w : kWords)
-        if (strcmp(locale, w.locale) == 0)
-            return w;
-    for (const Words& w : kWords)
-        if (strlen(locale) >= 2 && strncmp(locale, w.locale, 2) == 0 && strncmp(w.locale, "zh", 2) != 0)
-            return w;
-    if (!strncmp(locale, "zh-hk", 5) || !strncmp(locale, "zh-mo", 5) || !strncmp(locale, "zh-hant", 7))
-        return kWords[n - 3];
-    if (!strncmp(locale, "zh", 2))
-        return kWords[n - 2];
-    return kWords[0];
-}
 
 }  // namespace
 
@@ -550,10 +504,9 @@ bool StartSupersampling()
     for (const auto& h : hooks)
         if (api->hook_device(api->plugin, h.slot, h.detour, &g_orig[h.slot]) != 0)
             return false;
-    const Words& w = WordsFor(api->locale);
-    g_off = w.off;
+    g_off = graphics_word("render_scale.off", "off");
     const char* scales[kMaxScale] = {"1x", "2x", "3x", "4x"};
-    RibosomeChoice c = {sizeof(RibosomeChoice), "supersample", w.label, scales, kMaxScale, 1, 1, ScaleChosen, nullptr, DescribeScale};
+    RibosomeChoice c = {sizeof(RibosomeChoice), "supersample", graphics_word("render_scale", "Render scale"), scales, kMaxScale, 1, 1, ScaleChosen, nullptr, DescribeScale};
     api->add_choice(api->plugin, &c);
     return true;
 }

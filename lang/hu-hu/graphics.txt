@@ -1,0 +1,11 @@
+# graphics.dll's words on the options screen, in this language. UTF-8; one `key = text` per line.
+# A key missing here falls back to the language without its region, then to en-us.
+
+render_scale = Renderelési méretarány
+render_scale.off = ki
+antialiasing = Élsimítás
+sharpening = Élesítés
+off = Ki
+borderless = Keret nélküli ablak
+borderless.off = Ki
+borderless.on = Be

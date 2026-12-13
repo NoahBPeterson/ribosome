@@ -38,53 +38,7 @@ static int restore;               /* the window's own look is saved below */
 static LONG own_style, own_exstyle;
 static RECT own_rect;
 
-/* ---- the Image quality tab's row, in the game's language (api->locale) ---- */
-typedef struct Words {
-    const char* locale;
-    const char* label;  /* "Borderless window" */
-    const char* off;
-    const char* on;
-} Words;
-static const Words words[] = {
-    {"en-us", "Borderless", "Off", "On"},
-    {"es-es", "Ventana sin bordes", "Desactivado", "Activado"},
-    {"fr-fr", "Fen\xc3\xaatre sans bordure", "D\xc3\xa9sactiv\xc3\xa9", "Activ\xc3\xa9"},
-    {"de-de", "Randloses Fenster", "Aus", "An"},
-    {"it-it", "Finestra senza bordi", "Disattivato", "Attivato"},
-    {"nl-nl", "Randloos venster", "Uit", "Aan"},
-    {"pt-pt", "Janela sem margens", "Desativado", "Ativado"},
-    {"pl-pl", "Okno bez ramki", "Wy\xc5\x82.", "W\xc5\x82."},
-    {"ru-ru", "\xd0\x9e\xd0\xba\xd0\xbd\xd0\xbe \xd0\xb1\xd0\xb5\xd0\xb7 \xd1\x80\xd0\xb0\xd0\xbc\xd0\xba\xd0\xb8", "\xd0\x92\xd1\x8b\xd0\xba\xd0\xbb.", "\xd0\x92\xd0\xba\xd0\xbb."},
-    {"cs-cz", "Okno bez okraj\xc5\xaf", "Vypnuto", "Zapnuto"},
-    {"hu-hu", "Keret n\xc3\xa9lk\xc3\xbcli ablak", "Ki", "Be"},
-    {"da-dk", "Kantl\xc3\xb8st vindue", "Fra", "Til"},
-    {"fi-fi", "Reunaton ikkuna", "Pois", "P\xc3\xa4\xc3\xa4ll\xc3\xa4"},
-    {"no-no", "Rammel\xc3\xb8st vindu", "Av", "P\xc3\xa5"},
-    {"nb-no", "Rammel\xc3\xb8st vindu", "Av", "P\xc3\xa5"},
-    {"sv-se", "Kantl\xc3\xb6st f\xc3\xb6nster", "Av", "P\xc3\xa5"},
-    {"el-gr", "\xce\xa0\xce\xb1\xcf\x81\xce\xac\xce\xb8\xcf\x85\xcf\x81\xce\xbf \xcf\x87\xcf\x89\xcf\x81\xce\xaf\xcf\x82 \xcf\x80\xce\xb5\xcf\x81\xce\xaf\xce\xb3\xcf\x81\xce\xb1\xce\xbc\xce\xbc\xce\xb1", "\xce\x91\xce\xbd\xce\xb5\xce\xbd\xce\xb5\xcf\x81\xce\xb3\xcf\x8c", "\xce\x95\xce\xbd\xce\xb5\xcf\x81\xce\xb3\xcf\x8c"},
-    {"ja-jp", "\xe3\x83\x9c\xe3\x83\xbc\xe3\x83\x80\xe3\x83\xbc\xe3\x83\xac\xe3\x82\xb9\xe3\x82\xa6\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x89\xe3\x82\xa6", "\xe3\x82\xaa\xe3\x83\x95", "\xe3\x82\xaa\xe3\x83\xb3"},
-    {"ko-kr", "\xed\x85\x8c\xeb\x91\x90\xeb\xa6\xac \xec\x97\x86\xeb\x8a\x94 \xec\xb0\xbd", "\xeb\x81\x94", "\xec\xbc\xac"},
-    {"zh-tw", "\xe7\x84\xa1\xe9\x82\x8a\xe6\xa1\x86\xe8\xa6\x96\xe7\xaa\x97", "\xe9\x97\x9c\xe9\x96\x89", "\xe9\x96\x8b\xe5\x95\x9f"},
-    {"zh-cn", "\xe6\x97\xa0\xe8\xbe\xb9\xe6\xa1\x86\xe7\xaa\x97\xe5\x8f\xa3", "\xe5\x85\xb3\xe9\x97\xad", "\xe5\xbc\x80\xe5\x90\xaf"},
-    {"th-th", "\xe0\xb8\xab\xe0\xb8\x99\xe0\xb9\x89\xe0\xb8\xb2\xe0\xb8\x95\xe0\xb9\x88\xe0\xb8\xb2\xe0\xb8\x87\xe0\xb9\x84\xe0\xb8\xa3\xe0\xb9\x89\xe0\xb8\x82\xe0\xb8\xad\xe0\xb8\x9a", "\xe0\xb8\x9b\xe0\xb8\xb4\xe0\xb8\x94", "\xe0\xb9\x80\xe0\xb8\x9b\xe0\xb8\xb4\xe0\xb8\x94"},
-};
-
-static const Words* words_for(const char* locale)
-{
-    const size_t n = sizeof words / sizeof *words;
-    size_t i;
-    for (i = 0; i < n; ++i)  /* the exact language and region */
-        if (!strcmp(locale, words[i].locale))
-            return &words[i];
-    if (!strncmp(locale, "zh", 2))  /* Chinese: traditional for Taiwan, Hong Kong, Macau; simplified otherwise */
-        return !strncmp(locale, "zh-hk", 5) || !strncmp(locale, "zh-mo", 5) || !strncmp(locale, "zh-hant", 7)
-                   ? &words[n - 3] : &words[n - 2];
-    for (i = 0; i < n; ++i)  /* the language */
-        if (strlen(locale) >= 2 && !strncmp(locale, words[i].locale, 2))
-            return &words[i];
-    return &words[0];
-}
+const char* graphics_word(const char* key, const char* english); /* graphics.h */
 
 static void say(const char* fmt, ...)
 {
@@ -264,14 +218,12 @@ int graphics_start_borderless(const RibosomeApi* ribosome)
 {
     static const char* items[2];
     wchar_t ini[MAX_PATH], fill[16];
-    const Words* w;
     api = ribosome;
     ini_path(ini, MAX_PATH);
-    w = words_for(api->locale);
-    items[0] = w->off;
-    items[1] = w->on;
+    items[0] = graphics_word("borderless.off", "Off");
+    items[1] = graphics_word("borderless.on", "On");
     {
-        RibosomeChoice row = {sizeof(RibosomeChoice), "borderless", w->label, items, 2, 0, 0, chosen, NULL, NULL};
+        RibosomeChoice row = {sizeof(RibosomeChoice), "borderless", graphics_word("borderless", "Borderless"), items, 2, 0, 0, chosen, NULL, NULL};
         enabled = api->setting(api->plugin, "borderless", 0) != 0;
         api->add_choice(api->plugin, &row);
     }

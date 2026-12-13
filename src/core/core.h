@@ -199,6 +199,9 @@ void InstallPluginDeviceHooks(void* device);
 bool PluginTakesScreenshot(void* device);
 // The game's language, lower case ("en-us"), as the options screen picks its words (options.cpp).
 std::string GameLocale();
+// A word Ribosome or a plugin shows the player, in the game's language: `key` from <home>\lang\<locale>\<file>.txt
+// (UTF-8, `key = text`; lang.cpp), else `english`. The text stays good for the life of the process. Any thread.
+const char* Word(const std::string& file, const char* key, const char* english);
 
 // ---- the game's app modes (appmode.cpp): the galaxy screen, each editor, space, ... ----
 // Hooks SP::cApp::SwitchMode (each switch is logged as "app mode: ...") and the movie system: with

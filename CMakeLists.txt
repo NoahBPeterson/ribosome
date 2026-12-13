@@ -41,7 +41,7 @@ if(NOT MSVC)
 endif()
 
 # ribosome.dll: the extender itself
-add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/screenshot.cpp src/core/functions.cpp src/core/combat.cpp src/core/editor.cpp src/core/appmode.cpp src/core/drive.cpp src/core/handles.cpp src/core/ui.cpp src/core/uitree.cpp src/core/manifest.cpp src/core/plugins.cpp src/core/creations.cpp src/core/gltf.cpp src/core/guard.cpp src/core/packages.cpp src/flora/flora_build.cpp)
+add_library(ribosome_core SHARED src/core/core.cpp src/core/build.cpp src/core/script.cpp src/core/layers.cpp src/core/d3dhooks.cpp src/core/options.cpp src/core/lang.cpp src/core/screenshot.cpp src/core/functions.cpp src/core/combat.cpp src/core/editor.cpp src/core/appmode.cpp src/core/drive.cpp src/core/handles.cpp src/core/ui.cpp src/core/uitree.cpp src/core/manifest.cpp src/core/plugins.cpp src/core/creations.cpp src/core/gltf.cpp src/core/guard.cpp src/core/packages.cpp src/flora/flora_build.cpp)
 target_include_directories(ribosome_core PRIVATE include src/flora)
 if(NOT MSVC)  # the flora build is float-heavy: SSE2, not x87 (MSVC's 32-bit default is SSE2 already)
   set_source_files_properties(src/flora/flora_build.cpp PROPERTIES COMPILE_OPTIONS "-msse2;-mfpmath=sse")
@@ -68,3 +68,4 @@ install(DIRECTORY mods/ DESTINATION ribosome/mods)
 install(FILES types/ribosome.d.luau DESTINATION ribosome/types)
 install(FILES include/ribosome_plugin.h DESTINATION ribosome/include)
 install(FILES data/functions.tsv DESTINATION ribosome/data)
+install(DIRECTORY lang/ DESTINATION ribosome/lang)

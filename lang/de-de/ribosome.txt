@@ -1,0 +1,13 @@
+# Ribosome's words on the game's options screen, in this language. UTF-8; one `key = text` per line.
+# A key missing here falls back to the language without its region, then to en-us.
+
+image_quality.tab = Bildqualität
+mods.tab = Mods
+mods.on = An
+mods.off = Aus
+mods.none = Keine Mods installiert.
+mods.key = Taste
+mods.change = Ändern…
+mods.waiting = Taste drücken…
+mods.default = Standard: 
+screen_mode.windowed = Fenstermodus

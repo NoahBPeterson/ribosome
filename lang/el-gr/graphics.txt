@@ -1,0 +1,11 @@
+# graphics.dll's words on the options screen, in this language. UTF-8; one `key = text` per line.
+# A key missing here falls back to the language without its region, then to en-us.
+
+render_scale = Κλίμακα απόδοσης
+render_scale.off = ανενεργή
+antialiasing = Εξομάλυνση ακμών
+sharpening = Οξύτητα
+off = Ανενεργό
+borderless = Παράθυρο χωρίς περίγραμμα
+borderless.off = Ανενεργό
+borderless.on = Ενεργό

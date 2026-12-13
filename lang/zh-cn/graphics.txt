@@ -1,0 +1,11 @@
+# graphics.dll's words on the options screen, in this language. UTF-8; one `key = text` per line.
+# A key missing here falls back to the language without its region, then to en-us.
+
+render_scale = 渲染比例
+render_scale.off = 关闭
+antialiasing = 抗锯齿
+sharpening = 锐化
+off = 关闭
+borderless = 无边框窗口
+borderless.off = 关闭
+borderless.on = 开启

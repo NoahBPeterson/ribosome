@@ -1,0 +1,18 @@
+# graphics.dll's words on the options screen, in this language. UTF-8; one `key = text` per line.
+# A key missing here falls back to the language without its region, then to en-us.
+
+render_scale = Render scale
+render_scale.off = off
+antialiasing = Anti-aliasing
+sharpening = Sharpening
+off = Off
+borderless = Borderless
+borderless.off = Off
+borderless.on = On
+creation_textures = Creation textures
+creation_textures.spore = 256 (Spore)
+creation_skin = Creation skin
+creation_skin.spore = Spore's
+creation_skin.2x = 2x finer
+creation_skin.4x = 4x finer
+creation_skin.finest = Finest
