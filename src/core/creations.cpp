@@ -60,7 +60,8 @@ namespace ribosome {
 namespace {
 
 constexpr uint32_t kTypeModel = 0x00e6bce5, kTypePropList = 0x00b1b104, kTypeRaster = 0x2f4e681c;
-constexpr uint32_t kGroupModelLod0 = 0x40627100;
+constexpr uint32_t kGroupModelLod0 = 0x40627100;      // creatures, buildings, vehicles, ...
+constexpr uint32_t kGroupPlantModelLod0 = 0x40667100;  // plants (the flora editor's)
 constexpr uint32_t kPropModelLod0 = 0x00f9efbb;
 // The groups of a creation's property lists that name its models.
 constexpr uint32_t kPropGroups[] = {0x40626200, 0x41626200};
@@ -251,7 +252,14 @@ Key ModelKey(uint32_t creation)
             at += size;
         }
     }
-    return {creation, kTypeModel, kGroupModelLod0};
+    // no property list naming it: LOD 0's usual key, a plant's when only a plant model exists
+    Key plant = {creation, kTypeModel, kGroupPlantModelLod0};
+    std::vector<uint8_t> p;
+    std::string ignored;
+    Key usual = {creation, kTypeModel, kGroupModelLod0};
+    if (!ReadResource(usual, p, ignored) && ReadResource(plant, p, ignored))
+        return plant;
+    return usual;
 }
 
 // [creations] keep_raw=1 in ribosome.ini: each export also writes the resources it read, as the game stores them
@@ -268,7 +276,10 @@ void KeepRaw(const std::wstring& base, const wchar_t* ext, const std::vector<uin
     }
 }
 
-bool IsFinestModel(const Key& k, const void*) { return k.type == kTypeModel && k.group == kGroupModelLod0; }
+bool IsFinestModel(const Key& k, const void*)
+{
+    return k.type == kTypeModel && (k.group == kGroupModelLod0 || k.group == kGroupPlantModelLod0);
+}
 
 int CreationsList(lua_State* L)
 {

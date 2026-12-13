@@ -23,6 +23,8 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
   Delete it from `ribosome/plugins/` to turn it all off.
 
 - **Flora editor:** Spore's unreleased plant editor, from a Plant button in the Create menu (`mods/flora-editor`).
+- **Exporter:** Ctrl+Shift+E saves a creation as a 3D model (glTF `.glb`, for Blender and other 3D programs) in
+  `ribosome/exports`: in an editor, what it shows (plants too); elsewhere, the player's creature (`mods/exporter`).
   Its parts' models are built from your copy of the game the first time it starts with the mod.
 
 [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
