@@ -136,6 +136,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=${{ steps.version.outputs.version }}
+          # the release notes: CHANGELOG.md's "## <version>" section, with its headings one level up
+          awk -v v="$v" '$0 == "## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md | sed 's/^### /## /' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no '## $v' section: write the release notes there first" >&2
+            exit 1
+          fi
           gh release create "${GITHUB_REF_NAME}" ribosome-$v.zip ribosome-sdk-$v.zip --prerelease \
-            --title "Ribosome $v" \
-            --notes "Unzip ribosome-$v.zip into the folder with SporeApp.exe (SporeBin, or SporebinEP1 for Galactic Adventures). ribosome/docs/first-mod.md goes from there to a mod of your own. ribosome-sdk-$v.zip holds the API types, the plugin header and ribosome-check for Windows, macOS and Linux."
+            --title "Ribosome $v" --notes-file notes.md

@@ -1,0 +1,58 @@
+# Changelog
+
+What each release of Ribosome changes, newest first. Add a line under "Unreleased" with each change players or
+modders will notice; at a release, "Unreleased" becomes the version. The release workflow publishes a version's
+section as its release notes, and refuses to publish a tag that has none.
+
+## Unreleased
+
+## 0.1.1
+
+A developer preview of Ribosome, a script extender for Spore. Download `ribosome-0.1.1.zip` to play with it, and `ribosome-sdk-0.1.1.zip` to write mods.
+
+### Install
+
+Unzip `ribosome-0.1.1.zip` into the folder with the `SporeApp.exe` you play: `version.dll` goes next to the game, and the `ribosome` folder goes beside it.
+
+- **Spore:** `SporeBin`
+- **Galactic Adventures on Steam:** `steamapps/common/spore 24720/SporebinEP1`. Steam installs it as a separate game, so installing into Spore's own folder does nothing for Galactic Adventures.
+- **Galactic Adventures on GOG:** `SporebinEP1`, beside `SporeBin`
+
+`ribosome/ribosome.log` says what loaded. To uninstall, delete `version.dll` and the `ribosome` folder; no game files are changed.
+
+### New since the last test build
+
+**Planets**
+- **Planet Species** (new mod, Mods tab): set Plants or Creatures to "Mine first" to put your own creations on the planets the creature stage sets up. Each plant the game picks becomes one of yours of the same size, and each creature role that one of your creatures fits gets it. It's off by default, and planets already set up keep their species.
+- Scripts can pick exact species with `planets.populate`, and list your own creations with `planets.mine()`.
+
+**Settings screen**
+- **Screen mode drop-down:** the Graphics tab's Full Screen Mode checkbox is now a drop-down: Full Screen, Borderless or Windowed.
+- **Image quality tab:** a new Creation skin setting controls how fine a baked creation's mesh is.
+- **Mods tab:** a new "Plugin graphics.dll" row turns all of Ribosome's graphics changes on or off. The change takes effect at the next start.
+- **Languages:** the settings screen's words now come from UTF-8 language files in `ribosome/lang/`, in 22 languages, so translations can be fixed without rebuilding.
+
+**Settings file**
+- `ribosome.ini` is now created the first time Ribosome starts, with every setting, its default and a short note.
+
+**Exporter** (new mod, part of 0.1)
+- Ctrl+Shift+E saves a creation as a `.glb` 3D model for Blender and other programs. In an editor it saves what the editor shows, plants included; in a game it saves your creature.
+- Exports go to `Documents/My Spore Creations/Exports`.
+
+**Flora editor**
+- Spore's unreleased plant editor, opened from a Plant button in the Create menu.
+- Its parts are built from your own copy of the game the first time it starts with the mod, so none of the game's files ship with Ribosome.
+
+**For modders**
+- **Wireframe view:** with `hotkeys=1` in `ribosome.ini`, Ctrl+Shift+W shows creatures as wireframe, to see how fine their mesh is.
+- **Readme:** a new "What's included" section lists each file and setting, and how to turn each one off.
+
+**Fixes**
+- Galactic Adventures on Steam: tested, and the install instructions now name the correct folder.
+- The SteamStub line in `ribosome.log` no longer prints the same time twice.
+
+### Tested
+
+- Spore and Galactic Adventures (Steam) under CrossOver on macOS.
+- Planet Species and the wireframe view were tested in Spore only.
+- Galactic Adventures (GOG) on Windows 11 was tested with earlier builds.
