@@ -158,6 +158,11 @@ void Interrupt(lua_State* L, int gc)
 
 }  // namespace
 
+std::string ScriptMod(lua_State* L)
+{
+    return CallerMod(L);
+}
+
 NativeWork::NativeWork() : cpu_(ThreadCpuMs()), wall_(Now()) {}
 
 NativeWork::~NativeWork()
@@ -1205,6 +1210,7 @@ void Unload(const std::string& folder)
         }
     g_loaded.erase(folder);
     g_rank.erase(folder);
+    ForgetPopulate(folder);
     Log("mods: %s turned off; its handlers, tasks and hotkeys are gone", folder.c_str());
 }
 
@@ -1320,6 +1326,7 @@ void RunScripts(const GameBuild& build)
     lua_pop(L, 1);
     RegisterUi(L);
     RegisterCreations(L);
+    RegisterPlanets(L);
     lua_newtable(L);
     lua_pushcfunction(L, TaskWait, "wait");
     lua_setfield(L, -2, "wait");

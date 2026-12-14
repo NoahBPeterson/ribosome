@@ -70,38 +70,11 @@ bool Baked(uint32_t type)
     return type == 0x00e6bce5 || type == 0x2f4e681c || type == 0x0f43029a;
 }
 
-// The keys in a DBPF 2.0 package's index (header: entries at 0x24, index offset at 0x40; the index starts with
-// flags saying which of type, group and instance-high are the same for every entry, then those, then per entry
-// the rest of type, group, instance-high, instance, then offset, sizes and flags, 16 bytes).
 void ReadKeys(const std::wstring& path)
 {
-    FILE* f = _wfopen(path.c_str(), L"rb");
-    if (!f)
-        return;
-    uint32_t h[24] = {};
-    if (fread(h, 4, 24, f) == 24 && h[0] == 0x46504244 /* DBPF */ && h[1] == 2) {
-        uint32_t count = h[0x24 / 4], at = h[0x40 / 4];
-        fseek(f, long(at), SEEK_SET);
-        uint32_t flags = 0, fixed[3] = {};
-        fread(&flags, 4, 1, f);
-        for (int k = 0; k < 3; ++k)
-            if (flags & (1u << k))
-                fread(&fixed[k], 4, 1, f);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t v[3];
-            for (int k = 0; k < 3; ++k)
-                if (flags & (1u << k))
-                    v[k] = fixed[k];
-                else if (fread(&v[k], 4, 1, f) != 1)
-                    break;
-            uint32_t instance = 0, rest[4];
-            if (fread(&instance, 4, 1, f) != 1 || fread(rest, 4, 4, f) != 4)
-                break;
-            if (Baked(v[0]))
-                g_replaced.insert({instance, v[0], v[1]});
-        }
-    }
-    fclose(f);
+    for (const PackageKey& k : PackageKeys(path))
+        if (Baked(k.type))
+            g_replaced.insert({k.instance, k.type, k.group});
 }
 
 using CacheFn = bool(__fastcall*)(void* mgr, void* edx, void* resource, bool keep);
@@ -334,6 +307,48 @@ void LoadPackages()
         HookCache(mgr);
         g_manager = mgr;
     }
+}
+
+// The keys in a DBPF 2.0 or 3.0 package's index (the player's saves are 3.0, the same index; header: entries at 0x24, index offset at 0x40; the index starts with
+// flags saying which of type, group and instance-high are the same for every entry, then those, then per entry
+// the rest of type, group, instance-high, instance, then offset, sizes and flags, 16 bytes).
+std::vector<PackageKey> PackageKeys(const std::wstring& path)
+{
+    // the game keeps its own packages open (EditorSaves.package for writing): opened sharing both
+    std::vector<PackageKey> keys;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return keys;
+    auto read = [&](void* out, DWORD n) {
+        DWORD got = 0;
+        return ReadFile(h, out, n, &got, nullptr) && got == n;
+    };
+    uint32_t head[24] = {};
+    if (read(head, sizeof head) && head[0] == 0x46504244 /* DBPF */ && (head[1] == 2 || head[1] == 3)) {
+        uint32_t count = head[0x24 / 4], at = head[0x40 / 4];
+        SetFilePointer(h, LONG(at), nullptr, FILE_BEGIN);
+        uint32_t flags = 0, fixed[3] = {};
+        read(&flags, 4);
+        for (int k = 0; k < 3; ++k)
+            if (flags & (1u << k))
+                read(&fixed[k], 4);
+        for (uint32_t i = 0; i < count; ++i) {
+            uint32_t v[3];
+            bool ok = true;
+            for (int k = 0; k < 3 && ok; ++k)
+                if (flags & (1u << k))
+                    v[k] = fixed[k];
+                else
+                    ok = read(&v[k], 4);
+            uint32_t instance = 0, rest[4];
+            if (!ok || !read(&instance, 4) || !read(rest, sizeof rest))
+                break;
+            keys.push_back({instance, v[0], v[1]});
+        }
+    }
+    CloseHandle(h);
+    return keys;
 }
 
 }  // namespace ribosome

@@ -69,6 +69,11 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`creations.baking`** `(id: number) -> (boolean, string?)`: True until the bake that bake(id) queued has written a new model (at most 120 s); then false, and why when no new model came.
 - **`creations.bakeEditing`** `() -> (number?, string?)`: Bake what the editor shows now, unsaved edits included, as a temporary copy (the player's creation isn't touched): the copy's id (wait until baking(id) is false, then export it), or nil and why not.
 
+### `planets`
+
+- **`planets.populate`** `(choice: { plants: ("mine" | { number })?, creatures: ("mine" | { number })? }?) -> ()`: Choose the plants and creatures the game puts on planets it sets up for the creature stage from now on. `plants` and `creatures`: "mine" (the player's own creations, from their EditorSaves.package; Sporepedia downloads aren't theirs), a list of creation ids, or nil for the game's own choice. Only the game's picks that one of them fits are changed: each plant the game picks of a size (small, medium, large) the chosen plants have becomes one of them, and each creature role (diet, size, ...) a chosen creature fits gets that creature. A planet already set up keeps its species. The last call wins; nil (or no argument) is the game's choice again, as is turning the calling mod off. Example: planets.populate({ plants = "mine" }).
+- **`planets.mine`** `() -> { plants: { number }, creatures: { number } }`: The player's own creations (in their EditorSaves.package), by id: { plants = { ... }, creatures = { ... } }.
+
 ## Types
 
 ### `StorageValue`

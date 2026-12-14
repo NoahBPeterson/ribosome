@@ -109,6 +109,17 @@ void EmitEvent(const char* event, const std::function<void(lua_State*)>& fill,
 void RegisterHandles(lua_State* L, const GameBuild& build);
 void RegisterUi(lua_State* L);  // ui.message (ui.cpp)
 void RegisterCreations(lua_State* L);  // creations.list, creations.export (creations.cpp)
+void RegisterPlanets(lua_State* L);    // planets.populate, planets.mine (planets.cpp)
+// A mod was turned off: what it asked planets.populate for is forgotten (planets.cpp).
+void ForgetPopulate(const std::string& folder);
+// The running script's mod (its folder name), from the Lua stack (script.cpp).
+std::string ScriptMod(lua_State* L);
+// A key in a package's index.
+struct PackageKey {
+    uint32_t instance, type, group;
+};
+// The keys in a DBPF 2.0 or 3.0 package's index (packages.cpp); none when it can't be read.
+std::vector<PackageKey> PackageKeys(const std::wstring& path);
 // Pushes a Combatant handle (holding one reference), or nil for nullptr. Game thread, inside an event.
 void PushCombatant(lua_State* L, void* combatant);
 // The player creature's combatant (live address), or 0.

@@ -24,6 +24,9 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
   Each of these has its own setting (below); the Mods tab turns the whole plugin off.
 
 - **Flora editor:** Spore's unreleased plant editor, from a Plant button in the Create menu (`mods/flora-editor`).
+- **Planet species:** your own plants and creatures on the planets the creature stage sets up, instead of leaving
+  it to chance: "Mine first" for plants and creatures on the Mods tab (`mods/planet-species`), or an exact list
+  of creations from a script (`planets.populate`).
 - **Exporter:** Ctrl+Shift+E saves a creation as a 3D model (glTF `.glb`, for Blender and other 3D programs) in
   `Documents/My Spore Creations/Exports`: in an editor, what it shows (plants too); elsewhere, the player's creature (`mods/exporter`).
   Its parts' models are built from your copy of the game the first time it starts with the mod.
@@ -58,6 +61,7 @@ Everything is in the `ribosome/` folder beside the game's `SporeApp.exe`:
 | `plugins/graphics.dll` | the graphics settings below | Mods tab: "Plugin graphics.dll" (from the next start), or `[plugins] graphics=0` |
 | `mods/exporter/` | Ctrl+Shift+E saves a creation as a 3D model | Mods tab, or delete the folder |
 | `mods/flora-editor/` | the Plant button in the Create menu | Mods tab, or delete the folder |
+| `mods/planet-species/` | puts your own plants and creatures on creature-stage planets ("Mine first" on the Mods tab; off by default) | its two choices on the Mods tab, or delete the folder |
 | `mods/hello/` | an example mod for modders: two lines in `ribosome.log` | Mods tab, or delete the folder |
 | `lang/` | the words on the options screen, in the game's 22 languages | |
 | `ribosome.ini` | the settings, written with the defaults at the first start, each with a note | |

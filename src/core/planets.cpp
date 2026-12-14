@@ -1,0 +1,416 @@
+// planets: which plants and creatures the game puts on a planet it sets up for the creature stage.
+//
+//   planets.populate({ plants = "mine" | { id, ... }, creatures = "mine" | { id, ... } })
+//   planets.populate(nil)      -- the game's own choice again
+//   planets.mine()             -- { plants = { id, ... }, creatures = { id, ... } }: the player's own creations
+//
+// "mine": the player's own creations, the ones in their EditorSaves.package (%APPDATA%\Spore; Sporepedia
+// downloads are in Pollination.package and aren't theirs). A list: those creations, by id (a creation's id is its
+// key's instance, as creations.player gives it). Either way the game's choice is only changed where one of them
+// fits, so a planet keeps every kind of plant and every role of creature it would have had.
+//
+// How the game chooses, seen in a creature-stage game (2026-12-13, Steam Spore) with probes on the functions below:
+//
+// Plants. As it sets a planet up for the creature stage, 0x00bad440 takes candidate plants (the planet preset's,
+//   or else three of each size from the plant species manager, SP::PlantSpeciesManager(), which holds every plant
+//   the template database knows: the player's too) and SP::PickPlanetPlants (0x00bac830, stdcall: in, perClass,
+//   altCount, mode, flag, out) draws a random subset of each size into `out`, which becomes the planet record's
+//   plants. The hook changes `out` after the draw: each plant of a size the wanted plants have is replaced by a
+//   wanted one of that size (in a random order, each used once before any repeats). A plant's size: the species
+//   the manager has for its key (0x00b90410, thiscall), whose profile (+0xa0) holds the plant type at +0x57c
+//   (0xbcd73e89 large, 0xb8669ec9 medium, 0x37148141 small). Plant keys are (instance, 0x438f6347, 0x40666200).
+//
+// Creatures. Each role of the planet's ecosystem (a species archetype: diet, size, epic, ...) asks
+//   SP::cSPEditorSpeciesManager::GetMatchingCreatureProfiles (0x004d2200, cdecl: out, record, maxCount, summary,
+//   useAll, constraints) for maxCount species; it asks the template database (SP::ObjectTemplateDB(), vtable slot 9
+//   GetMatchingKeys(keys, maxCount, constraints), or slot 15 GetMatchingKeysByTemplate(keys, maxCount, template,
+//   constraints) with a template) for maxCount + 1 keys that fit the role, chosen at random, and takes the first
+//   that have a profile and aren't the player's own species. 952 such asks in a new game, all within two seconds.
+//   While the hook on 0x004d2200 runs, a hook on those two slots asks again for every key that fits (up to 4000)
+//   and, when a wanted creature is among them, puts one (at random) before the game's own picks. The keys vector
+//   is the caller's (eastl, with the game's allocator): the second ask fills it, so it has room for the result.
+//
+// Planets set up before a choice keep what they have: the game stores a planet's species when it first sets it up.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shlobj.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "lua.h"
+#include "lualib.h"
+#include "guard.h"
+
+#include "core.h"
+
+namespace ribosome {
+namespace {
+
+constexpr uint32_t kPlantGroup = 0x40666200, kPlantType = 0x438f6347;
+constexpr uint32_t kCreatureGroup = 0x40626200;
+constexpr uint32_t kSpeciesProfile = 0xa0, kPlantSize = 0x57c;
+constexpr int kAllMatches = 4000;
+
+struct Key {
+    uint32_t instance, type, group;
+};
+struct KeyVec {  // eastl::vector<Key> with the game's allocator
+    Key *begin, *end, *capacity;
+};
+
+// What populate asked for, and which mod asked.
+struct Wanted {
+    bool mine = false;
+    std::set<uint32_t> ids;  // instances
+    bool Any() const { return mine || !ids.empty(); }
+};
+CRITICAL_SECTION g_lock;
+Wanted g_plants, g_creatures;
+std::string g_owner;  // the mod that called populate
+
+uint32_t g_seed = 0;
+uint32_t Random(uint32_t n)
+{
+    if (!g_seed)
+        g_seed = GetTickCount() | 1;
+    g_seed ^= g_seed << 13;
+    g_seed ^= g_seed >> 17;
+    g_seed ^= g_seed << 5;
+    return n ? g_seed % n : 0;
+}
+
+// The player's own creations of a group: the instances in EditorSaves.package.
+std::vector<uint32_t> Mine(uint32_t group)
+{
+    wchar_t appData[MAX_PATH];
+    std::vector<uint32_t> out;
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, appData)))
+        return out;
+    std::set<uint32_t> seen;
+    std::wstring path = std::wstring(appData) + L"\\Spore\\EditorSaves.package";
+    std::vector<PackageKey> keys = PackageKeys(path);
+    for (const PackageKey& k : keys)
+        if (k.group == group && seen.insert(k.instance).second)
+            out.push_back(k.instance);
+    static int logged = 0;
+    if (logged++ < 4)
+        Log("planets: %s: %u keys, %u creations of group 0x%08x", Utf8(path).c_str(), unsigned(keys.size()),
+            unsigned(out.size()), group);
+    return out;
+}
+
+std::set<uint32_t> WantedIds(const Wanted& w, uint32_t group)
+{
+    std::set<uint32_t> ids = w.ids;
+    if (w.mine)
+        for (uint32_t id : Mine(group))
+            ids.insert(id);
+    return ids;
+}
+
+// ---- plants ----
+
+using PlantManagerFn = void*(__cdecl*)();
+PlantManagerFn g_plantManager = nullptr;
+using LookupFn = void*(__fastcall*)(void* manager, void* edx, const Key* key);
+LookupFn g_lookup = nullptr;
+
+// A plant's size (its type's hash), or 0 when the plant species manager doesn't know it.
+uint32_t PlantSize(const Key& k)
+{
+    void* manager = g_plantManager ? g_plantManager() : nullptr;
+    void* species = manager && g_lookup ? g_lookup(manager, nullptr, &k) : nullptr;
+    uint32_t profile = 0, size = 0;
+    if (!species || !ReadMem(reinterpret_cast<uintptr_t>(species) + kSpeciesProfile, &profile, 4) || !profile ||
+        !ReadMem(profile + kPlantSize, &size, 4))
+        return 0;
+    return size;
+}
+
+using PickFn = void(__stdcall*)(KeyVec* in, int perClass, int altCount, int mode, char flag, KeyVec* out);
+PickFn g_pick = nullptr;
+
+void __stdcall PickPlanetPlants(KeyVec* in, int perClass, int altCount, int mode, char flag, KeyVec* out)
+{
+    g_pick(in, perClass, altCount, mode, flag, out);
+    EnterCriticalSection(&g_lock);
+    Wanted wanted = g_plants;
+    LeaveCriticalSection(&g_lock);
+    if (!wanted.Any() || !out || !out->begin)
+        return;
+    // the wanted plants the game knows, by size, each in a random order
+    std::vector<std::pair<uint32_t, std::vector<Key>>> bySize;
+    for (uint32_t id : WantedIds(wanted, kPlantGroup)) {
+        Key k{id, kPlantType, kPlantGroup};
+        uint32_t size = PlantSize(k);
+        if (!size)
+            continue;
+        auto it = std::find_if(bySize.begin(), bySize.end(), [&](auto& e) { return e.first == size; });
+        if (it == bySize.end())
+            bySize.push_back({size, {}}), it = bySize.end() - 1;
+        it->second.push_back(k);
+    }
+    for (auto& [size, keys] : bySize)
+        for (size_t i = keys.size(); i > 1; --i)
+            std::swap(keys[i - 1], keys[Random(uint32_t(i))]);
+    std::vector<size_t> used(bySize.size(), 0);
+    int changed = 0, total = 0;
+    for (Key* k = out->begin; k < out->end; ++k, ++total) {
+        uint32_t size = PlantSize(*k);
+        for (size_t s = 0; s < bySize.size(); ++s)
+            if (bySize[s].first == size) {
+                const std::vector<Key>& keys = bySize[s].second;
+                *k = keys[used[s]++ % keys.size()];
+                ++changed;
+                break;
+            }
+    }
+    size_t known = 0;
+    for (auto& e : bySize)
+        known += e.second.size();
+    Log("planets: plants for a planet: %d of the game's %d replaced by %s (%u of them known to the game)", changed,
+        total, wanted.mine ? "the player's own" : "the chosen ones", unsigned(known));
+}
+
+// ---- creatures ----
+
+using FindFn = void(__fastcall*)(void* db, void* edx, KeyVec* keys, int maxCount, void* constraints);
+using FindByTemplateFn = void(__fastcall*)(void* db, void* edx, KeyVec* keys, int maxCount, const Key* templ,
+                                           void* constraints);
+FindFn g_find = nullptr;
+FindByTemplateFn g_findByTemplate = nullptr;
+using DbFn = void*(__cdecl*)();
+DbFn g_db = nullptr;
+bool g_dbHooked = false;
+std::set<uint32_t> g_creatureIds;  // while a creature ask runs: the wanted ones
+bool g_inCreatureAsk = false;
+int g_preferred = 0, g_asks = 0;
+
+// After the game's own ask filled `keys`: ask for everything that fits (`again`), and put a wanted one first.
+template <typename Again>
+void Prefer(KeyVec* keys, Again again)
+{
+    std::vector<Key> picked(keys->begin, keys->end);
+    keys->end = keys->begin;
+    again();
+    std::vector<Key> wanted;
+    for (Key* k = keys->begin; k < keys->end; ++k)
+        if (g_creatureIds.count(k->instance))
+            wanted.push_back(*k);
+    std::vector<Key> result;
+    if (!wanted.empty()) {
+        result.push_back(wanted[Random(uint32_t(wanted.size()))]);
+        ++g_preferred;
+    }
+    for (const Key& k : picked)
+        if (result.empty() || k.instance != result[0].instance)
+            result.push_back(k);
+    size_t room = size_t(keys->capacity - keys->begin);
+    if (result.size() > room)
+        result.resize(room);
+    std::copy(result.begin(), result.end(), keys->begin);
+    keys->end = keys->begin + result.size();
+}
+
+void __fastcall Find(void* db, void* edx, KeyVec* keys, int maxCount, void* constraints)
+{
+    g_find(db, edx, keys, maxCount, constraints);
+    if (g_inCreatureAsk && keys)
+        Prefer(keys, [&] { g_find(db, edx, keys, kAllMatches, constraints); });
+}
+
+void __fastcall FindByTemplate(void* db, void* edx, KeyVec* keys, int maxCount, const Key* templ, void* constraints)
+{
+    g_findByTemplate(db, edx, keys, maxCount, templ, constraints);
+    if (g_inCreatureAsk && keys)
+        Prefer(keys, [&] { g_findByTemplate(db, edx, keys, kAllMatches, templ, constraints); });
+}
+
+// The template database's two asks, hooked in its vtable once it exists (on the main thread, from the first
+// creature ask).
+void HookDatabase()
+{
+    void* db = g_db ? g_db() : nullptr;
+    if (g_dbHooked || !db)
+        return;
+    g_dbHooked = true;
+    void** vtable = *static_cast<void***>(db);
+    DWORD old = 0;
+    if (!VirtualProtect(&vtable[9], 7 * sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
+        Log("planets: the template database's vtable can't be written; creatures stay the game's choice");
+        return;
+    }
+    g_find = reinterpret_cast<FindFn>(vtable[9]);
+    g_findByTemplate = reinterpret_cast<FindByTemplateFn>(vtable[15]);
+    vtable[9] = reinterpret_cast<void*>(&Find);
+    vtable[15] = reinterpret_cast<void*>(&FindByTemplate);
+    VirtualProtect(&vtable[9], 7 * sizeof(void*), old, &old);
+    Log("planets: the template database's asks hooked (vtable slots 9 and 15)");
+}
+
+using MatchFn = int(__cdecl*)(void* out, void* record, int maxCount, void* summary, unsigned char useAll,
+                              void* constraints);
+MatchFn g_match = nullptr;
+DWORD g_lastAsk = 0;
+
+int __cdecl GetMatchingCreatureProfiles(void* out, void* record, int maxCount, void* summary, unsigned char useAll,
+                                        void* constraints)
+{
+    EnterCriticalSection(&g_lock);
+    Wanted wanted = g_creatures;
+    LeaveCriticalSection(&g_lock);
+    if (!wanted.Any())
+        return g_match(out, record, maxCount, summary, useAll, constraints);
+    HookDatabase();
+    DWORD now = GetTickCount();
+    if (now - g_lastAsk > 5000) {  // a new burst of asks: the wanted ones read again, the counts start over
+        g_creatureIds = WantedIds(wanted, kCreatureGroup);
+        g_preferred = g_asks = 0;
+    }
+    g_lastAsk = now;
+    g_inCreatureAsk = g_find != nullptr;
+    int n = g_match(out, record, maxCount, summary, useAll, constraints);
+    g_inCreatureAsk = false;
+    ++g_asks;
+    if (g_asks == 1 || g_asks % 200 == 0)
+        Log("planets: creatures: %d of %d roles asked so far got %s", g_preferred, g_asks,
+            wanted.mine ? "one of the player's own" : "a chosen one");
+    return n;
+}
+
+void Install()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    InitializeCriticalSection(&g_lock);
+    g_plantManager = reinterpret_cast<PlantManagerFn>(FindFunction("SP::PlantSpeciesManager"));
+    g_lookup = reinterpret_cast<LookupFn>(FindFunction("@FUN_00b90410@12"));
+    g_db = reinterpret_cast<DbFn>(FindFunction("SP::ObjectTemplateDB"));
+    if (!g_plantManager || !g_lookup ||
+        !HookFunction("planets", "SP::PickPlanetPlants", nullptr, reinterpret_cast<void*>(&PickPlanetPlants),
+                      reinterpret_cast<void**>(&g_pick)))
+        Log("planets: plants can't be chosen in this build (a function is missing)");
+    if (!g_db || !HookFunction("planets", "SP::cSPEditorSpeciesManager::GetMatchingCreatureProfiles", nullptr,
+                               reinterpret_cast<void*>(&GetMatchingCreatureProfiles),
+                               reinterpret_cast<void**>(&g_match)))
+        Log("planets: creatures can't be chosen in this build (a function is missing)");
+}
+
+// "mine", a list of ids, or nil, at index `at`: into `w`. False with a Lua error message on the stack otherwise.
+bool ReadWanted(lua_State* L, int at, const char* what, Wanted& w)
+{
+    w = Wanted();
+    if (lua_isnil(L, at))
+        return true;
+    if (lua_isstring(L, at) && !lua_isnumber(L, at)) {
+        if (std::string(lua_tostring(L, at)) == "mine") {
+            w.mine = true;
+            return true;
+        }
+    } else if (lua_istable(L, at)) {
+        int n = lua_objlen(L, at);
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, at, i);
+            if (!lua_isnumber(L, -1)) {
+                lua_pop(L, 1);
+                lua_pushfstring(L, "planets.populate: %s[%d] isn't a creation id (a number)", what, i);
+                return false;
+            }
+            w.ids.insert(uint32_t(lua_tonumber(L, -1)));
+            lua_pop(L, 1);
+        }
+        return true;
+    }
+    lua_pushfstring(L, "planets.populate: %s must be \"mine\", a list of creation ids, or nil", what);
+    return false;
+}
+
+std::string Describe(const Wanted& w)
+{
+    if (w.mine)
+        return "the player's own";
+    if (w.ids.empty())
+        return "the game's choice";
+    return std::to_string(w.ids.size()) + " chosen";
+}
+
+int PlanetsPopulate(lua_State* L)
+{
+    Wanted plants, creatures;
+    if (!lua_isnoneornil(L, 1)) {
+        luaL_checktype(L, 1, LUA_TTABLE);
+        lua_getfield(L, 1, "plants");
+        bool ok = ReadWanted(L, lua_gettop(L), "plants", plants);
+        if (!ok)
+            lua_error(L);
+        lua_pop(L, 1);
+        lua_getfield(L, 1, "creatures");
+        ok = ReadWanted(L, lua_gettop(L), "creatures", creatures);
+        if (!ok)
+            lua_error(L);
+        lua_pop(L, 1);
+    }
+    std::string mod = ScriptMod(L);
+    EnterCriticalSection(&g_lock);
+    g_plants = plants;
+    g_creatures = creatures;
+    g_owner = plants.Any() || creatures.Any() ? mod : "";
+    LeaveCriticalSection(&g_lock);
+    Log("planets: %s: plants: %s; creatures: %s (for planets set up from now on)", mod.c_str(),
+        Describe(plants).c_str(), Describe(creatures).c_str());
+    return 0;
+}
+
+void PushIds(lua_State* L, const std::vector<uint32_t>& ids)
+{
+    lua_createtable(L, int(ids.size()), 0);
+    for (size_t i = 0; i < ids.size(); ++i) {
+        lua_pushnumber(L, double(ids[i]));
+        lua_rawseti(L, -2, int(i + 1));
+    }
+}
+
+int PlanetsMine(lua_State* L)
+{
+    lua_createtable(L, 0, 2);
+    PushIds(L, Mine(kPlantGroup));
+    lua_setfield(L, -2, "plants");
+    PushIds(L, Mine(kCreatureGroup));
+    lua_setfield(L, -2, "creatures");
+    return 1;
+}
+
+}  // namespace
+
+void ForgetPopulate(const std::string& folder)
+{
+    EnterCriticalSection(&g_lock);
+    bool mine = !g_owner.empty() && g_owner == folder;
+    if (mine) {
+        g_plants = Wanted();
+        g_creatures = Wanted();
+        g_owner.clear();
+    }
+    LeaveCriticalSection(&g_lock);
+    if (mine)
+        Log("planets: %s turned off: plants and creatures are the game's choice again", folder.c_str());
+}
+
+void RegisterPlanets(lua_State* L)
+{
+    Install();
+    lua_newtable(L);
+    lua_pushcfunction(L, PlanetsPopulate, "populate");
+    lua_setfield(L, -2, "populate");
+    lua_pushcfunction(L, PlanetsMine, "mine");
+    lua_setfield(L, -2, "mine");
+    lua_setglobal(L, "planets");
+}
+
+}  // namespace ribosome
