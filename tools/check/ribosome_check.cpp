@@ -22,7 +22,7 @@
 
 namespace {
 
-const char* kRibosomeVersion = "0.1.0";  // keep in step with src/core/core.h
+const char* kRibosomeVersion = "0.1.1";  // keep in step with src/core/core.h
 
 std::optional<std::string> ReadFile(const std::string& path)
 {
