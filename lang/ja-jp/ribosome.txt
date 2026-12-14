@@ -3,3 +3,6 @@
 
 image_quality.tab = 画質
 screen_mode.windowed = ウィンドウ
+editor.plant_small = 小さな植物
+editor.plant_medium = 中くらいの植物
+editor.plant_large = 大きな植物

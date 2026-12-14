@@ -3,3 +3,6 @@
 
 image_quality.tab = Ποιότητα εικόνας
 screen_mode.windowed = Σε παράθυρο
+editor.plant_small = Μικρό φυτό
+editor.plant_medium = Μεσαίο φυτό
+editor.plant_large = Μεγάλο φυτό

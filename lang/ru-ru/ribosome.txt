@@ -11,3 +11,6 @@ mods.change = Изменить…
 mods.waiting = Нажмите клавишу…
 mods.default = По умолчанию: 
 screen_mode.windowed = В окне
+editor.plant_small = Маленькое растение
+editor.plant_medium = Среднее растение
+editor.plant_large = Большое растение

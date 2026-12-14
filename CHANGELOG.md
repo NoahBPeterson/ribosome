@@ -6,6 +6,9 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+**Flora editor**
+- The size list (bottom left) now reads Small plant, Medium plant and Large plant, and opening a medium or large plant shows all three sizes with the plant's own selected; before, it scrolled so only one row showed. The size is where a plant grows on a planet and how big it's drawn there: a large plant grows as a tree.
+
 ## 0.1.1
 
 A developer preview of Ribosome, a script extender for Spore. Download `ribosome-0.1.1.zip` to play with it, and `ribosome-sdk-0.1.1.zip` to write mods.

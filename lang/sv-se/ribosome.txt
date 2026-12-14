@@ -3,3 +3,6 @@
 
 image_quality.tab = Bildkvalitet
 screen_mode.windowed = Fönster
+editor.plant_small = Liten växt
+editor.plant_medium = Mellanstor växt
+editor.plant_large = Stor växt

@@ -252,13 +252,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       Maxis shipped none of its parts' models; Ribosome builds them, their textures, a start plant and the menu
       from the game's own packages the first time the game starts with the mod (`src/flora`, 2.5 s under
       CrossOver, then cached in `ribosome/cache/`), so nothing of the game's ships with it. Seen under CrossOver
-      (2026-12-12): parts placed and removed, painted, tinted in build mode, saved and reopened. Not yet: Windows,
-      Galactic Adventures, the plants used in the game
+      (2026-12-12): parts placed and removed, painted, tinted in build mode, saved and reopened. The size list
+      (small, medium, large; `editor.fixPlantSizes`) reads in words and shows all three sizes when a plant opens;
+      seen (2026-12-14): a plant saved as large, reopened as large, and grown at tree size on a new creature-stage
+      planet in a large plant's place. Not yet: Windows, Galactic Adventures
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the
-      player's 7 plants (in EditorSaves.package, a DBPF 3.0 file) found, the planet's 3 large plants replaced by
-      them, and two chosen creatures given the roles they fit. Not yet: Galactic Adventures, Windows, a save
+      player's 7 plants (in EditorSaves.package, a DBPF 3.0 file) found, the planet's 3 small plants replaced by
+      them (all 7 are small), and two chosen creatures given the roles they fit. Not yet: Galactic Adventures, Windows, a save
       reloaded, the space stage's planets
 - [ ] Autosave
 - [ ] Others, with credit, where their licenses allow

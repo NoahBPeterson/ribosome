@@ -130,6 +130,8 @@ void StartCombatEvents(const GameBuild& build);
 void StartEditorEvents(const GameBuild& build);
 int EditorOpen(lua_State* L);  // editor.open (editor.cpp)
 void WatchCreateButtons();
+int EditorFixPlantSizes(lua_State* L);  // editor.fixPlantSizes (editor.cpp)
+void EditorFrame();  // each frame: the plant editor's size list (editor.cpp)
 int EditorFixFloraPaint(lua_State* L);  // editor.fixFloraPaint (editor.cpp)     // editor.createButton: hooks the Create menu's button handler once (editor.cpp)
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).

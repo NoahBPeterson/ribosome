@@ -3,3 +3,6 @@
 
 image_quality.tab = Képminőség
 screen_mode.windowed = Ablakos
+editor.plant_small = Kis növény
+editor.plant_medium = Közepes növény
+editor.plant_large = Nagy növény

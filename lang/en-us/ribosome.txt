@@ -14,3 +14,6 @@ mods.plugin = Plugin
 mods.on_restart = On after a restart
 mods.off_restart = Off after a restart
 screen_mode.windowed = Windowed
+editor.plant_small = Small plant
+editor.plant_medium = Medium plant
+editor.plant_large = Large plant

@@ -3,3 +3,6 @@
 
 image_quality.tab = Billedkvalitet
 screen_mode.windowed = Vindue
+editor.plant_small = Lille plante
+editor.plant_medium = Mellemstor plante
+editor.plant_large = Stor plante

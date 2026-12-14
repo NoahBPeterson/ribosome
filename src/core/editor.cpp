@@ -24,7 +24,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <iterator>
+#include <string>
+#include <vector>
 #include <cstring>
 
 #include "lua.h"
@@ -375,6 +379,142 @@ int EditorOpen(lua_State* L)
     return 1;
 }
 
+
+// editor.fixPlantSizes: the plant editor's size list (small, medium, large), as Maxis left it. SP::cSPEditorUI::Init
+// fills a list box (window 0xd0353720, grid 0x503517b0) with the editor's model types when it has more than one
+// (only the plant editor's setup has: FloraSmall, FloraMedium, FloraLarge), each row's value its type. The game
+// sets the model's type from a clicked row (seen in the game, 2026-12-14: a plant saved after clicking the third
+// row was large), but nothing in the editor changes, the rows read "FloraSmall", and opening a medium or large
+// plant scrolls the list so that only its row shows, under a scroll bar. Ribosome gives the rows words (each row's
+// value set again after: new text clears it, and a plant saved with a cleared row has no type at all) and,
+// once the list has scrolled, scrolls it back to show all three. The type decides where a plant grows (a planet
+// takes plants of each size) and how big it is drawn there.
+// From the shipped code (both builds: the fields by the functions that use them, the functions by name):
+//   SP::cSPEditorUI::Init(app, int, uint, int) thiscall, ret 0x10: ui +0x5c the editor, +0x74 the IWinGrid
+//   SP::cSPEditorUI::Shutdown() thiscall, ret
+//   editor +0x334/+0x338 the model types (vector of uint32; Init lists them), +0x98 the model, model +0x58 its
+//     type (cAppModeEditorBase gives a model of type 0 the first of the list)
+//   IWinGrid (EA::UTFWinControls::WinGrid vtable 0x01442bd0): 5 Refresh(), 30 ScrollCellsVertically(rows),
+//     105 SetCellTextValue(col, row, text, 0, 1, 0) and 112 SetCellExtraData(col, row, value) as Init calls them
+namespace {
+
+using UiInitFn = bool(__fastcall*)(void* self, void* edx, void* app, int a2, unsigned a3, int a4);
+using UiShutdownFn = void(__fastcall*)(void* self, void* edx);
+UiInitFn g_uiInit = nullptr;
+UiShutdownFn g_uiShutdown = nullptr;
+void* volatile g_sizeUi = nullptr;  // the editor UI whose list is a plant's sizes, while it is up
+int g_sizeRow = -2;                 // the row last seen selected; -2: not yet synced with the model
+
+constexpr uintptr_t kUiEditor = 0x5c, kUiGrid = 0x74, kEditorModel = 0x98, kModelType = 0x58;
+constexpr uintptr_t kTypesBegin = 0x334, kTypesEnd = 0x338;
+constexpr uint32_t kPlantSizes[3] = {0xbcd73e89, 0xb8669ec9, 0x37148141};  // FloraSmall, Medium, Large
+
+std::wstring WideWord(const char* key, const char* english)
+{
+    const char* s = Word("ribosome", key, english);
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1)
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, &w[0], n);
+    return w;
+}
+
+// The editor's model types, when they are the plant sizes; empty otherwise.
+std::vector<uint32_t> SizeTypes(uintptr_t editor)
+{
+    std::vector<uint32_t> types;
+    uintptr_t b = Field<uintptr_t>(editor, kTypesBegin, 0), e = Field<uintptr_t>(editor, kTypesEnd, 0);
+    if (!b || e < b || e - b > 16 * 4)
+        return {};
+    for (uintptr_t p = b; p < e; p += 4)
+        types.push_back(Field<uint32_t>(p, 0, 0));
+    bool plants = types.size() > 1;
+    for (uint32_t t : types)
+        plants = plants && std::find(std::begin(kPlantSizes), std::end(kPlantSizes), t) != std::end(kPlantSizes);
+    return plants ? types : std::vector<uint32_t>{};
+}
+
+bool __fastcall UiInit(void* self, void* edx, void* app, int a2, unsigned a3, int a4)
+{
+    bool ok = g_uiInit(self, edx, app, a2, a3, a4);
+    uintptr_t ui = reinterpret_cast<uintptr_t>(self);
+    void* grid = Field<void*>(ui, kUiGrid, nullptr);
+    std::vector<uint32_t> types = SizeTypes(Field<uintptr_t>(ui, kUiEditor, 0));
+    if (ok && grid && !types.empty()) {
+        static const char* const keys[3] = {"editor.plant_small", "editor.plant_medium", "editor.plant_large"};
+        static const char* const english[3] = {"Small plant", "Medium plant", "Large plant"};
+        for (size_t row = 0; row < types.size(); ++row) {
+            int i = int(std::find(std::begin(kPlantSizes), std::end(kPlantSizes), types[row]) - std::begin(kPlantSizes));
+            std::wstring text = WideWord(keys[i], english[i]);
+            Virtual<void>(grid, 105, 0, int(row), text.c_str(), 0, 1, 0);
+            Virtual<void>(grid, 112, 0, int(row), reinterpret_cast<void*>(uintptr_t(types[row])));  // new text, new cell
+        }
+        g_sizeRow = -2;
+        g_sizeUi = self;
+    }
+    return ok;
+}
+
+void __fastcall UiShutdown(void* self, void* edx)
+{
+    if (self == g_sizeUi)
+        g_sizeUi = nullptr;
+    g_uiShutdown(self, edx);
+}
+
+}  // namespace
+
+// Each frame, on the game's thread (d3dhooks.cpp's AfterPresent): a second after the editor has given the model its
+// type (by then the list has scrolled to the plant's row), scroll the list back to its first row; then log the size
+// the player picks.
+void EditorFrame()
+{
+    void* self = g_sizeUi;
+    if (!self)
+        return;
+    uintptr_t ui = reinterpret_cast<uintptr_t>(self), editor = Field<uintptr_t>(ui, kUiEditor, 0);
+    void* grid = Field<void*>(ui, kUiGrid, nullptr);
+    uintptr_t model = Field<uintptr_t>(editor, kEditorModel, 0);
+    std::vector<uint32_t> types = SizeTypes(editor);
+    uint32_t type = Field<uint32_t>(model, kModelType, 0);
+    if (!grid || !model || types.empty() || !type)
+        return;  // not yet: the editor gives the model its type after the UI is up
+    static const char* const kNames[3] = {"small", "medium", "large"};
+    int own = int(std::find(types.begin(), types.end(), type) - types.begin());
+    if (own >= int(types.size()) || own == g_sizeRow)
+        return;
+    static DWORD since = 0;
+    if (g_sizeRow == -2 && since == 0)
+        since = GetTickCount();
+    if (g_sizeRow == -2 && GetTickCount() - since < 1000)
+        return;
+    since = 0;
+    int i = int(std::find(std::begin(kPlantSizes), std::end(kPlantSizes), type) - std::begin(kPlantSizes));
+    if (g_sizeRow == -2) {
+        Virtual<bool>(grid, 30, -16);  // ScrollCellsVertically: back to the first row
+        Virtual<bool>(grid, 5);        // Refresh
+        Log("editor: the plant's size list shows all three sizes (this plant is %s)", kNames[i]);
+    } else {
+        Log("editor: the plant is now %s", kNames[i]);
+    }
+    g_sizeRow = own;
+}
+
+int EditorFixPlantSizes(lua_State* L)
+{
+    static int done = -1;
+    if (done < 0) {
+        bool a = HookFunction("ribosome (plant sizes)", "SP::cSPEditorUI::Init", nullptr, reinterpret_cast<void*>(&UiInit),
+                              reinterpret_cast<void**>(&g_uiInit));
+        bool b = a && HookFunction("ribosome (plant sizes)", "SP::cSPEditorUI::Shutdown", nullptr,
+                                   reinterpret_cast<void*>(&UiShutdown), reinterpret_cast<void**>(&g_uiShutdown));
+        done = a && b ? 1 : 0;
+        if (!done)
+            Log("editor: the editor's UI functions weren't found in this build; plants stay small");
+    }
+    lua_pushboolean(L, done == 1);
+    return 1;
+}
 
 void StartEditorEvents(const GameBuild&)
 {

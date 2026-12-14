@@ -11,3 +11,6 @@ mods.change = Cambia…
 mods.waiting = Premi un tasto…
 mods.default = Predefinito: 
 screen_mode.windowed = In finestra
+editor.plant_small = Pianta piccola
+editor.plant_medium = Pianta media
+editor.plant_large = Pianta grande

@@ -13,5 +13,6 @@ local function open()
 end
 
 editor.fixFloraPaint()   -- the plants' own paint path never shipped: paint them as creatures are
+editor.fixPlantSizes()   -- the size list (small, medium, large): words for its rows, all three shown on opening
 editor.createButton(BUTTON, open)
 input.bind("Ctrl+Shift+F", open)

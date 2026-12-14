@@ -281,6 +281,11 @@ declare editor: {
     --- Make plants paint: the game gives them a paint path whose shaders never shipped (a painted plant draws black);
     --- this sends them through the creature's. True once done; false when the game's code isn't as expected.
     fixFloraPaint: () -> boolean,
+    --- Make the plant editor's size list (small, medium, large) readable: the rows get words instead of "FloraSmall",
+    --- and a medium or large plant opens with all three sizes showing (the game scrolls the list so only the plant's
+    --- row shows). The size is where a plant grows on a planet and how big it is drawn there. True once hooked; false
+    --- when the game's code isn't found.
+    fixPlantSizes: () -> boolean,
 }
 
 --- A switch of app mode, for game.on("modeChanged").

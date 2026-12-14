@@ -11,3 +11,6 @@ mods.change = Changer…
 mods.waiting = Appuyez sur une touche…
 mods.default = Par défaut : 
 screen_mode.windowed = Fenêtré
+editor.plant_small = Petite plante
+editor.plant_medium = Plante moyenne
+editor.plant_large = Grande plante

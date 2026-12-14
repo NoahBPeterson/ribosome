@@ -18,7 +18,7 @@
 //   plants. The hook changes `out` after the draw: each plant of a size the wanted plants have is replaced by a
 //   wanted one of that size (in a random order, each used once before any repeats). A plant's size: the species
 //   the manager has for its key (0x00b90410, thiscall), whose profile (+0xa0) holds the plant type at +0x57c
-//   (0xbcd73e89 large, 0xb8669ec9 medium, 0x37148141 small). Plant keys are (instance, 0x438f6347, 0x40666200).
+//   (0xbcd73e89 small, 0xb8669ec9 medium, 0x37148141 large: the model types FloraSmall, FloraMedium, FloraLarge). Plant keys are (instance, 0x438f6347, 0x40666200).
 //
 // Creatures. Each role of the planet's ecosystem (a species archetype: diet, size, epic, ...) asks
 //   SP::cSPEditorSpeciesManager::GetMatchingCreatureProfiles (0x004d2200, cdecl: out, record, maxCount, summary,

@@ -11,3 +11,6 @@ mods.change = Wijzigen…
 mods.waiting = Druk op een toets…
 mods.default = Standaard: 
 screen_mode.windowed = Venster
+editor.plant_small = Kleine plant
+editor.plant_medium = Middelgrote plant
+editor.plant_large = Grote plant

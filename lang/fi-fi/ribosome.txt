@@ -3,3 +3,6 @@
 
 image_quality.tab = Kuvanlaatu
 screen_mode.windowed = Ikkunoitu
+editor.plant_small = Pieni kasvi
+editor.plant_medium = Keskikokoinen kasvi
+editor.plant_large = Suuri kasvi

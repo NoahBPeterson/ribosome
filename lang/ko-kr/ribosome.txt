@@ -3,3 +3,6 @@
 
 image_quality.tab = 화질
 screen_mode.windowed = 창 모드
+editor.plant_small = 작은 식물
+editor.plant_medium = 중간 식물
+editor.plant_large = 큰 식물

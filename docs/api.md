@@ -42,6 +42,7 @@ description of the API (editors and `ribosome-check` read the same file). Don't 
 - **`editor.open`** `(config: string | number, model: string?) -> (boolean, string?)`: Open an editor on a new creation: a config name ("creature", "building", "flora", ...; see EditorEvent.config) or its id. Returns true, or false and why not. It switches app mode, so call it from the galaxy screen or a game, not from inside another editor. `model`, "GROUP!INSTANCE.TYPE" in hex, opens that creation instead of a new one.
 - **`editor.createButton`** `(id: number, handler: () -> ()) -> Connection`: Call `handler` when the player clicks the button with control id `id` in the galaxy screen's Create menu: a button the mod's own layout adds there (the game's buttons keep their own behaviour).
 - **`editor.fixFloraPaint`** `() -> boolean`: Make plants paint: the game gives them a paint path whose shaders never shipped (a painted plant draws black); this sends them through the creature's. True once done; false when the game's code isn't as expected.
+- **`editor.fixPlantSizes`** `() -> boolean`: Make the plant editor's size list (small, medium, large) readable: the rows get words instead of "FloraSmall", and a medium or large plant opens with all three sizes showing (the game scrolls the list so only the plant's row shows). The size is where a plant grows on a planet and how big it is drawn there. True once hooked; false when the game's code isn't found.
 
 ### `settings`
 

@@ -3,3 +3,6 @@
 
 image_quality.tab = คุณภาพของภาพ
 screen_mode.windowed = หน้าต่าง
+editor.plant_small = พืชขนาดเล็ก
+editor.plant_medium = พืชขนาดกลาง
+editor.plant_large = พืชขนาดใหญ่

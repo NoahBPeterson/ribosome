@@ -3,3 +3,6 @@
 
 image_quality.tab = Kvalita obrazu
 screen_mode.windowed = V okně
+editor.plant_small = Malá rostlina
+editor.plant_medium = Střední rostlina
+editor.plant_large = Velká rostlina
