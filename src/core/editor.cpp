@@ -627,7 +627,7 @@ bool __cdecl TestBounds(void* resource, uint32_t* flags)
     float high = 0, low = 0, far2 = 0;
     for (uintptr_t b = Field<uintptr_t>(r, 0x98, 0), e = Field<uintptr_t>(r, 0x9c, 0); b && b < e; b += 0x1d8) {
         float x = Field<float>(b, 0x14, 0.0f), y = Field<float>(b, 0x18, 0.0f), z = Field<float>(b, 0x1c, 0.0f);
-        high = std::max(high, z), low = std::min(low, z), far2 = std::max(far2, x * x + y * y);
+        high = (std::max)(high, z), low = (std::min)(low, z), far2 = (std::max)(far2, x * x + y * y);
     }
     if (low < -1.9f)  // the lowest and highest as in flora_build.cpp's Setup
         g_boundsProblem = "editor.bounds_low", g_boundsEnglish = "This plant can't be saved: a part is too far below the ground";
