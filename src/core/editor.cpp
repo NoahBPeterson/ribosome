@@ -25,6 +25,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <iterator>
 #include <map>
@@ -604,6 +605,42 @@ void FruitFrame(uintptr_t editor, uintptr_t model, uint32_t size)
     }
 }
 
+// SP::cSPEditorModelValidity::TestBounds (0x004ef190, cdecl: the creation's resource, flags): no part above the
+// setup's highest (0x2704959d), below its lowest (0x44c7f29f) or further from the middle than half its width
+// (0x700db77d), unless the part's own list lets it (0x538a895). What fails it the game calls "The creation cannot be
+// loaded", on Save; for a plant, Ribosome says which it was.
+using BoundsFn = bool(__cdecl*)(void* resource, uint32_t* flags);
+BoundsFn g_testBounds = nullptr;
+const char* g_boundsProblem = nullptr;  // one of Ribosome's words, from the last test of a plant
+const char* g_boundsEnglish = "";
+
+bool __cdecl TestBounds(void* resource, uint32_t* flags)
+{
+    bool ok = g_testBounds(resource, flags);
+    uintptr_t r = reinterpret_cast<uintptr_t>(resource);
+    if (!r || std::find(std::begin(kPlantSizes), std::end(kPlantSizes), Field<uint32_t>(r, 0x18, 0)) == std::end(kPlantSizes))
+        return ok;
+    const char* before = g_boundsProblem;
+    g_boundsProblem = nullptr;
+    if (ok)
+        return ok;
+    float high = 0, low = 0, far2 = 0;
+    for (uintptr_t b = Field<uintptr_t>(r, 0x98, 0), e = Field<uintptr_t>(r, 0x9c, 0); b && b < e; b += 0x1d8) {
+        float x = Field<float>(b, 0x14, 0.0f), y = Field<float>(b, 0x18, 0.0f), z = Field<float>(b, 0x1c, 0.0f);
+        high = std::max(high, z), low = std::min(low, z), far2 = std::max(far2, x * x + y * y);
+    }
+    if (low < -1.9f)  // the lowest and highest as in flora_build.cpp's Setup
+        g_boundsProblem = "editor.bounds_low", g_boundsEnglish = "This plant can't be saved: a part is too far below the ground";
+    else if (high > 24.0f)
+        g_boundsProblem = "editor.bounds_high", g_boundsEnglish = "This plant can't be saved: a part is too high";
+    else
+        g_boundsProblem = "editor.bounds_far", g_boundsEnglish = "This plant can't be saved: a part is too far out from the middle";
+    if (g_boundsProblem != before)
+        Log("editor: the plant is out of bounds (%s): parts from %.2f to %.2f high, up to %.2f from the middle",
+            g_boundsProblem, low, high, sqrtf(far2));
+    return ok;
+}
+
 using DoCommandFn = bool(__fastcall*)(void* self, void* edx, int command);
 DoCommandFn g_doCommand = nullptr;
 constexpr int kCommandSave = 257, kCommandSaveAndQuit = 258;
@@ -637,7 +674,10 @@ bool __fastcall DoCommand(void* self, void* edx, int command)
             Log("editor: saving a plant creatures can't eat from, as asked: %s", text.c_str());
         }
     }
-    return g_doCommand(self, edx, command);
+    bool did = g_doCommand(self, edx, command);
+    if (self && self == g_sizeUi && (command == kCommandSave || command == kCommandSaveAndQuit) && g_boundsProblem)
+        ShowNotice(Word("ribosome", g_boundsProblem, g_boundsEnglish), 10);
+    return did;
 }
 
 // SP::cAppModeEditorBase::OnMouseUp (0x0058b650): on release the editor selects the pressed part through
@@ -690,6 +730,23 @@ bool __fastcall OnMouseUp(void* self, void* edx, unsigned button, float x, float
         }
     }
     return g_mouseUp(self, edx, button, x, y, state);
+}
+
+// SP::cAppModeEditorBase::OnMouseWheel (0x005858f0): in build mode the editor keeps every turn of the wheel, to scale
+// parts, even with no part under the mouse, so the camera (which has its own wheel code) never zooms. For a plant,
+// a turn with no part or handle under the mouse, and none being dragged, goes on to the camera.
+constexpr size_t kMovingPart = 0xd0, kActivePart = 0xcc, kActiveHandle = 0xe4;
+using MouseWheelFn = bool(__fastcall*)(void* self, void* edx, int delta, float x, float y, unsigned state, int again);
+MouseWheelFn g_mouseWheel = nullptr;
+
+bool __fastcall OnMouseWheel(void* self, void* edx, int delta, float x, float y, unsigned state, int again)
+{
+    uintptr_t editor = reinterpret_cast<uintptr_t>(self);
+    if (g_limbsOn && editor && Field<int>(editor, kEditorMode, -1) == 0 && !SizeTypes(editor).empty() &&
+        !Field<uintptr_t>(editor, kActivePart, 0) && !Field<uintptr_t>(editor, kMovingPart, 0) &&
+        !Field<uintptr_t>(editor, kActiveHandle, 0))
+        return false;
+    return g_mouseWheel(self, edx, delta, x, y, state, again);
 }
 
 // SP::cBaker::BuildSkinMesh (0x004142e0): the tessellator refuses a grid of 256 or more cells along any axis, and
@@ -769,6 +826,9 @@ int EditorCheckPlantFruit(lua_State* L)
                    : 0;
         if (!done)
             Log("editor: the editor's command function wasn't found in this build; no fruit check");
+        else
+            HookFunction("ribosome (plant bounds)", "SP::cSPEditorModelValidity::TestBounds", nullptr,
+                         reinterpret_cast<void*>(&TestBounds), reinterpret_cast<void**>(&g_testBounds));
     }
     g_fruitOn = done == 1;
     lua_pushboolean(L, done == 1);
@@ -789,6 +849,9 @@ int EditorFixPlantLimbs(lua_State* L)
         if (done && !HookFunction("ribosome (tall plants' skin)", "SP::cBaker::BuildSkinMesh", nullptr,
                                   reinterpret_cast<void*>(&BuildTallSkin), reinterpret_cast<void**>(&g_buildSkin)))
             Log("editor: the skin builder wasn't found in this build; a very tall plant may show a shorter skin");
+        if (done && !HookFunction("ribosome (plant zoom)", "SP::cAppModeEditorBase::OnMouseWheel", nullptr,
+                                  reinterpret_cast<void*>(&OnMouseWheel), reinterpret_cast<void**>(&g_mouseWheel)))
+            Log("editor: the editor's wheel function wasn't found in this build; the wheel won't zoom a plant");
         if (!done)
             Log("editor: the editor's mouse function wasn't found in this build; a plant's branches can't be selected");
     }

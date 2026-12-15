@@ -135,6 +135,7 @@ def cube(h=0.25):
 # the editor's setup, with skin effects that exist (Maxis's flora ones, da39af7c fee8b97f 3bb13255, never shipped:
 # painting with them leaves the plant invisible); the creature editor's defaults instead
 items.append((0x00b1b104, 0x40600100, 0x1c7eca95, open(os.path.join(DATA, 'setup.prop'), 'rb').read()))
+items.append((0x00b1b104, 0x40410100, 0xef076725, open(os.path.join(DATA, 'camera.prop'), 'rb').read()))
 # the flora paint themes name skin-effect scripts that never shipped: give each a creature theme's of its kind
 for k, b in pickle.load(open(os.path.join(DATA, 'themes.pkl'), 'rb')).items():
     items.append((0x00b1b104, 0x406a0200, k, b))

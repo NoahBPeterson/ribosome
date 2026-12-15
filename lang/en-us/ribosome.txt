@@ -23,3 +23,6 @@ editor.fruit_high = Creatures need at least 3 fruit low on a small plant, within
 editor.fruit_underground = A fruit is underground, out of creatures' reach
 editor.fruit_planets = Planet Species won't put this plant on planets
 editor.fruit_again = Save again to save it anyway
+editor.bounds_high = This plant can't be saved: a part is too high
+editor.bounds_far = This plant can't be saved: a part is too far out from the middle
+editor.bounds_low = This plant can't be saved: a part is too far below the ground

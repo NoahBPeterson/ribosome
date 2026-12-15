@@ -40,10 +40,17 @@ def setup(game):
     b = bytearray(game.get(0x00b1b104, 0x40600100, 0x1c7eca95))
     for old, new in SKIN_EFFECTS:
         o = struct.pack('>I', old); assert b.count(o) == 1; i = b.find(o); b[i:i + 4] = struct.pack('>I', new)
-    for pid, val in ((0x2704959d, 8.0), (0x700db77d, 10.0)):
+    for pid, val in ((0x2704959d, 24.0), (0x700db77d, 34.0), (0x44c7f29f, -1.9)):
         tag = struct.pack('>IHH', pid, 0x0d, 0); i = b.find(tag); assert i > 0
         struct.pack_into('>f', b, i + 8, val)
     return prop.build([e for e in prop.entries(bytes(b)) if e[0] not in (0x711306cd, 0x711306ce)])
+
+# the editor's camera (40410100!ef076725): how far out it goes, 40 in the game's
+def camera(game):
+    b = bytearray(game.get(0x00b1b104, 0x40410100, 0xef076725))
+    i = b.find(struct.pack('>IHH', 0x00fe2437, 0x0d, 0)); assert i > 0
+    struct.pack_into('>f', b, i + 8, 60.0)
+    return bytes(b)
 
 # the start plant (40666200!f10a0001): the editor's own template, paintBuddy (de727fa9), renamed and with the same skin
 # effects, and a name record (a shipped plant's, 0695f435, with the instance changed)
@@ -109,7 +116,7 @@ def inputs(data):
     tmpl, name = start(game)
     return {'floraparts.pkl': parts, 'have.pkl': have, 'lods.pkl': lods, 'themes.pkl': themes(game),
             'filters.pkl': filters(game),
-            'setup.prop': setup(game), 'start.438f6347': tmpl, 'start.030bdee3': name,
+            'setup.prop': setup(game), 'camera.prop': camera(game), 'start.438f6347': tmpl, 'start.030bdee3': name,
             't_6a6d84cc.rw4': game.get(0x2f4e681b, 0x40606000, 0x6a6d84cc),
             'lay_52c07413.spui': game.get(0x250fe9a2, 0x40464200, 0x52c07413)}
 

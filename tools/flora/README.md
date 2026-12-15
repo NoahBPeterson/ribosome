@@ -44,6 +44,7 @@ each change made by recipe:
 | `themes.pkl` | the flora paint themes (406a0200), skin effects replaced |
 | `filters.pkl` | the Sporepedia's filter lists that left plants out (cc489c6f), plants added |
 | `setup.prop` | the editor's setup (40600100!1c7eca95), skin effects replaced, bounds raised |
+| `camera.prop` | the editor's camera (40410100!ef076725), able to go further out |
 | `start.438f6347`, `start.030bdee3` | the start plant and its name record |
 | `t_6a6d84cc.rw4` | the creature part the models are built around (40606000!6a6d84cc) |
 | `lay_52c07413.spui` | the galaxy screen's layout (40464200!52c07413) |

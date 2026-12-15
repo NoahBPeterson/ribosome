@@ -1644,7 +1644,9 @@ Bytes Setup(Game& game)
             Throw("the flora editor's setup isn't the one this build knows");
         for (int k = 0; k < 4; ++k) b[i + k] = uint8_t(se[1] >> (24 - 8 * k));
     }
-    const std::pair<uint32_t, float> bounds[] = {{0x2704959d, 8.0f}, {0x700db77d, 10.0f}};
+    const std::pair<uint32_t, float> bounds[] = {
+        {0x2704959d, 24.0f}, {0x700db77d, 34.0f}, {0x44c7f29f, -1.9f}};  // the shipped trees: up to 22.7 tall, 16.4
+    // from the middle, and most shipped plants have parts below the ground, down to -1.67
     for (auto& [pid, val] : bounds) {
         uint8_t tag[8] = {uint8_t(pid >> 24), uint8_t(pid >> 16), uint8_t(pid >> 8), uint8_t(pid), 0, 0x0d, 0, 0};
         size_t i = FindBytes(b, tag, 8);
@@ -1659,6 +1661,21 @@ Bytes Setup(Game& game)
         if (e.first != 0x711306cd && e.first != 0x711306ce)
             kept.push_back(e);
     return BuildProps(kept);
+}
+
+// The plant editor's camera: how far out it goes (40 in the game's), so a tree of the tallest size fits.
+Bytes Camera(Game& game)
+{
+    Bytes b = game.Need(0x00b1b104, 0x40410100, 0xef076725);
+    const uint8_t tag[8] = {0x00, 0xfe, 0x24, 0x37, 0, 0x0d, 0, 0};
+    size_t i = FindBytes(b, tag, 8);
+    if (i == size_t(-1) || i + 12 > b.size())
+        Throw("the flora editor's camera isn't the one this build knows");
+    const float out = 60.0f;
+    uint32_t u;
+    memcpy(&u, &out, 4);
+    for (int k = 0; k < 4; ++k) b[i + 8 + k] = uint8_t(u >> (24 - 8 * k));
+    return b;
 }
 
 void Replace(std::string& s, const std::string& from, const std::string& to)
@@ -1917,6 +1934,7 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
         items.push_back({Key{0x030bdee3, 0x40666200, inst}, nm});
     }
     items.push_back({Key{kProp, 0x40600100, 0x1c7eca95}, Setup(game)});
+    items.push_back({Key{kProp, 0x40410100, 0xef076725}, Camera(game)});
     for (auto& [k, b] : Themes(game)) items.push_back({Key{kProp, 0x406a0200, k}, b});
     items.push_back({Key{0x250fe9a2, 0x40464200, 0x52c07413}, CreateMenu(game.Need(0x250fe9a2, 0x40464200, 0x52c07413))});
     for (auto& [k, b] : Filters(game)) items.push_back({Key{kProp, kFilters, k}, b});

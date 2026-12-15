@@ -265,6 +265,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       drawn-out part; the skin now reaches full height (builds over the tessellator's 256 cells were refused, so
       it stayed short), in the editor and in the saved picture. Known: in a plant's Sporepedia picture, a leaf's
       see-through parts cut a hole in the stalk behind it.
+      Size and zoom: seen (2026-12-15) in Spore and Galactic Adventures: Maxis's Lingulus (parts from -0.38 to 17.3
+      high) opened, seen whole, zoomed with the wheel, renamed and saved. Not yet: the notice for a plant past the
+      limits, and the models planets need for a tree that tall.
       Sporepedia (`editor.fixPlantSporepedia`, and filter lists built into the package; from Flora Editor
       Reconstruction): seen (2026-12-15): the player's 7 plants in My Creations, a saved plant reopened with Edit as
       it was saved, deleted (its 5 records gone from EditorSaves.package, the other 45 kept, still gone after a

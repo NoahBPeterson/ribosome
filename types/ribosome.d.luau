@@ -299,6 +299,7 @@ declare editor: {
     --- handles show, to make it longer or shorter. The game never selects a limb that grows from a plant's root.
     --- Also keeps a very tall plant's skin at its full height, where the game would keep a shorter one.
     --- (The fix is Flora Editor Reconstruction's, MIT.) Returns false when this build's editor wasn't found.
+    --- Also lets the mouse wheel zoom when it isn't on a part.
     fixPlantLimbs: () -> boolean,
     --- Let the Sporepedia edit and delete plants; the game greys out Edit for a plant and its Delete does nothing.
     --- (Both fixes are Flora Editor Reconstruction's, MIT.) Returns false when either wasn't found in this build.

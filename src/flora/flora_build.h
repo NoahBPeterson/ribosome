@@ -13,7 +13,7 @@
 namespace flora {
 
 // Bumped when the build's output changes, so a package built by an older Ribosome is built again.
-constexpr int kBuildVersion = 3;
+constexpr int kBuildVersion = 4;
 
 // open(name) opens one of the game's packages ("PatchData.package", "Spore_Game.package", "Spore_Graphics.package",
 // "Spore_Content.package") for reading; the build closes it. It also asks for Galactic Adventures'
