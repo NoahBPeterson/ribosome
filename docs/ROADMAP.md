@@ -247,9 +247,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       checkbox with a drop-down (Full Screen, Borderless, Windowed; the game's own option underneath), applied
       when the player accepts. Seen under CrossOver (2026-12-13): picking Borderless and accepting covered the
       screen. Not yet seen filling a Windows screen
-- [~] Flora editor (`mods/flora-editor`): Spore's unreleased plant editor, opened from a Plant button Ribosome adds
-      to the galaxy screen's Create menu (`editor.createButton`), with its paint fixed (`editor.fixFloraPaint`).
-      Maxis shipped none of its parts' models; Ribosome builds them, their textures, a start plant and the menu
+- [~] Flora editor (`mods/flora-editor`): Spore's unreleased plant editor, opened from Small, Medium and Large Plant
+      buttons Ribosome adds to the galaxy screen's Create menu (`editor.createButton`, with hover titles), with its paint fixed (`editor.fixFloraPaint`).
+      Maxis shipped none of its parts' models; Ribosome builds them, their textures, a start plant of each size and the menu
       from the game's own packages the first time the game starts with the mod (`src/flora`, 2.5 s under
       CrossOver, then cached in `ribosome/cache/`), so nothing of the game's ships with it. Seen under CrossOver
       (2026-12-12): parts placed and removed, painted, tinted in build mode, saved and reopened. The size list

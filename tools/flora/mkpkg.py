@@ -103,8 +103,13 @@ for inst, raw in got.items():
 out = DATA   # the reference build, to compare with Ribosome's (src/flora; compare.py)
 # a new plant: just the root, the part every other one grows from (the editor's own template fails to load)
 items.append((0x2f4e681b, 0x40606000, ROOTKEY[0], rw4.part(TEMPLATE, *gen.dome())))   # the root's base
-items.append((0x438f6347, 0x40666200, 0xf10a0001, open(os.path.join(DATA, 'start.438f6347'), 'rb').read()))
-items.append((0x030bdee3, 0x40666200, 0xf10a0001, open(os.path.join(DATA, 'start.030bdee3'), 'rb').read()))  # its name record
+# a start plant of each size (the model's type): small, medium, large; each with its name record
+start = open(os.path.join(DATA, 'start.438f6347'), 'rb').read()
+assert b'<modeltype>0xbcd73e89</modeltype>' in start
+for inst, mtype in ((0xf10a0001, b'0xbcd73e89'), (0xf10a0005, b'0xb8669ec9'), (0xf10a0006, b'0x37148141')):
+    items.append((0x438f6347, 0x40666200, inst, start.replace(b'<modeltype>0xbcd73e89<', b'<modeltype>' + mtype + b'<')))
+    name = bytearray(open(os.path.join(DATA, 'start.030bdee3'), 'rb').read()); name[0x14:0x18] = struct.pack('>I', inst)
+    items.append((0x030bdee3, 0x40666200, inst, bytes(name)))
 def roundtrip():
     d = open(os.path.join(DATA, 't_6a6d84cc.rw4'), 'rb').read(); S = rw4.sections(d)
     vb = next(x for x in S if x['tc'] == 0x20005); ib = next(x for x in S if x['tc'] == 0x20007)
@@ -133,7 +138,7 @@ items.append((0x00b1b104, 0x40600100, 0x1c7eca95, open(os.path.join(DATA, 'setup
 # the flora paint themes name skin-effect scripts that never shipped: give each a creature theme's of its kind
 for k, b in pickle.load(open(os.path.join(DATA, 'themes.pkl'), 'rb')).items():
     items.append((0x00b1b104, 0x406a0200, k, b))
-# the galaxy screen's Create menu with a seventh button (mkbutton.py; its clicks: init.luau's editor.createButton)
+# the galaxy screen's Create menu with a button for each size (mkbutton.py; its clicks: init.luau's editor.createButton)
 import mkbutton
 items.append((0x250fe9a2, 0x40464200, 0x52c07413, mkbutton.build(open(os.path.join(DATA, 'lay_52c07413.spui'), 'rb').read())))
 dbpf.write(os.path.join(out, 'flora.package'), items)

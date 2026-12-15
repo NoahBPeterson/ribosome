@@ -130,6 +130,7 @@ void StartCombatEvents(const GameBuild& build);
 void StartEditorEvents(const GameBuild& build);
 int EditorOpen(lua_State* L);  // editor.open (editor.cpp)
 void WatchCreateButtons();
+void SetCreateButtonTitle(unsigned id, const char* utf8);  // editor.createButton's title (editor.cpp)
 int EditorFixPlantSizes(lua_State* L);  // editor.fixPlantSizes (editor.cpp)
 void EditorFrame();  // each frame: the plant editor's size list (editor.cpp)
 int EditorFixFloraPaint(lua_State* L);  // editor.fixFloraPaint (editor.cpp)     // editor.createButton: hooks the Create menu's button handler once (editor.cpp)
@@ -247,7 +248,8 @@ bool StartBoneCapture(unsigned vertices);
 // thread, finds the nth visible window with that text or ID (0x...) and gives its centre as fractions of the
 // screen, or (dump) logs every visible window (2: hidden ones too, marked).
 void StartUiTree(const GameBuild& build);
-bool UiToFront(uint32_t id);  // game thread: the top-level window holding window `id` goes in front
+bool UiToFront(uint32_t id);
+void* UiWindowNear(void* from, uint32_t id);  // game thread: the window with this ID nearest `from` (uitree.cpp)  // game thread: the top-level window holding window `id` goes in front
 void ServeUiQuery();
 bool UiAsk(int dump, const std::string& target, int nth, float& x, float& y);  // dump: 1 visible, 2 all
 void UiSize(float& w, float& h);

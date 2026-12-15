@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cwctype>
 #include <cstring>
+#include <functional>
 #include <string>
 
 #include "core.h"
@@ -204,6 +205,28 @@ bool UiToFront(uint32_t id)
     if (holder)
         Virtual<void>(root, 58, holder);
     return holder != nullptr;
+}
+
+// On the game's thread: the window with this ID nearest `from`: in from's own subtree, else its parent's, and so on
+// up to the main window (menus reuse IDs: the Play and Create menus' titles are both 0x05b82168). Null when none.
+void* UiWindowNear(void* from, uint32_t id)
+{
+    void* found = nullptr;
+    std::function<void(void*, int)> walk = [&](void* w, int depth) {
+        if (found)
+            return;
+        if (Virtual<uint32_t>(w, 7) == id) {
+            found = w;
+            return;
+        }
+        if (depth < 40)
+            ForChildren(w, [&](void* c) { walk(c, depth + 1); });
+    };
+    if (!Ready())
+        return nullptr;
+    for (void* w = from; w && !found; w = Virtual<void*>(w, 4))
+        walk(w, 0);
+    return found;
 }
 
 void ServeUiQuery()

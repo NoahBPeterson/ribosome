@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 #include <cstring>
@@ -225,6 +226,29 @@ uintptr_t Checked(const char* name)
 using UIMessageFn = bool(__fastcall*)(void* self, void* edx, void* arg, void* msg);
 UIMessageFn g_uiMessage = nullptr;
 constexpr uint32_t kButtonClick = 0x287259f6;
+// Titles for mods' Create menu buttons (editor.createButton's third argument): while the pointer is on one, the
+// menu's own title ("Choose A Creator", window 0x05b82168, seen in a dump of the open menu) reads it instead.
+constexpr uint32_t kMsgMouseEnter = 0x1b, kMsgMouseLeave = 0x1c, kMenuTitle = 0x05b82168;
+std::map<unsigned, std::wstring> g_buttonTitles;
+std::wstring g_menuTitle;  // the menu's own title while ours shows; empty otherwise
+
+// The title near `button` shows `title`, or (null) its own again.
+void ShowButtonTitle(void* button, const std::wstring* title)
+{
+    void* w = UiWindowNear(button, kMenuTitle);
+    if (!w)
+        return;
+    if (title) {
+        if (g_menuTitle.empty())
+            if (const wchar_t* t = Virtual<const wchar_t*>(w, 15))
+                g_menuTitle = t;
+        Virtual<void>(w, 32, title->c_str());
+    } else if (!g_menuTitle.empty()) {
+        Virtual<void>(w, 32, g_menuTitle.c_str());
+        g_menuTitle.clear();
+    }
+}
+
 bool __fastcall UIMessage(void* self, void* edx, void* arg, void* msg)
 {
     uint32_t type = 0;
@@ -232,6 +256,15 @@ bool __fastcall UIMessage(void* self, void* edx, void* arg, void* msg)
     if (msg) {
         ReadMem(reinterpret_cast<uintptr_t>(msg) + 8, &type, sizeof type);
         ReadMem(reinterpret_cast<uintptr_t>(msg), &window, sizeof window);
+    }
+    // only these messages' first field is the window (asking another message's first field for an ID stopped the
+    // click from opening the editor)
+    if (window && !g_buttonTitles.empty() && (type == kMsgMouseEnter || type == kMsgMouseLeave || type == kButtonClick)) {
+        auto it = g_buttonTitles.find(Virtual<unsigned>(window, 7));
+        if (it != g_buttonTitles.end() && type == kMsgMouseEnter)
+            ShowButtonTitle(window, &it->second);
+        else if (it != g_buttonTitles.end())
+            ShowButtonTitle(window, nullptr);  // left, or clicked: the menu's own title again
     }
     if (type == kButtonClick && window) {
         unsigned id = Virtual<unsigned>(window, 7);
@@ -302,6 +335,16 @@ int EditorFixFloraPaint(lua_State* L)
     }
     lua_pushboolean(L, done == 1);
     return 1;
+}
+
+void SetCreateButtonTitle(unsigned id, const char* title)
+{
+    const char* utf8 = Word("ribosome", title, title);  // one of Ribosome's words, in the game's language; or as is
+    int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1)
+        MultiByteToWideChar(CP_UTF8, 0, utf8, -1, &w[0], n);
+    g_buttonTitles[id] = w;
 }
 
 void WatchCreateButtons()

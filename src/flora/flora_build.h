@@ -1,7 +1,7 @@
 // The flora editor's package, built on the player's machine from the game's own packages (nothing of Maxis's is
 // shipped with Ribosome): models for the editor's parts, cut from the plants Maxis baked or made here; their textures;
-// a start plant; the editor's setup and paint themes with skin effects that exist; the galaxy screen's Create menu with
-// a Plant button. tools/flora/*.py is the same build in Python, where it was worked out (tools/flora/README.md).
+// a start plant of each size; the editor's setup and paint themes with skin effects that exist; the galaxy screen's
+// Create menu with a button for each size. tools/flora/*.py is the same build in Python, where it was worked out (tools/flora/README.md).
 #pragma once
 
 #include <cstdint>
@@ -13,7 +13,7 @@
 namespace flora {
 
 // Bumped when the build's output changes, so a package built by an older Ribosome is built again.
-constexpr int kBuildVersion = 1;
+constexpr int kBuildVersion = 2;
 
 // open(name) opens one of the game's packages ("PatchData.package", "Spore_Game.package", "Spore_Graphics.package",
 // "Spore_Content.package") for reading; the build closes it. log gets a line per step.

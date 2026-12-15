@@ -276,8 +276,11 @@ declare editor: {
     --- `model`, "GROUP!INSTANCE.TYPE" in hex, opens that creation instead of a new one.
     open: (config: string | number, model: string?) -> (boolean, string?),
     --- Call `handler` when the player clicks the button with control id `id` in the galaxy screen's Create menu: a
-    --- button the mod's own layout adds there (the game's buttons keep their own behaviour).
-    createButton: (id: number, handler: () -> ()) -> Connection,
+    --- button the mod's own layout adds there (the game's buttons keep their own behaviour). `title`, when given,
+    --- shows in the middle of the menu while the pointer is on the button, as the game's own buttons show theirs; the
+    --- key of one of Ribosome's words (lang/<locale>/ribosome.txt, such as "editor.plant_small") shows that word in
+    --- the game's language.
+    createButton: (id: number, handler: () -> (), title: string?) -> Connection,
     --- Make plants paint: the game gives them a paint path whose shaders never shipped (a painted plant draws black);
     --- this sends them through the creature's. True once done; false when the game's code isn't as expected.
     fixFloraPaint: () -> boolean,

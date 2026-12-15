@@ -537,11 +537,14 @@ int LuaOn(lua_State* L)
     return AddHandler(L, event, 2);
 }
 
-// editor.createButton(id, handler): a button a mod's layout adds to the galaxy screen's Create menu
+// editor.createButton(id, handler, title?): a button a mod's layout adds to the galaxy screen's Create menu; the
+// title shows in the middle of the menu while the pointer is on the button
 int EditorCreateButton(lua_State* L)
 {
     unsigned id = (unsigned)luaL_checknumber(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (!lua_isnoneornil(L, 3))
+        SetCreateButtonTitle(id, luaL_checkstring(L, 3));
     char name[48];
     snprintf(name, sizeof name, "editor.createButton.%08x", id);
     WatchCreateButtons();

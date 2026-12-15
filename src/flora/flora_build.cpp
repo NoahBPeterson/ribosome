@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -1512,13 +1513,25 @@ std::vector<PropAt> Walk(const Bytes& body, size_t count)
     return out;
 }
 
-constexpr uint32_t kFloraButton = 0xf10a0010;
+// The Create menu's plant buttons, one per size: id, picture (a shipped plant's Sporepedia picture, 2f7d0004 in
+// 40666200) and place (in the group's coordinates: the ring's centre is near (2, -5); the Creature button at
+// (21, -137); the title strip that opens on a hover spans y -93 to 61 on the right, so the buttons stay above it).
+struct PlantButton {
+    uint32_t id, picture;
+    float area[4];
+};
+const PlantButton kPlantButtons[3] = {
+    {0xf10a0011, 0x45b88e68, {62.0f, -166.0f, 114.0f, -114.0f}},   // small: a low succulent
+    {0xf10a0012, 0x2a7280a2, {120.0f, -154.0f, 172.0f, -102.0f}},  // medium: a round bush
+    {0xf10a0013, 0x213b3d94, {178.0f, -150.0f, 230.0f, -98.0f}},   // large: a tree
+};
 
-// mkbutton.build: a seventh button in the Create menu, a copy of the UFO button's group with its own id, a plant icon
+// mkbutton.build: three buttons in the Create menu, a plant of each size: copies of the UFO button's group, each
+// with its own id, place and picture
 Bytes CreateMenu(const Bytes& d)
 {
     const uint16_t kUfoGroup = 1275, kRoot = 1276, kButton = 1268, kIcon = 1260, kIconTex = 55;
-    const float kArea[4] = {104.0f, -148.0f, 162.0f, -90.0f};
+    const uint16_t n = uint16_t(std::size(kPlantButtons));
     Layout L = ParseLayout(d);
     uint16_t a = L.a, b = L.b, h = L.h, o = L.o;
     int total = a + b + h + o;
@@ -1536,50 +1549,55 @@ Bytes CreateMenu(const Bytes& d)
             continue;
         size_t q = it->second->start + 6;
         for (size_t k = 0; k < it->second->count; ++k) {
-            uint16_t t = U16(&d[q + 4]), n = U16(&d[q + 6]);
+            uint16_t t = U16(&d[q + 4]), m = U16(&d[q + 6]);
             if (t == 0x13)
-                for (uint16_t m = 0; m < n; ++m) {
-                    uint16_t r = U16(&d[q + 8 + 2 * m]);
+                for (uint16_t j = 0; j < m; ++j) {
+                    uint16_t r = U16(&d[q + 8 + 2 * j]);
                     if (r != 0xffff) todo.push_back(r);
                 }
-            q = SkipValue(d, q + 8, t, n);
+            q = SkipValue(d, q + 8, t, m);
         }
     }
-    uint16_t newtex = uint16_t(a + b);
-    auto shift = [&](uint16_t r) { return uint16_t(r >= a + b ? r + 1 : r); };
-    std::map<uint16_t, uint16_t> fresh;
-    for (size_t k = 0; k < sub.size(); ++k) fresh[sub[k]] = uint16_t(total + 1 + k);
-    auto f = [&](uint16_t r) {
-        auto it = fresh.find(r);
-        if (it != fresh.end()) return it->second;
-        if (r == kIconTex) return newtex;
-        return shift(r);
-    };
+    auto shift = [&](uint16_t r) { return uint16_t(r >= a + b ? r + n : r); };
     std::vector<NewBlock> added;
     std::vector<uint32_t> classes;
-    for (uint16_t old : sub) {
-        size_t ci = size_t(old) - (a + b + h);
-        if (ci >= L.classes.size())
-            Throw("the Create menu's layout isn't the one this build knows");
-        classes.push_back(L.classes[ci]);
-        auto it = blocks.find(old);
-        if (it == blocks.end())
-            continue;
-        Bytes body;
-        RemapProps(d, it->second->start + 6, it->second->count, f, body);
-        if (old == kIcon)  // the icon: the whole picture, not the atlas's UFO
-            for (const PropAt& p : Walk(body, it->second->count))
-                if (p.id == 0x01be0002)
-                    for (int k = 0; k < 4; ++k) PutF(body, p.s + 8 + 4 * k, k < 2 ? 0.0f : 1.0f);
-        if (old == kButton) {
-            for (const PropAt& p : Walk(body, it->second->count)) {
-                if (p.id == 0xeec1b001)
-                    Put32(body, p.s + 8, kFloraButton);
-                if (p.id == 0xeec1b005)
-                    for (int k = 0; k < 4; ++k) PutF(body, p.s + 8 + 4 * k, kArea[k]);
+    std::vector<uint16_t> groups;
+    for (uint16_t c = 0; c < n; ++c) {
+        const PlantButton& pb = kPlantButtons[c];
+        uint16_t newtex = uint16_t(a + b + c);
+        std::map<uint16_t, uint16_t> fresh;
+        for (size_t k = 0; k < sub.size(); ++k) fresh[sub[k]] = uint16_t(total + n + c * sub.size() + k);
+        auto f = [&](uint16_t r) {
+            auto it = fresh.find(r);
+            if (it != fresh.end()) return it->second;
+            if (r == kIconTex) return newtex;
+            return shift(r);
+        };
+        for (uint16_t old : sub) {
+            size_t ci = size_t(old) - (a + b + h);
+            if (ci >= L.classes.size())
+                Throw("the Create menu's layout isn't the one this build knows");
+            classes.push_back(L.classes[ci]);
+            auto it = blocks.find(old);
+            if (it == blocks.end())
+                continue;
+            Bytes body;
+            RemapProps(d, it->second->start + 6, it->second->count, f, body);
+            if (old == kIcon)  // the icon: the whole picture, not the atlas's UFO
+                for (const PropAt& p : Walk(body, it->second->count))
+                    if (p.id == 0x01be0002)
+                        for (int k = 0; k < 4; ++k) PutF(body, p.s + 8 + 4 * k, k < 2 ? 0.0f : 1.0f);
+            if (old == kButton) {
+                for (const PropAt& p : Walk(body, it->second->count)) {
+                    if (p.id == 0xeec1b001)
+                        Put32(body, p.s + 8, pb.id);
+                    if (p.id == 0xeec1b005)
+                        for (int k = 0; k < 4; ++k) PutF(body, p.s + 8 + 4 * k, pb.area[k]);
+                }
             }
+            added.push_back({fresh[old], it->second->flags, body});
         }
-        added.push_back({fresh[old], it->second->flags, body});
+        groups.push_back(fresh[kUfoGroup]);
     }
     auto root = blocks.find(kRoot);
     if (root == blocks.end())
@@ -1590,9 +1608,9 @@ Bytes CreateMenu(const Bytes& d)
     for (const PropAt& p : Walk(body, root->second->count))
         if (p.id == 0xeec1b00b) {
             Bytes nb(body.begin(), body.begin() + p.s);
-            Add32(nb, p.id), Add16(nb, p.t), Add16(nb, uint16_t(p.n + 1));
+            Add32(nb, p.id), Add16(nb, p.t), Add16(nb, uint16_t(p.n + n));
             nb.insert(nb.end(), body.begin() + p.s + 8, body.begin() + p.e);
-            Add16(nb, fresh[kUfoGroup]);
+            for (uint16_t g : groups) Add16(nb, g);
             nb.insert(nb.end(), body.begin() + p.e, body.end());
             body = nb;
             added_child = true;
@@ -1601,9 +1619,13 @@ Bytes CreateMenu(const Bytes& d)
     if (!added_child)
         Throw("the Create menu's layout isn't the one this build knows");
     added.push_back({shift(kRoot), root->second->flags, body});
-    Bytes icon;
-    Add32(icon, 0x825c3e51), Add32(icon, 0x2f7d0004), Add32(icon, 0x023ad4c1);  // canopy 01's palette icon
-    return WriteLayout(L, {icon}, added, classes, {kRoot});
+    std::vector<Bytes> icons;
+    for (const PlantButton& pb : kPlantButtons) {
+        Bytes icon;
+        Add32(icon, pb.picture), Add32(icon, 0x2f7d0004), Add32(icon, 0x40666200);
+        icons.push_back(icon);
+    }
+    return WriteLayout(L, icons, added, classes, {kRoot});
 }
 
 // ---- data.py's recipes ------------------------------------------------------------------------------------------
@@ -1831,12 +1853,23 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
         snprintf(from, sizeof from, "0x%08x", se[0]), snprintf(to, sizeof to, "0x%08x", se[1]);
         Replace(s, from, to);
     }
-    items.push_back({Key{0x438f6347, 0x40666200, 0xf10a0001}, Bytes(s.begin(), s.end())});
+    // one per size, the size in the model's type (the editor gives a new plant the start plant's): small (the
+    // template's own), medium, large
+    if (s.find("<modeltype>0xbcd73e89</modeltype>") == std::string::npos)
+        Throw("the editor's plant template isn't the one this build knows");
     Bytes name = game.Need(0x030bdee3, 0x40666200, 0x0695f435);
     if (name.size() < 0x18)
         Throw("the game's plant name record is too short");
-    name[0x14] = 0xf1, name[0x15] = 0x0a, name[0x16] = 0x00, name[0x17] = 0x01;
-    items.push_back({Key{0x030bdee3, 0x40666200, 0xf10a0001}, name});
+    const std::pair<uint32_t, const char*> kStarts[] = {
+        {0xf10a0001, "0xbcd73e89"}, {0xf10a0005, "0xb8669ec9"}, {0xf10a0006, "0x37148141"}};
+    for (auto& [inst, type] : kStarts) {
+        std::string sized = s;
+        Replace(sized, "<modeltype>0xbcd73e89</modeltype>", std::string("<modeltype>") + type + "</modeltype>");
+        items.push_back({Key{0x438f6347, 0x40666200, inst}, Bytes(sized.begin(), sized.end())});
+        Bytes nm = name;
+        Put32(nm, 0x14, (inst >> 24) | ((inst >> 8) & 0xff00) | ((inst << 8) & 0xff0000) | (inst << 24));
+        items.push_back({Key{0x030bdee3, 0x40666200, inst}, nm});
+    }
     items.push_back({Key{kProp, 0x40600100, 0x1c7eca95}, Setup(game)});
     for (auto& [k, b] : Themes(game)) items.push_back({Key{kProp, 0x406a0200, k}, b});
     items.push_back({Key{0x250fe9a2, 0x40464200, 0x52c07413}, CreateMenu(game.Need(0x250fe9a2, 0x40464200, 0x52c07413))});

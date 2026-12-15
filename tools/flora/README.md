@@ -9,10 +9,11 @@ build change). Nothing of the game's ships with Ribosome. The package holds:
   Maxis baked (`extract.py`), with flat leaves cut to their texture's outline (`cutout.py`) and their shading
   made from the part's paint-region map (`shade.py`). The rest are made or borrowed (`gen.py`). Each model is
   rebuilt around a creature part's (`../rig/rw4.py`, picking tree included).
-- a start plant (40666200!f10a0001) the editor can load, and its name record.
+- a start plant of each size (40666200!f10a0001 small, f10a0005 medium, f10a0006 large) the editor can load, and
+  their name records.
 - the editor's setup with existing skin effects, and paint themes that point at existing skin effects.
-- the galaxy screen's Create menu with a Plant button (`mkbutton.py`, through `spui.py`, the .spui reader and
-  writer). The mod's `editor.createButton` handles its clicks.
+- the galaxy screen's Create menu with Small, Medium and Large Plant buttons (`mkbutton.py`, through `spui.py`, the
+  .spui reader and writer). The mod's `editor.createButton` handles their clicks.
 
 The Python scripts here are where the build was worked out, and stay its reference: `mkpkg.py` builds the same
 package into `work/flora/`, and `compare.py` compares it with the C++ build's, resource by resource. The two agree

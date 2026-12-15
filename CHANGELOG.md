@@ -7,7 +7,11 @@ section as its release notes, and refuses to publish a tag that has none.
 ## Unreleased
 
 **Flora editor**
+- Pick the plant's size before the editor opens: the Create menu has Small Plant, Medium Plant and Large Plant buttons in place of the one Plant button, each starting a plant of that size, with its name shown while the pointer is on it. Ctrl+Shift+F still opens a small plant.
 - The size list (bottom left) now reads Small plant, Medium plant and Large plant, and opening a medium or large plant shows all three sizes with the plant's own selected; before, it scrolled so only one row showed. The size is where a plant grows on a planet and how big it's drawn there: a large plant grows as a tree.
+
+**For modders**
+- `editor.createButton(id, handler, title)` takes an optional title, shown in the middle of the Create menu while the pointer is on the button. The key of one of Ribosome's words (such as `"editor.plant_small"`) shows that word in the game's language.
 
 ## 0.1.1
 
