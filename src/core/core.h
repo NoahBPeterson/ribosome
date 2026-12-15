@@ -132,7 +132,8 @@ int EditorOpen(lua_State* L);  // editor.open (editor.cpp)
 void WatchCreateButtons();
 void SetCreateButtonTitle(unsigned id, const char* utf8);  // editor.createButton's title (editor.cpp)
 int EditorFixPlantSizes(lua_State* L);  // editor.fixPlantSizes (editor.cpp)
-void EditorFrame();  // each frame: the plant editor's size list (editor.cpp)
+void EditorFrame();
+int EditorCheckPlantFruit(lua_State* L);  // editor.checkPlantFruit (editor.cpp)  // each frame: the plant editor's size list (editor.cpp)
 int EditorFixFloraPaint(lua_State* L);  // editor.fixFloraPaint (editor.cpp)     // editor.createButton: hooks the Create menu's button handler once (editor.cpp)
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).
@@ -249,6 +250,7 @@ bool StartBoneCapture(unsigned vertices);
 // screen, or (dump) logs every visible window (2: hidden ones too, marked).
 void StartUiTree(const GameBuild& build);
 bool UiToFront(uint32_t id);
+bool ShowNotice(const std::string& text, double seconds);  // game thread: one of the game's notices (ui.cpp)
 void* UiWindowNear(void* from, uint32_t id);  // game thread: the window with this ID nearest `from` (uitree.cpp)  // game thread: the top-level window holding window `id` goes in front
 void ServeUiQuery();
 bool UiAsk(int dump, const std::string& target, int nth, float& x, float& y);  // dump: 1 visible, 2 all

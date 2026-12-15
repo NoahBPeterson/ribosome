@@ -152,4 +152,6 @@ installed that error is gone.
 ## License
 
 MIT; see [`LICENSE`](LICENSE). Luau (`third_party/luau`) is MIT as well, and MinHook (`third_party/minhook`) is
-BSD 2-clause (its notice is in `third_party/minhook/LICENSE.txt`).
+BSD 2-clause (its notice is in `third_party/minhook/LICENSE.txt`). The flora editor's fruit rules come from
+[Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction) (MIT, by A-xesey and its
+contributors); its notice and the names are in [`mods/flora-editor/LICENSE-FER`](mods/flora-editor/LICENSE-FER).

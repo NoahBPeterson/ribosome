@@ -53,6 +53,9 @@ namespace {
 constexpr uint32_t kPlantGroup = 0x40666200, kPlantType = 0x438f6347;
 constexpr uint32_t kCreatureGroup = 0x40626200;
 constexpr uint32_t kSpeciesProfile = 0xa0, kPlantSize = 0x57c;
+// the profile's fruit: a vector of transforms (0x38 bytes each: flags, count, place x y z, scale, rotation)
+constexpr uint32_t kFruits = 0x6b8, kTransformSize = 0x38, kTransformZ = 0xc;
+constexpr uint32_t kSmallPlant = 0xbcd73e89, kMediumPlant = 0xb8669ec9;
 constexpr int kAllMatches = 4000;
 
 struct Key {
@@ -65,6 +68,7 @@ struct KeyVec {  // eastl::vector<Key> with the game's allocator
 // What populate asked for, and which mod asked.
 struct Wanted {
     bool mine = false;
+    bool anyFruit = false;   // plants: take ones creatures can't eat from too (populate's fruit = "any")
     std::set<uint32_t> ids;  // instances
     bool Any() const { return mine || !ids.empty(); }
 };
@@ -119,16 +123,45 @@ PlantManagerFn g_plantManager = nullptr;
 using LookupFn = void*(__fastcall*)(void* manager, void* edx, const Key* key);
 LookupFn g_lookup = nullptr;
 
-// A plant's size (its type's hash), or 0 when the plant species manager doesn't know it.
-uint32_t PlantSize(const Key& k)
+// A plant's species profile, or 0 when the plant species manager doesn't know it.
+uint32_t PlantProfile(const Key& k)
 {
     void* manager = g_plantManager ? g_plantManager() : nullptr;
     void* species = manager && g_lookup ? g_lookup(manager, nullptr, &k) : nullptr;
-    uint32_t profile = 0, size = 0;
-    if (!species || !ReadMem(reinterpret_cast<uintptr_t>(species) + kSpeciesProfile, &profile, 4) || !profile ||
-        !ReadMem(profile + kPlantSize, &size, 4))
+    uint32_t profile = 0;
+    if (!species || !ReadMem(reinterpret_cast<uintptr_t>(species) + kSpeciesProfile, &profile, 4))
         return 0;
-    return size;
+    return profile;
+}
+
+// A plant's size (its type's hash), or 0 when the plant species manager doesn't know it.
+uint32_t PlantSize(const Key& k)
+{
+    uint32_t profile = PlantProfile(k), size = 0;
+    return profile && ReadMem(profile + kPlantSize, &size, 4) ? size : 0;
+}
+
+// Whether creatures can eat from a plant: the editor's fruit rules (editor.cpp's FruitProblem, from Flora Editor
+// Reconstruction): a small or medium plant has 3 fruit, a small plant's below 1.25 (within reach), none underground.
+// Large plants need none.
+bool CreaturesCanEat(const Key& k, int* fruitOut)
+{
+    uint32_t profile = PlantProfile(k), size = 0, b = 0, e = 0;
+    if (!profile || !ReadMem(profile + kPlantSize, &size, 4) || !ReadMem(profile + kFruits, &b, 4) ||
+        !ReadMem(profile + kFruits + 4, &e, 4) || e < b || (e - b) / kTransformSize > 1000)
+        return false;
+    int fruit = int((e - b) / kTransformSize), low = 0, underground = 0;
+    for (uint32_t t = b; t < e; t += kTransformSize) {
+        float z = 0;
+        ReadMem(t + kTransformZ, &z, 4);
+        low += z < 1.25f;
+        underground += z < 0.2f;
+    }
+    if (fruitOut)
+        *fruitOut = fruit;
+    if (size != kSmallPlant && size != kMediumPlant)
+        return true;
+    return fruit >= 3 && (size != kSmallPlant || low >= 3) && !underground;
 }
 
 using PickFn = void(__stdcall*)(KeyVec* in, int perClass, int altCount, int mode, char flag, KeyVec* out);
@@ -144,11 +177,20 @@ void __stdcall PickPlanetPlants(KeyVec* in, int perClass, int altCount, int mode
         return;
     // the wanted plants the game knows, by size, each in a random order
     std::vector<std::pair<uint32_t, std::vector<Key>>> bySize;
+    int uneatable = 0;
     for (uint32_t id : WantedIds(wanted, kPlantGroup)) {
         Key k{id, kPlantType, kPlantGroup};
         uint32_t size = PlantSize(k);
         if (!size)
             continue;
+        int fruit = 0;
+        if (!wanted.anyFruit && !CreaturesCanEat(k, &fruit)) {  // herbivores would find nothing to eat on it
+            static std::set<uint32_t> told;
+            if (told.insert(id).second)
+                Log("planets: plant 0x%08x left out: creatures can't eat from it (%d fruit)", id, fruit);
+            ++uneatable;
+            continue;
+        }
         auto it = std::find_if(bySize.begin(), bySize.end(), [&](auto& e) { return e.first == size; });
         if (it == bySize.end())
             bySize.push_back({size, {}}), it = bySize.end() - 1;
@@ -172,8 +214,9 @@ void __stdcall PickPlanetPlants(KeyVec* in, int perClass, int altCount, int mode
     size_t known = 0;
     for (auto& e : bySize)
         known += e.second.size();
-    Log("planets: plants for a planet: %d of the game's %d replaced by %s (%u of them known to the game)", changed,
-        total, wanted.mine ? "the player's own" : "the chosen ones", unsigned(known));
+    Log("planets: plants for a planet: %d of the game's %d replaced by %s (%u of them known to the game, %d left out "
+        "for want of fruit)",
+        changed, total, wanted.mine ? "the player's own" : "the chosen ones", unsigned(known), uneatable);
 }
 
 // ---- creatures ----
@@ -349,6 +392,14 @@ int PlanetsPopulate(lua_State* L)
         bool ok = ReadWanted(L, lua_gettop(L), "plants", plants);
         if (!ok)
             lua_error(L);
+        lua_pop(L, 1);
+        lua_getfield(L, 1, "fruit");
+        if (!lua_isnil(L, -1)) {
+            const char* f = lua_tostring(L, -1);
+            if (!f || (strcmp(f, "needed") != 0 && strcmp(f, "any") != 0))
+                luaL_error(L, "planets.populate: fruit must be \"needed\" or \"any\"");
+            plants.anyFruit = strcmp(f, "any") == 0;
+        }
         lua_pop(L, 1);
         lua_getfield(L, 1, "creatures");
         ok = ReadWanted(L, lua_gettop(L), "creatures", creatures);

@@ -85,28 +85,34 @@ int UiMessage(lua_State* L)
         luaL_error(L, "ui.message: the text is %d bytes; at most %d", int(n), int(kMaxText));
     if (seconds < 0 || seconds > 60)
         luaL_error(L, "ui.message: seconds must be between 0 and 60 (0 or none: the game's own duration)");
-    bool shown = false;
-    void* log = Ready() ? g.eventLog() : nullptr;
-    if (log) {
-        std::wstring wide(n + 1, L'\0');
-        int len = n ? MultiByteToWideChar(CP_UTF8, 0, text, int(n), &wide[0], int(n)) : 0;
-        wide.resize(len);
-        uint32_t id = g.post(log, nullptr, kMessageEvent, kMessageGroup, 0, 0, 1, 0);
-        if (id && g.modifyText(log, nullptr, id, wide.c_str())) {
-            g.noHistory(log, nullptr, id, 1);
-            if (seconds > 0)
-                g.duration(log, nullptr, id, float(seconds));
-            // The notices' layer can be behind a stage's own interface (the creature stage's minimap covers
-            // them), so it goes in front.
-            UiToFront(kNoticeText);
-            shown = true;
-        }
-    }
-    lua_pushboolean(L, shown);
+    lua_pushboolean(L, ShowNotice(std::string(text, n), seconds));
     return 1;
 }
 
 }  // namespace
+
+// On the game's thread: `text` (UTF-8) among the game's notices for `seconds` (0: the game's own duration). False
+// when the game has no event log yet.
+bool ShowNotice(const std::string& text, double seconds)
+{
+    void* log = Ready() ? g.eventLog() : nullptr;
+    if (!log)
+        return false;
+    int n = int(text.size());
+    std::wstring wide(n + 1, L'\0');
+    int len = n ? MultiByteToWideChar(CP_UTF8, 0, text.data(), n, &wide[0], n) : 0;
+    wide.resize(len);
+    uint32_t id = g.post(log, nullptr, kMessageEvent, kMessageGroup, 0, 0, 1, 0);
+    if (!id || !g.modifyText(log, nullptr, id, wide.c_str()))
+        return false;
+    g.noHistory(log, nullptr, id, 1);
+    if (seconds > 0)
+        g.duration(log, nullptr, id, float(seconds));
+    // The notices' layer can be behind a stage's own interface (the creature stage's minimap covers them), so it
+    // goes in front.
+    UiToFront(kNoticeText);
+    return true;
+}
 
 void RegisterUi(lua_State* L)
 {

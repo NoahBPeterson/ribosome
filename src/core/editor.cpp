@@ -510,6 +510,136 @@ void __fastcall UiShutdown(void* self, void* edx)
 // Each frame, on the game's thread (d3dhooks.cpp's AfterPresent): a second after the editor has given the model its
 // type (by then the list has scrolled to the plant's row), scroll the list back to its first row; then log the size
 // the player picks.
+// A plant's fruit: the parts with the fruit capability (0xd00f0ffb; the game's seven fruit parts have it), from the
+// editor's model. Layouts (cross-checked with the model and size fields above): model +0x18 the parts, a vector of
+// pointers; a part's place +0x48 (x, y, z: z is height above the ground), its capabilities +0xc0c (a vector of
+// 0x14-byte entries whose first field is the capability's property id).
+struct FruitCount {
+    int parts = 0, fruit = 0, low = 0, underground = 0;  // low: below 1.25 (a small plant's, in creatures' reach)
+};
+constexpr uintptr_t kModelParts = 0x18, kPartPlace = 0x48, kPartCaps = 0xc0c;
+constexpr uint32_t kFruitCapability = 0xd00f0ffb;
+
+bool CountFruit(uintptr_t model, FruitCount& out)
+{
+    uintptr_t b = Field<uintptr_t>(model, kModelParts, 0), e = Field<uintptr_t>(model, kModelParts + 4, 0);
+    if (!b || e < b || (e - b) / 4 > 4096)
+        return false;
+    for (uintptr_t q = b; q < e; q += 4) {
+        uintptr_t part = Field<uintptr_t>(q, 0, 0);
+        if (!part)
+            continue;
+        ++out.parts;
+        uintptr_t cb = Field<uintptr_t>(part, kPartCaps, 0), ce = Field<uintptr_t>(part, kPartCaps + 4, 0);
+        if (!cb || ce < cb || (ce - cb) / 0x14 > 64)
+            continue;
+        for (uintptr_t c = cb; c < ce; c += 0x14)
+            if (Field<uint32_t>(c, 0, 0) == kFruitCapability) {
+                float z = Field<float>(part, kPartPlace + 8, 0.0f);
+                ++out.fruit;
+                out.low += z < 1.25f;
+                out.underground += z < 0.2f;
+                break;
+            }
+    }
+    return true;
+}
+
+// What keeps creatures from eating a plant's fruit, as one of Ribosome's words; null when nothing does. Small and
+// medium plants need 3 fruit (a small plant's within creatures' reach, below 1.25), and none underground; large
+// plants (trees) need none. These rules are Flora Editor Reconstruction's (MIT; see mods/flora-editor/LICENSE-FER).
+const char* FruitProblem(uint32_t size, const FruitCount& f)
+{
+    bool small = size == kPlantSizes[0], medium = size == kPlantSizes[1];
+    if (!(small || medium) || f.parts < 3)
+        return nullptr;
+    if (f.fruit < 3)
+        return "editor.fruit_few";
+    if (small && f.low < 3)
+        return "editor.fruit_high";
+    if (f.underground)
+        return "editor.fruit_underground";
+    return nullptr;
+}
+
+std::string FruitText(uint32_t size, const FruitCount& f, bool saving)
+{
+    char head[96];
+    snprintf(head, sizeof head, Word("ribosome", "editor.fruit", "Fruit: %d"), f.fruit);
+    std::string out = head;
+    if (const char* p = FruitProblem(size, f)) {
+        out += ". ";
+        out += Word("ribosome", p, p);
+        if (saving)
+            out += std::string(". ") + Word("ribosome", "editor.fruit_planets", "editor.fruit_planets");
+    }
+    return out;
+}
+
+bool g_fruitOn = false;  // editor.checkPlantFruit
+
+// Each frame: a notice when the plant's fruit (or what's wrong with it) has changed and stayed so for half a second,
+// with no part being dragged.
+void FruitFrame(uintptr_t editor, uintptr_t model, uint32_t size)
+{
+    constexpr uintptr_t kMovingPart = 0xd0;  // the part the player is dragging, if any
+    if (Field<uintptr_t>(editor, kMovingPart, 0))
+        return;  // mid-drag: the part isn't where it will be
+    static uintptr_t lastModel = 0;
+    static std::string shown, pending;
+    static DWORD since = 0;
+    FruitCount f;
+    if (!g_fruitOn || !CountFruit(model, f))
+        return;
+    if (model != lastModel)
+        lastModel = model, shown.clear(), pending.clear();
+    std::string text = FruitText(size, f, false);
+    if (text != pending)
+        pending = text, since = GetTickCount();
+    if (pending != shown && GetTickCount() - since > 500) {
+        bool first = shown.empty();
+        shown = pending;
+        if (!first || FruitProblem(size, f))  // on opening, only when something is wrong
+            ShowNotice(shown, 6);
+    }
+}
+
+using DoCommandFn = bool(__fastcall*)(void* self, void* edx, int command);
+DoCommandFn g_doCommand = nullptr;
+constexpr int kCommandSave = 257, kCommandSaveAndQuit = 258;
+
+// SP::cSPEditorUI::DoCommand: the first Save of a plant creatures can't eat from shows why and stays in the editor
+// (the editor's Save also leaves it, which would take the warning away at once); Save again within 20 seconds, with
+// the plant unchanged, saves it. Commands other than Save, and other editors, go straight through.
+bool __fastcall DoCommand(void* self, void* edx, int command)
+{
+    static std::string warned;  // the warning last shown, for this plant as it was
+    static DWORD warnedAt = 0;
+    if (g_fruitOn && self && self == g_sizeUi && (command == kCommandSave || command == kCommandSaveAndQuit)) {
+        uintptr_t editor = Field<uintptr_t>(reinterpret_cast<uintptr_t>(self), kUiEditor, 0);
+        uintptr_t model = Field<uintptr_t>(editor, kEditorModel, 0);
+        uint32_t size = Field<uint32_t>(model, kModelType, 0);
+        FruitCount f;
+        if (model && CountFruit(model, f) && FruitProblem(size, f)) {
+            std::string text = FruitText(size, f, true);
+            // one click can send two commands (Save, then Save and Quit) at once: a click is again only after a second
+            DWORD since = GetTickCount() - warnedAt;
+            bool same = text == warned && since < 20000, again = same && since > 1000;
+            if (!again) {
+                if (!same) {
+                    warned = text, warnedAt = GetTickCount();
+                    ShowNotice(text + ". " + Word("ribosome", "editor.fruit_again", "editor.fruit_again"), 15);
+                    Log("editor: Save held back once: %s", text.c_str());
+                }
+                return g_doCommand(self, edx, 0);  // kCommandNone, as Flora Editor Reconstruction does
+            }
+            warned.clear();
+            Log("editor: saving a plant creatures can't eat from, as asked: %s", text.c_str());
+        }
+    }
+    return g_doCommand(self, edx, command);
+}
+
 void EditorFrame()
 {
     void* self = g_sizeUi;
@@ -522,6 +652,7 @@ void EditorFrame()
     uint32_t type = Field<uint32_t>(model, kModelType, 0);
     if (!grid || !model || types.empty() || !type)
         return;  // not yet: the editor gives the model its type after the UI is up
+    FruitFrame(editor, model, type);
     static const char* const kNames[3] = {"small", "medium", "large"};
     int own = int(std::find(types.begin(), types.end(), type) - types.begin());
     if (own >= int(types.size()) || own == g_sizeRow)
@@ -555,6 +686,22 @@ int EditorFixPlantSizes(lua_State* L)
         if (!done)
             Log("editor: the editor's UI functions weren't found in this build; plants stay small");
     }
+    lua_pushboolean(L, done == 1);
+    return 1;
+}
+
+int EditorCheckPlantFruit(lua_State* L)
+{
+    static int done = -1;
+    if (done < 0) {
+        done = HookFunction("ribosome (plant fruit)", "SP::cSPEditorUI::DoCommand", nullptr, reinterpret_cast<void*>(&DoCommand),
+                            reinterpret_cast<void**>(&g_doCommand))
+                   ? 1
+                   : 0;
+        if (!done)
+            Log("editor: the editor's command function wasn't found in this build; no fruit check");
+    }
+    g_fruitOn = done == 1;
     lua_pushboolean(L, done == 1);
     return 1;
 }

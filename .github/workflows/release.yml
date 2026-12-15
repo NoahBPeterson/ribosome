@@ -111,6 +111,7 @@ jobs:
           cp third_party/luau/LICENSE.txt $p/ribosome/licenses/luau.txt
           cp third_party/minhook/LICENSE.txt $p/ribosome/licenses/minhook.txt
           cp third_party/smaa/LICENSE.txt $p/ribosome/licenses/smaa.txt
+          cp mods/flora-editor/LICENSE-FER $p/ribosome/licenses/flora-editor-reconstruction.txt
           # mod authors
           s=zip/sdk/ribosome-sdk-$v
           mkdir -p $s/tools $s/docs

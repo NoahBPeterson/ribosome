@@ -1351,6 +1351,8 @@ void RunScripts(const GameBuild& build)
     lua_setfield(L, -2, "createButton");
     lua_pushcfunction(L, EditorFixFloraPaint, "fixFloraPaint");
     lua_setfield(L, -2, "fixFloraPaint");
+    lua_pushcfunction(L, EditorCheckPlantFruit, "checkPlantFruit");
+    lua_setfield(L, -2, "checkPlantFruit");
     lua_pushcfunction(L, EditorFixPlantSizes, "fixPlantSizes");
     lua_setfield(L, -2, "fixPlantSizes");
     lua_setglobal(L, "editor");

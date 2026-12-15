@@ -255,7 +255,11 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       (2026-12-12): parts placed and removed, painted, tinted in build mode, saved and reopened. The size list
       (small, medium, large; `editor.fixPlantSizes`) reads in words and shows all three sizes when a plant opens;
       seen (2026-12-14): a plant saved as large, reopened as large, and grown at tree size on a new creature-stage
-      planet in a large plant's place. Not yet: Windows, Galactic Adventures
+      planet in a large plant's place. Fruit (`editor.checkPlantFruit`, rules from Flora Editor Reconstruction):
+      seen (2026-12-15): the count read from the editor's parts as fruit went on (0, 1, 2, 3), the first Save of a
+      2-fruit small plant held back with the reason, a 3-fruit one saved at once; Planet Species left the player's
+      7 fruitless plants out and took a 3-fruit one, while the game's own picks (3, 5 and 8 fruit) all pass. Not
+      yet: Windows, Galactic Adventures
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the

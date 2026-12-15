@@ -289,6 +289,12 @@ declare editor: {
     --- row shows). The size is where a plant grows on a planet and how big it is drawn there. True once hooked; false
     --- when the game's code isn't found.
     fixPlantSizes: () -> boolean,
+    --- Check plants' fruit in the plant editor. Creatures eat from small and medium plants with at least 3 fruit (on a
+    --- small plant, 3 low enough to reach) and none underground; large plants need none. A notice gives the plant's
+    --- fruit as it changes, and saving a plant creatures can't eat from shows why (it's saved all the same).
+    --- `planets.populate` leaves such plants out. The rules are Flora Editor Reconstruction's (MIT). Returns false
+    --- when this build's editor functions weren't found.
+    checkPlantFruit: () -> boolean,
 }
 
 --- A switch of app mode, for game.on("modeChanged").
@@ -343,7 +349,10 @@ declare planets: {
     --- have becomes one of them, and each creature role (diet, size, ...) a chosen creature fits gets that creature.
     --- A planet already set up keeps its species. The last call wins; nil (or no argument) is the game's choice
     --- again, as is turning the calling mod off. Example: planets.populate({ plants = "mine" }).
-    populate: (choice: { plants: ("mine" | { number })?, creatures: ("mine" | { number })? }?) -> (),
+    --- `fruit`: "needed" (the default) leaves out small and medium plants creatures can't eat from (fewer than 3
+    --- fruit; on a small plant, fewer than 3 within reach; or one underground; the rules of
+    --- `editor.checkPlantFruit`); "any" takes them too.
+    populate: (choice: { plants: ("mine" | { number })?, creatures: ("mine" | { number })?, fruit: ("needed" | "any")? }?) -> (),
     --- The player's own creations (in their EditorSaves.package), by id: { plants = { ... }, creatures = { ... } }.
     mine: () -> { plants: { number }, creatures: { number } },
 }

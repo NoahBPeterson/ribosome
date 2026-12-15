@@ -2,7 +2,8 @@
 local function apply()
     local plants = if settings.get("plants") == "Mine first" then "mine" else nil
     local creatures = if settings.get("creatures") == "Mine first" then "mine" else nil
-    planets.populate({ plants = plants, creatures = creatures })
+    local fruit = if settings.get("fruit") == "Use them too" then "any" else "needed"
+    planets.populate({ plants = plants, creatures = creatures, fruit = fruit })
     if plants or creatures then
         local mine = planets.mine()
         print(`your creations: {#mine.plants} plants, {#mine.creatures} creatures`)
