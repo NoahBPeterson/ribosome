@@ -20,3 +20,6 @@ editor.fruit_high = Stworzenia potrzebują co najmniej 3 owoców nisko na małej
 editor.fruit_underground = Jeden owoc jest pod ziemią, poza zasięgiem stworzeń
 editor.fruit_planets = Planet Species nie umieści tej rośliny na planetach
 editor.fruit_again = Zapisz ponownie, aby mimo to ją zapisać
+editor.bounds_high = Nie można zapisać tej rośliny: jakaś część jest za wysoko
+editor.bounds_far = Nie można zapisać tej rośliny: jakaś część jest za daleko od środka
+editor.bounds_low = Nie można zapisać tej rośliny: jakaś część jest za głęboko pod ziemią

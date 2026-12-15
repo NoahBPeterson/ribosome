@@ -12,3 +12,6 @@ editor.fruit_high = A lényeknek legalább 3 termés kell egy kis növény aljá
 editor.fruit_underground = Egy termés a föld alatt van, a lények számára elérhetetlenül
 editor.fruit_planets = A Planet Species nem teszi ezt a növényt bolygókra
 editor.fruit_again = Mentsd újra, ha mégis menteni szeretnéd
+editor.bounds_high = A növény nem menthető: az egyik része túl magasan van
+editor.bounds_far = A növény nem menthető: az egyik része túl messze van a közepétől
+editor.bounds_low = A növény nem menthető: az egyik része túl mélyen van a föld alatt

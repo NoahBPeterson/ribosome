@@ -12,3 +12,6 @@ editor.fruit_high = Væsner skal bruge mindst 3 frugter lavt på en lille plante
 editor.fruit_underground = En frugt er under jorden, uden for væsnernes rækkevidde
 editor.fruit_planets = Planet Species sætter ikke denne plante på planeter
 editor.fruit_again = Gem igen for at gemme den alligevel
+editor.bounds_high = Planten kan ikke gemmes: en del sidder for højt
+editor.bounds_far = Planten kan ikke gemmes: en del er for langt fra midten
+editor.bounds_low = Planten kan ikke gemmes: en del er for langt under jorden

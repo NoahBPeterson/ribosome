@@ -12,3 +12,6 @@ editor.fruit_high = Tvorové potřebují aspoň 3 plody nízko na malé rostlin�
 editor.fruit_underground = Jeden plod je pod zemí, mimo dosah tvorů
 editor.fruit_planets = Planet Species tuto rostlinu na planety nedá
 editor.fruit_again = Uložte znovu, chcete-li ji přesto uložit
+editor.bounds_high = Rostlinu nelze uložit: některá část je příliš vysoko
+editor.bounds_far = Rostlinu nelze uložit: některá část je příliš daleko od středu
+editor.bounds_low = Rostlinu nelze uložit: některá část je příliš hluboko pod zemí

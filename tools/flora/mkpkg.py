@@ -106,8 +106,14 @@ items.append((0x2f4e681b, 0x40606000, ROOTKEY[0], rw4.part(TEMPLATE, *gen.dome()
 # a start plant of each size (the model's type): small, medium, large; each with its name record
 start = open(os.path.join(DATA, 'start.438f6347'), 'rb').read()
 assert b'<modeltype>0xbcd73e89</modeltype>' in start
-for inst, mtype in ((0xf10a0001, b'0xbcd73e89'), (0xf10a0005, b'0xb8669ec9'), (0xf10a0006, b'0x37148141')):
-    items.append((0x438f6347, 0x40666200, inst, start.replace(b'<modeltype>0xbcd73e89<', b'<modeltype>' + mtype + b'<')))
+# a bigger one with a longer stalk (its length handle's setting, where its end is), as Maxis's plants have
+assert b'">0.209074</weight>' in start and b'<position>0,0,2.146149</position>' in start
+for inst, mtype, length, end in ((0xf10a0001, b'0xbcd73e89', b'0.209074', b'2.146149'),
+                                 (0xf10a0005, b'0xb8669ec9', b'0.355032', b'2.972536'),
+                                 (0xf10a0006, b'0x37148141', b'0.5', b'3.922359')):
+    items.append((0x438f6347, 0x40666200, inst, start.replace(b'<modeltype>0xbcd73e89<', b'<modeltype>' + mtype + b'<')
+                  .replace(b'">0.209074</weight>', b'">' + length + b'</weight>')
+                  .replace(b'<position>0,0,2.146149</position>', b'<position>0,0,' + end + b'</position>')))
     name = bytearray(open(os.path.join(DATA, 'start.030bdee3'), 'rb').read()); name[0x14:0x18] = struct.pack('>I', inst)
     items.append((0x030bdee3, 0x40666200, inst, bytes(name)))
 def roundtrip():
@@ -142,6 +148,9 @@ for k, b in pickle.load(open(os.path.join(DATA, 'effects.pkl'), 'rb')).items():
 # the galaxy screen's Create menu with a button for each size (mkbutton.py; its clicks: init.luau's editor.createButton)
 import mkbutton
 items.append((0x250fe9a2, 0x40464200, 0x52c07413, mkbutton.build(open(os.path.join(DATA, 'lay_52c07413.spui'), 'rb').read())))
+# the paint swatches' colours
+for k, b in pickle.load(open(os.path.join(DATA, 'swatches.pkl'), 'rb')).items(): items.append((0x00b1b104, 0x406a0200, k, b))
+for k, b in pickle.load(open(os.path.join(DATA, 'swatchpics.pkl'), 'rb')).items(): items.append((0x2f7d0004, 0xf13d3d23, k, b))
 # paint mode's tabs and swatch page
 for k, b in pickle.load(open(os.path.join(DATA, 'paintpalette.pkl'), 'rb')).items(): items.append(k + (b,))
 # the Sporepedia's lists of creations, with plants in them

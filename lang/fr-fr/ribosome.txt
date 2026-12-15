@@ -20,3 +20,6 @@ editor.fruit_high = Les créatures ont besoin d'au moins 3 fruits bas sur une pe
 editor.fruit_underground = Un fruit est sous terre, hors de portée des créatures
 editor.fruit_planets = Planet Species ne mettra pas cette plante sur les planètes
 editor.fruit_again = Enregistrez à nouveau pour l'enregistrer quand même
+editor.bounds_high = Impossible d'enregistrer cette plante : une partie est trop haute
+editor.bounds_far = Impossible d'enregistrer cette plante : une partie est trop loin du centre
+editor.bounds_low = Impossible d'enregistrer cette plante : une partie est trop loin sous terre

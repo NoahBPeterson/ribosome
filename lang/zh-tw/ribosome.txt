@@ -12,3 +12,6 @@ editor.fruit_high = 小型植物至少需要 3 個低處的果實，生物才搆
 editor.fruit_underground = 有一個果實在地下，生物搆不到
 editor.fruit_planets = Planet Species 不會把這株植物放到星球上
 editor.fruit_again = 再次儲存即可仍然儲存
+editor.bounds_high = 無法儲存這株植物：有部件太高
+editor.bounds_far = 無法儲存這株植物：有部件離中心太遠
+editor.bounds_low = 無法儲存這株植物：有部件在地下太深

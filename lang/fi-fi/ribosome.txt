@@ -12,3 +12,6 @@ editor.fruit_high = Olennot tarvitsevat vähintään 3 hedelmää pienen kasvin 
 editor.fruit_underground = Yksi hedelmä on maan alla, olentojen ulottumattomissa
 editor.fruit_planets = Planet Species ei laita tätä kasvia planeetoille
 editor.fruit_again = Tallenna uudelleen tallentaaksesi sen silti
+editor.bounds_high = Kasvia ei voi tallentaa: jokin osa on liian korkealla
+editor.bounds_far = Kasvia ei voi tallentaa: jokin osa on liian kaukana keskeltä
+editor.bounds_low = Kasvia ei voi tallentaa: jokin osa on liian syvällä maan alla

@@ -20,3 +20,6 @@ editor.fruit_high = Wezens hebben minstens 3 vruchten laag aan een kleine plant 
 editor.fruit_underground = Een vrucht zit onder de grond, buiten het bereik van wezens
 editor.fruit_planets = Planet Species zet deze plant niet op planeten
 editor.fruit_again = Sla opnieuw op om haar toch op te slaan
+editor.bounds_high = Deze plant kan niet worden opgeslagen: een deel zit te hoog
+editor.bounds_far = Deze plant kan niet worden opgeslagen: een deel zit te ver van het midden
+editor.bounds_low = Deze plant kan niet worden opgeslagen: een deel zit te diep onder de grond

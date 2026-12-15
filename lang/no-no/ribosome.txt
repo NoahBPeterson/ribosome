@@ -12,3 +12,6 @@ editor.fruit_high = Skapninger trenger minst 3 frukter lavt på en liten plante,
 editor.fruit_underground = En frukt er under bakken, utenfor skapningenes rekkevidde
 editor.fruit_planets = Planet Species setter ikke denne planten på planeter
 editor.fruit_again = Lagre igjen for å lagre den likevel
+editor.bounds_high = Planten kan ikke lagres: en del er for høyt oppe
+editor.bounds_far = Planten kan ikke lagres: en del er for langt fra midten
+editor.bounds_low = Planten kan ikke lagres: en del er for langt under bakken

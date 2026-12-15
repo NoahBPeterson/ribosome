@@ -1792,6 +1792,344 @@ std::vector<std::pair<Key, Bytes>> PaintPalette(Game& game)
     return out;
 }
 
+// All but 3 of the 118 plant paint swatches have no colours of their own (black), and show grey. Each gets the colours
+// of one of Maxis's plants: one that uses the most of the swatch's patterns, isn't grey there, and whose colours the
+// fewest swatches before it took, then the most vivid. Keep as in data.py.
+std::vector<std::pair<uint32_t, Bytes>> SwatchColors(Game& game)
+{
+    struct Plant { uint32_t effects[3]; float colors[9]; int used; };
+    auto u32 = [](const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; };
+    std::vector<Plant> plants;
+    auto ids = game.Each(0x1a99b06b, 0x40666200);
+    std::sort(ids.begin(), ids.end());
+    for (uint32_t i : ids) {
+        Bytes b = game.Get(0x1a99b06b, 0x40666200, i);
+        uint8_t head[0x80];  // run-length coded, after 16 bytes and the coded length: 0xfe n repeats, 0xfe 0 is 0xfe
+        size_t n = 0;
+        for (size_t o = 18; o < b.size() && n < sizeof head; ++o) {
+            if (b[o] != 0xfe) {
+                head[n++] = b[o];
+            } else if (++o < b.size()) {
+                if (!b[o])
+                    head[n++] = 0xfe;
+                else
+                    for (int k = b[o]; k && n && n < sizeof head; --k, ++n) head[n] = head[n - 1];
+            }
+        }
+        if (n < sizeof head)
+            Throw("one of the game's plants can't be read");
+        Plant p{};
+        memcpy(p.effects, head + 8, 12);
+        memcpy(p.colors, head + 32, 36);
+        plants.push_back(p);
+    }
+    std::vector<std::pair<uint32_t, Bytes>> out;
+    std::set<uint32_t> seen;
+    for (uint32_t page : {0x4a7f024au, 0xba3fbe8eu, 0xdafd0a40u, 0xf9c69a3au}) {  // Theme, Base, Coat, Detail
+        RawEntries list = Entries(game.Need(0x00b1b104, 0x406b6d15, page));
+        for (auto& l : list) {
+            if (l.first != 0xeeead734)
+                continue;
+            for (size_t o = 16; o + 12 <= l.second.size(); o += 12) {
+                uint32_t id = u32(&l.second[o]);
+                Bytes theme = game.Get(0x00b1b104, 0x406a0200, id);
+                if (theme.empty() || !seen.insert(id).second)
+                    continue;
+                RawEntries es = Entries(theme);
+                uint32_t effects[3] = {};
+                Bytes* colors = nullptr;
+                for (auto& e : es) {
+                    if (e.first == 0xb0e066a7 && e.second.size() == 52)
+                        for (int k = 0; k < 3; ++k) effects[k] = u32(&e.second[16 + 12 * k]);
+                    if (e.first == 0xb0e066a8 && e.second.size() == 52)
+                        colors = &e.second;
+                }
+                if (!colors || std::any_of(colors->begin() + 16, colors->end(), [](uint8_t c) { return c != 0; }))
+                    continue;
+                Plant* best = nullptr;
+                double bestVivid = 0;
+                for (int want = 3; want >= 0 && !best; --want)
+                    for (Plant& p : plants) {
+                        int same = 0, layers = 0;
+                        double vivid = 0;
+                        for (int k = 0; k < 3; ++k) {
+                            if (!effects[k])
+                                continue;
+                            const float* c = p.colors + 3 * k;
+                            same += p.effects[k] == effects[k];
+                            vivid += double((std::max)({c[0], c[1], c[2]})) - double((std::min)({c[0], c[1], c[2]}));
+                            ++layers;
+                        }
+                        if (same != want || vivid < 0.2 * layers)
+                            continue;
+                        if (!best || p.used < best->used || (p.used == best->used && vivid > bestVivid))
+                            best = &p, bestVivid = vivid;
+                    }
+                if (!best)
+                    continue;
+                ++best->used;
+                memcpy(colors->data() + 16, best->colors, 36);
+                out.emplace_back(id, BuildProps(es));
+            }
+        }
+    }
+    return out;
+}
+
+// The swatches' pictures: 128 x 128 PNGs, 8-bit RGBA, not interlaced.
+constexpr size_t kSwatchSide = 128, kSwatchPixels = kSwatchSide * kSwatchSide;
+
+// zlib data (the header and the checksum not looked at), `size` bytes of it once inflated
+Bytes Inflate(const Bytes& in, size_t size)
+{
+    size_t pos = 16;  // in bits, after zlib's two bytes
+    auto bits = [&](int n) {
+        uint32_t v = 0;
+        for (int i = 0; i < n; ++i, ++pos) {
+            if (pos / 8 >= in.size())
+                Throw("a picture ends too soon");
+            v |= uint32_t(in[pos / 8] >> (pos % 8) & 1) << i;
+        }
+        return v;
+    };
+    struct Huffman { uint16_t count[16] = {}, symbol[288] = {}; };
+    auto build = [](const uint8_t* lengths, int n) {
+        Huffman h;
+        uint16_t at[16] = {};
+        for (int i = 0; i < n; ++i) ++h.count[lengths[i]];
+        h.count[0] = 0;
+        for (int i = 1; i < 16; ++i) at[i] = uint16_t(at[i - 1] + h.count[i - 1]);
+        for (int i = 0; i < n; ++i)
+            if (lengths[i])
+                h.symbol[at[lengths[i]]++] = uint16_t(i);
+        return h;
+    };
+    auto decode = [&](const Huffman& h) {
+        int code = 0, first = 0, index = 0;
+        for (int n = 1; n < 16; ++n) {
+            code |= int(bits(1));
+            int c = h.count[n];
+            if (code - first < c)
+                return int(h.symbol[index + code - first]);
+            index += c, first = (first + c) << 1, code <<= 1;
+        }
+        Throw("a picture's data can't be read");
+        return 0;
+    };
+    static const uint16_t kLen[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+                                      131, 163, 195, 227, 258};
+    static const uint8_t kLenBits[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+    static const uint8_t kOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+    Bytes out;
+    out.reserve(size);
+    for (bool last = false; !last && out.size() < size;) {
+        last = bits(1) != 0;
+        uint32_t kind = bits(2);
+        if (kind == 0) {
+            pos = (pos + 7) / 8 * 8;
+            uint32_t n = bits(16);
+            bits(16);
+            while (n--) out.push_back(uint8_t(bits(8)));
+            continue;
+        }
+        uint8_t lengths[320] = {};
+        Huffman codes, distances;
+        if (kind == 1) {
+            for (int i = 0; i < 288; ++i) lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+            codes = build(lengths, 288);
+            for (int i = 0; i < 30; ++i) lengths[i] = 5;
+            distances = build(lengths, 30);
+        } else if (kind == 2) {
+            int nl = int(bits(5)) + 257, nd = int(bits(5)) + 1, nc = int(bits(4)) + 4;
+            for (int i = 0; i < nc; ++i) lengths[kOrder[i]] = uint8_t(bits(3));
+            Huffman h = build(lengths, 19);
+            memset(lengths, 0, sizeof lengths);
+            for (int i = 0; i < nl + nd;) {
+                int c = decode(h);
+                if (c < 16) {
+                    lengths[i++] = uint8_t(c);
+                    continue;
+                }
+                uint8_t v = c == 16 && i ? lengths[i - 1] : uint8_t(0);
+                int n = c == 16 ? 3 + int(bits(2)) : c == 17 ? 3 + int(bits(3)) : 11 + int(bits(7));
+                while (n-- && i < nl + nd) lengths[i++] = v;
+            }
+            if (nl > 288)
+                Throw("a picture's data can't be read");
+            codes = build(lengths, nl);
+            distances = build(lengths + nl, nd);
+        } else {
+            Throw("a picture's data can't be read");
+        }
+        for (int c; (c = decode(codes)) != 256;) {
+            if (c < 256) {
+                out.push_back(uint8_t(c));
+                continue;
+            }
+            c -= 257;
+            if (c >= 29)
+                Throw("a picture's data can't be read");
+            size_t n = kLen[c] + bits(kLenBits[c]);
+            int d = decode(distances);
+            size_t back = d < 4 ? size_t(d) + 1 : (size_t(2 + (d & 1)) << (d / 2 - 1)) + 1 + bits(d / 2 - 1);
+            if (back > out.size() || out.size() + n > size)
+                Throw("a picture's data can't be read");
+            while (n--) out.push_back(out[out.size() - back]);
+        }
+    }
+    if (out.size() != size)
+        Throw("a picture ends too soon");
+    return out;
+}
+
+Bytes ReadSwatchPng(const Bytes& b)
+{
+    auto be = [&](size_t o) { return uint32_t(b[o]) << 24 | uint32_t(b[o + 1]) << 16 | uint32_t(b[o + 2]) << 8 | b[o + 3]; };
+    if (b.size() < 33 || be(0) != 0x89504e47 || be(16) != kSwatchSide || be(20) != kSwatchSide || b[24] != 8 || b[25] != 6 || b[28])
+        Throw("a paint swatch's picture isn't the kind this build knows");
+    Bytes data;
+    for (size_t o = 8; o + 12 <= b.size();) {
+        size_t n = be(o);
+        if (n > b.size() - o - 12)
+            Throw("a picture ends too soon");
+        if (be(o + 4) == 0x49444154)  // IDAT
+            data.insert(data.end(), b.begin() + o + 8, b.begin() + o + 8 + n);
+        o += n + 12;
+    }
+    const size_t row = kSwatchSide * 4;
+    Bytes raw = Inflate(data, (row + 1) * kSwatchSide), out(row * kSwatchSide);
+    for (size_t y = 0; y < kSwatchSide; ++y)
+        for (size_t x = 0; x < row; ++x) {
+            int left = x >= 4 ? out[y * row + x - 4] : 0, up = y ? out[(y - 1) * row + x] : 0;
+            int corner = x >= 4 && y ? out[(y - 1) * row + x - 4] : 0, add = 0;
+            switch (raw[y * (row + 1)]) {
+            case 1: add = left; break;
+            case 2: add = up; break;
+            case 3: add = (left + up) / 2; break;
+            case 4: {
+                int a = abs(up - corner), c = abs(left - corner), d = abs(left + up - 2 * corner);
+                add = a <= c && a <= d ? left : c <= d ? up : corner;
+            }
+            }
+            out[y * row + x] = uint8_t(raw[y * (row + 1) + 1 + x] + add);
+        }
+    return out;
+}
+
+// Not compressed (zlib's stored blocks, one a row).
+Bytes WriteSwatchPng(const Bytes& rgba)
+{
+    const size_t row = kSwatchSide * 4;
+    Bytes out = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+    auto be = [](Bytes& b, uint32_t v) { for (int i = 24; i >= 0; i -= 8) b.push_back(uint8_t(v >> i)); };
+    auto chunk = [&](const char* name, const Bytes& d) {
+        be(out, uint32_t(d.size()));
+        size_t from = out.size();
+        out.insert(out.end(), name, name + 4);
+        out.insert(out.end(), d.begin(), d.end());
+        uint32_t crc = ~0u;
+        for (size_t i = from; i < out.size(); ++i) {
+            crc ^= out[i];
+            for (int k = 0; k < 8; ++k) crc = crc >> 1 ^ (crc & 1 ? 0xedb88320 : 0);
+        }
+        be(out, ~crc);
+    };
+    Bytes head, data = {0x78, 0x01};
+    be(head, kSwatchSide), be(head, kSwatchSide);
+    for (uint8_t v : {8, 6, 0, 0, 0}) head.push_back(v);
+    uint32_t a = 1, b = 0;
+    for (size_t y = 0; y < kSwatchSide; ++y) {
+        uint16_t n = uint16_t(row + 1), m = uint16_t(~n);
+        for (int v : {int(y + 1 == kSwatchSide), n & 255, n >> 8, m & 255, m >> 8, 0}) data.push_back(uint8_t(v));
+        data.insert(data.end(), rgba.begin() + y * row, rgba.begin() + (y + 1) * row);
+        b = (b + a) % 65521;  // the filter byte, 0
+        for (size_t x = 0; x < row; ++x) a = (a + rgba[y * row + x]) % 65521, b = (b + a) % 65521;
+    }
+    be(data, b << 16 | a);
+    chunk("IHDR", head), chunk("IDAT", data), chunk("IEND", {});
+    return out;
+}
+
+// The shipped pictures of the swatches SwatchColors gave colours to are grey. They are tinted from the game's own: the
+// base's colour over the picture of its pattern, then the coat's and the detail's where their pattern's picture differs
+// from the plain one; a swatch without a base is plain grey under them. Keep as in data.py.
+std::vector<std::pair<uint32_t, Bytes>> SwatchPictures(Game& game, const std::vector<std::pair<uint32_t, Bytes>>& themes)
+{
+    struct Swatch { uint32_t id, effects[3]; float colors[9]; bool tint; Bytes rgba; };
+    std::vector<Swatch> all;
+    std::map<std::pair<int, uint32_t>, size_t> alone;  // a layer and its pattern: the first swatch with that and no more
+    std::set<uint32_t> seen;
+    for (uint32_t page : {0x4a7f024au, 0xba3fbe8eu, 0xdafd0a40u, 0xf9c69a3au})
+        for (auto& l : Entries(game.Need(0x00b1b104, 0x406b6d15, page))) {
+            if (l.first != 0xeeead734)
+                continue;
+            for (size_t o = 16; o + 12 <= l.second.size(); o += 12) {
+                Swatch w{};
+                memcpy(&w.id, &l.second[o], 4);
+                auto own = std::find_if(themes.begin(), themes.end(), [&](auto& t) { return t.first == w.id; });
+                w.tint = own != themes.end();
+                Bytes theme = w.tint ? own->second : game.Get(0x00b1b104, 0x406a0200, w.id);
+                Bytes picture = game.Get(0x2f7d0004, 0xf13d3d23, w.id);
+                if (theme.empty() || picture.empty() || !seen.insert(w.id).second)
+                    continue;
+                for (auto& e : Entries(theme)) {
+                    if (e.first == 0xb0e066a7 && e.second.size() == 52)
+                        for (int k = 0; k < 3; ++k) memcpy(&w.effects[k], &e.second[16 + 12 * k], 4);
+                    if (e.first == 0xb0e066a8 && e.second.size() == 52)
+                        memcpy(w.colors, &e.second[16], 36);
+                }
+                w.rgba = ReadSwatchPng(picture);
+                int layers = 0, layer = 0;
+                for (int k = 0; k < 3; ++k)
+                    if (w.effects[k])
+                        ++layers, layer = k;
+                if (layers == 1)
+                    alone.insert({{layer, w.effects[layer]}, all.size()});
+                all.push_back(std::move(w));
+            }
+        }
+    auto light = [](const Bytes& p, size_t i) { return (p[4 * i] + p[4 * i + 1] + p[4 * i + 2]) / 765.0; };
+    auto blank = alone.find({1, 0xfee8b97f});  // the coat that paints nothing
+    if (blank == alone.end())
+        Throw("the plain paint swatch isn't there");
+    const Bytes plain = all[blank->second].rgba;
+    std::vector<std::pair<uint32_t, Bytes>> out;
+    for (const Swatch& w : all) {
+        if (!w.tint)
+            continue;
+        std::vector<double> rgb(3 * kSwatchPixels);
+        auto base = alone.find({0, w.effects[0]});
+        const Bytes& under = !w.effects[0] ? plain : base != alone.end() ? all[base->second].rgba : w.rgba;
+        for (size_t i = 0; i < kSwatchPixels; ++i)
+            for (int c = 0; c < 3; ++c)
+                rgb[3 * i + c] = (std::min)(1.0, light(under, i) * (w.effects[0] ? w.colors[c] / 0.62 : 1.1));
+        for (int k = 1; k < 3; ++k) {
+            auto it = w.effects[k] ? alone.find({k, w.effects[k]}) : alone.end();
+            if (it == alone.end())
+                continue;
+            const Bytes& pattern = all[it->second].rgba;
+            std::vector<double> differs(kSwatchPixels), solid;
+            for (size_t i = 0; i < kSwatchPixels; ++i) {
+                differs[i] = pattern[4 * i + 3] > 127 ? fabs(light(pattern, i) - light(plain, i)) : 0;
+                if (pattern[4 * i + 3] > 229)
+                    solid.push_back(differs[i]);
+            }
+            std::sort(solid.begin(), solid.end());
+            double most = solid.empty() ? 0 : solid[solid.size() * 95 / 100];
+            for (size_t i = 0; i < kSwatchPixels; ++i) {
+                double m = most > 0.006 ? 0.95 * pow((std::min)(1.0, differs[i] / most), 0.8) : 0;  // else it paints nothing
+                for (int c = 0; c < 3; ++c)
+                    rgb[3 * i + c] = rgb[3 * i + c] * (1 - m) + (std::min)(1.0, light(plain, i) * w.colors[3 * k + c] / 0.62) * m;
+            }
+        }
+        Bytes p = w.rgba;
+        for (size_t i = 0; i < kSwatchPixels; ++i)
+            for (int c = 0; c < 3; ++c) p[4 * i + c] = uint8_t(rgb[3 * i + c] * 255);
+        out.emplace_back(w.id, WriteSwatchPng(p));
+    }
+    return out;
+}
+
 // The Sporepedia's filter lists that leave plants out (My Creations, editable creations, downloads), with the game's
 // own plant filter (Flora: Small, Medium, Large) added after vehicles. Galactic Adventures has its own copies, with
 // adventures in them, so they are taken from there when it's installed.
@@ -1993,11 +2331,20 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
     Bytes name = game.Need(0x030bdee3, 0x40666200, 0x0695f435);
     if (name.size() < 0x18)
         Throw("the game's plant name record is too short");
-    const std::pair<uint32_t, const char*> kStarts[] = {
-        {0xf10a0001, "0xbcd73e89"}, {0xf10a0005, "0xb8669ec9"}, {0xf10a0006, "0x37148141"}};
-    for (auto& [inst, type] : kStarts) {
+    // A bigger plant starts with a longer stalk: its length handle's setting and where its end is, as
+    // Maxis's plants have them (2.37 and 3.32 long; the template's is 1.55).
+    const std::string kLength = "\">0.209074</weight>", kEnd = "<position>0,0,2.146149</position>";
+    if (s.find(kLength) == std::string::npos || s.find(kEnd) == std::string::npos)
+        Throw("the editor's plant template isn't the one this build knows");
+    const struct { uint32_t inst; const char *type, *length, *end; } kStarts[] = {
+        {0xf10a0001, "0xbcd73e89", "0.209074", "2.146149"},
+        {0xf10a0005, "0xb8669ec9", "0.355032", "2.972536"},
+        {0xf10a0006, "0x37148141", "0.5", "3.922359"}};
+    for (auto& [inst, type, length, end] : kStarts) {
         std::string sized = s;
         Replace(sized, "<modeltype>0xbcd73e89</modeltype>", std::string("<modeltype>") + type + "</modeltype>");
+        Replace(sized, kLength, std::string("\">") + length + "</weight>");
+        Replace(sized, kEnd, std::string("<position>0,0,") + end + "</position>");
         items.push_back({Key{0x438f6347, 0x40666200, inst}, Bytes(sized.begin(), sized.end())});
         Bytes nm = name;
         Put32(nm, 0x14, (inst >> 24) | ((inst >> 8) & 0xff00) | ((inst << 8) & 0xff0000) | (inst << 24));
@@ -2007,6 +2354,9 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
     items.push_back({Key{kProp, 0x40410100, 0xef076725}, Camera(game)});
     for (auto& [k, b] : Effects(game)) items.push_back({Key{kEffectText, kEffectGroup, k}, b});
     items.push_back({Key{0x250fe9a2, 0x40464200, 0x52c07413}, CreateMenu(game.Need(0x250fe9a2, 0x40464200, 0x52c07413))});
+    auto swatches = SwatchColors(game);
+    for (auto& [k, b] : SwatchPictures(game, swatches)) items.push_back({Key{0x2f7d0004, 0xf13d3d23, k}, b});
+    for (auto& [k, b] : swatches) items.push_back({Key{kProp, 0x406a0200, k}, b});
     for (auto& [k, b] : PaintPalette(game)) items.push_back({k, b});
     for (auto& [k, b] : Filters(game)) items.push_back({Key{kProp, kFilters, k}, b});
     std::string line = "parts:";

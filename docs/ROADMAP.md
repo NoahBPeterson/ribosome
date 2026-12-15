@@ -266,8 +266,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       it stayed short), in the editor and in the saved picture. Known: in a plant's Sporepedia picture, a leaf's
       see-through parts cut a hole in the stalk behind it.
       Size and zoom: seen (2026-12-15) in Spore and Galactic Adventures: Maxis's Lingulus (parts from -0.38 to 17.3
-      high) opened, seen whole, zoomed with the wheel, renamed and saved. Not yet: the notice for a plant past the
-      limits, and the models planets need for a tree that tall.
+      high) opened, seen whole, zoomed with the wheel, renamed and saved. The notice for a plant past
+      the limits shows on Save (seen with the limits set low for the test), and a 14.7-high plant of the player's grows
+      as the trees of a new creature-stage planet. Medium and large plants start with a longer stalk. Known: a start
+      stalk of 4.5 (one of Maxis's has it) left the game closed or stuck as the editor opened, once; 3.3 is fine.
       Sporepedia (`editor.fixPlantSporepedia`, and filter lists built into the package; from Flora Editor
       Reconstruction): seen (2026-12-15): the player's 7 plants in My Creations, a saved plant reopened with Edit as
       it was saved, deleted (its 5 records gone from EditorSaves.package, the other 45 kept, still gone after a
@@ -281,7 +283,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       between the balls (the rest of the spiral straightens); Ctrl+Z undoes it.
       Paint: seen (2026-12-15) in Spore and Galactic Adventures: the four tabs (own pictures, `draw_tabs.py`), each
       painting its layer; a 14.7-high plant painted by a swatch whose pattern never shipped; and in Spore, Maxis's
-      Lingulus in its three colours in paint mode (build mode shows only the base colour)
+      Lingulus in its three colours in paint mode (build mode shows only the base colour). Swatches: colours from
+      Maxis's plants and tinted pictures for the 115 that had none (`SwatchColors`, `SwatchPictures`); seen in all four tabs
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the

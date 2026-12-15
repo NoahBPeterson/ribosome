@@ -12,3 +12,6 @@ editor.fruit_high = 小さい植物では、生物の届く低い位置に果実
 editor.fruit_underground = 果実が地中にあり、生物には届きません
 editor.fruit_planets = Planet Species はこの植物を惑星に置きません
 editor.fruit_again = それでも保存するには、もう一度保存してください
+editor.bounds_high = この植物は保存できません：高すぎるパーツがあります
+editor.bounds_far = この植物は保存できません：中心から離れすぎたパーツがあります
+editor.bounds_low = この植物は保存できません：地中に深く入りすぎたパーツがあります

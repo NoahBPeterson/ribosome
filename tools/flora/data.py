@@ -68,6 +68,97 @@ def paint_palette(game):
     out[0x00b1b104, 0x406b0100, 0xe2ba450d] = bytes(b)
     return out
 
+# all but 3 of the 118 plant paint swatches have no colours of their own (black), and show grey: each gets the colours of
+# one of Maxis's plants, one that uses the most of the swatch's patterns, isn't grey there, and whose colours the fewest
+# swatches before it took, then the most vivid. Keep as in flora_build.cpp.
+def swatch_colors(game):
+    import parts
+    plants = []
+    for i, b in sorted(game.each(0x1a99b06b, 0x40666200)):
+        h = bytes(parts.parse(b)[0])
+        plants.append([struct.unpack_from('<3I', h, 8), struct.unpack_from('<9f', h, 32), h[32:68], 0])
+    out = {}; seen = set()
+    for page in (0x4a7f024a, 0xba3fbe8e, 0xdafd0a40, 0xf9c69a3a):    # Theme, Base, Coat, Detail
+        r = dict(prop.entries(game.get(0x00b1b104, 0x406b6d15, page)))[0xeeead734]
+        for o in range(16, len(r), 12):
+            i = struct.unpack_from('<I', r, o)[0]; b = game.get(0x00b1b104, 0x406a0200, i)
+            if not b or i in seen: continue
+            seen.add(i); es = prop.entries(b); d = dict(es)
+            if len(d.get(0xb0e066a8, b'')) != 52 or any(d[0xb0e066a8][16:]): continue
+            fx = struct.unpack_from('<I8xI8xI', d[0xb0e066a7], 16); ks = [k for k in range(3) if fx[k]]
+            for want in (3, 2, 1, 0):
+                best = None
+                for p in plants:
+                    vivid = sum(max(p[1][3 * k:3 * k + 3]) - min(p[1][3 * k:3 * k + 3]) for k in ks)
+                    if sum(p[0][k] == fx[k] for k in ks) != want or vivid < 0.2 * len(ks): continue
+                    if not best or p[3] < best[0][3] or (p[3] == best[0][3] and vivid > best[1]): best = (p, vivid)
+                if best: break
+            else: continue
+            best[0][3] += 1
+            out[i] = prop.build([(q, bytes(e[:16]) + best[0][2] if q == 0xb0e066a8 else e) for q, e in es])
+    return out
+
+# those swatches' shipped pictures (f13d3d23) are grey: tinted from the game's own. The base's colour over the picture of
+# its pattern, then the coat's and the detail's where their pattern's picture differs from the plain one; a swatch without a
+# base is plain grey under them. Keep as in flora_build.cpp.
+def swatch_pictures(game, themes):
+    import zlib
+    N = 128
+    def read(b):
+        assert struct.unpack_from('>IIBBBBB', b, 16) == (N, N, 8, 6, 0, 0, 0)
+        o = 8; z = b''
+        while o < len(b):
+            n = struct.unpack_from('>I', b, o)[0]
+            if b[o + 4:o + 8] == b'IDAT': z += b[o + 8:o + 8 + n]
+            o += n + 12
+        raw = zlib.decompress(z); row = 4 * N; out = bytearray(row * N)
+        for y in range(N):
+            f = raw[y * (row + 1)]
+            for x in range(row):
+                l = out[y * row + x - 4] if x >= 4 else 0; u = out[(y - 1) * row + x] if y else 0
+                c = out[(y - 1) * row + x - 4] if x >= 4 and y else 0
+                if f == 4: p, q, r = abs(u - c), abs(l - c), abs(l + u - 2 * c); add = l if p <= q and p <= r else u if q <= r else c
+                else: add = (0, l, u, (l + u) // 2)[f]
+                out[y * row + x] = raw[y * (row + 1) + 1 + x] + add & 255
+        return bytes(out)
+    def write(p):
+        ch = lambda n, d: struct.pack('>I', len(d)) + n + d + struct.pack('>I', zlib.crc32(n + d))
+        return (b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', N, N, 8, 6, 0, 0, 0)) +
+                ch(b'IDAT', zlib.compress(b''.join(b'\0' + p[y * 4 * N:(y + 1) * 4 * N] for y in range(N)), 9)) + ch(b'IEND', b''))
+    swatches = {}; alone = {}
+    for page in (0x4a7f024a, 0xba3fbe8e, 0xdafd0a40, 0xf9c69a3a):
+        r = dict(prop.entries(game.get(0x00b1b104, 0x406b6d15, page)))[0xeeead734]
+        for o in range(16, len(r), 12):
+            i = struct.unpack_from('<I', r, o)[0]; b = themes.get(i) or game.get(0x00b1b104, 0x406a0200, i)
+            png = game.get(0x2f7d0004, 0xf13d3d23, i)
+            if not b or not png or i in swatches: continue
+            d = dict(prop.entries(b)); fx = struct.unpack_from('<I8xI8xI', d[0xb0e066a7], 16); p = read(png)
+            light = [(p[q] + p[q + 1] + p[q + 2]) / 765.0 for q in range(0, len(p), 4)]
+            swatches[i] = fx, struct.unpack_from('<9f', d[0xb0e066a8], 16), p[3::4], light
+            ks = [k for k in range(3) if fx[k]]
+            if len(ks) == 1: alone.setdefault((ks[0], fx[ks[0]]), i)
+    plain = swatches[alone[1, 0xfee8b97f]][3]; masks = {}    # the coat that paints nothing
+    def mask(key):
+        if key not in masks:
+            _, _, al, li = swatches[alone[key]]
+            d = [abs(a - b) if v > 127 else 0 for a, b, v in zip(li, plain, al)]; s = sorted(x for x, v in zip(d, al) if v > 229)
+            most = s[len(s) * 95 // 100] if s else 0
+            masks[key] = [0.95 * min(1.0, x / most) ** 0.8 if most > 0.006 else 0 for x in d]    # else it paints nothing
+        return masks[key]
+    out = {}
+    for i, (fx, col, al, li) in swatches.items():
+        if i not in themes: continue
+        under = plain if not fx[0] else swatches[alone[0, fx[0]]][3] if (0, fx[0]) in alone else li
+        p = bytearray(4 * N * N); p[3::4] = al
+        for c in range(3):
+            v = [min(1.0, x * (col[c] / 0.62 if fx[0] else 1.1)) for x in under]
+            for k in (1, 2):
+                if fx[k] and (k, fx[k]) in alone:
+                    v = [a * (1 - m) + min(1.0, x * col[3 * k + c] / 0.62) * m for a, m, x in zip(v, mask((k, fx[k])), plain)]
+            p[c::4] = bytes(int(a * 255) for a in v)
+        out[i] = write(bytes(p))
+    return out
+
 # the start plant (40666200!f10a0001): the editor's own template, paintBuddy (de727fa9), renamed and with the same skin
 # effects, and a name record (a shipped plant's, 0695f435, with the instance changed)
 def start(game):
@@ -156,7 +247,8 @@ def inputs(data):
     lods = {i: b for i, b in game.each(0x2f4e681b, 0x406a2100)}
     tmpl, name = start(game)
     return {'floraparts.pkl': parts, 'have.pkl': have, 'lods.pkl': lods, 'effects.pkl': effects(game),
-            'filters.pkl': filters(game), 'paintpalette.pkl': paint_palette(game),
+            'filters.pkl': filters(game), 'paintpalette.pkl': paint_palette(game), 'swatches.pkl': swatch_colors(game),
+            'swatchpics.pkl': swatch_pictures(game, swatch_colors(game)),
             'setup.prop': setup(game), 'camera.prop': camera(game), 'start.438f6347': tmpl, 'start.030bdee3': name,
             't_6a6d84cc.rw4': game.get(0x2f4e681b, 0x40606000, 0x6a6d84cc),
             'lay_52c07413.spui': game.get(0x250fe9a2, 0x40464200, 0x52c07413)}

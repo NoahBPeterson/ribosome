@@ -20,3 +20,6 @@ editor.fruit_high = As criaturas precisam de pelo menos 3 frutos baixos numa pla
 editor.fruit_underground = Um fruto está debaixo da terra, fora do alcance das criaturas
 editor.fruit_planets = O Planet Species não vai pôr esta planta nos planetas
 editor.fruit_again = Guarde de novo para a guardar mesmo assim
+editor.bounds_high = Não é possível guardar esta planta: uma parte está demasiado alta
+editor.bounds_far = Não é possível guardar esta planta: uma parte está demasiado longe do centro
+editor.bounds_low = Não é possível guardar esta planta: uma parte está demasiado abaixo do solo

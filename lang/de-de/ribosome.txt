@@ -20,3 +20,6 @@ editor.fruit_high = Kreaturen brauchen mindestens 3 Früchte weit unten an einer
 editor.fruit_underground = Eine Frucht liegt unter der Erde, außer Reichweite der Kreaturen
 editor.fruit_planets = Planet Species setzt diese Pflanze nicht auf Planeten
 editor.fruit_again = Erneut speichern, um sie trotzdem zu speichern
+editor.bounds_high = Diese Pflanze kann nicht gespeichert werden: Ein Teil ist zu hoch
+editor.bounds_far = Diese Pflanze kann nicht gespeichert werden: Ein Teil ist zu weit von der Mitte entfernt
+editor.bounds_low = Diese Pflanze kann nicht gespeichert werden: Ein Teil ist zu tief unter der Erde

@@ -12,3 +12,6 @@ editor.fruit_high = สิ่งมีชีวิตต้องมีผลอ
 editor.fruit_underground = มีผลหนึ่งอยู่ใต้ดิน สิ่งมีชีวิตเอื้อมไม่ถึง
 editor.fruit_planets = Planet Species จะไม่วางพืชนี้บนดาวเคราะห์
 editor.fruit_again = บันทึกอีกครั้งเพื่อบันทึกไว้อยู่ดี
+editor.bounds_high = บันทึกพืชนี้ไม่ได้: มีชิ้นส่วนอยู่สูงเกินไป
+editor.bounds_far = บันทึกพืชนี้ไม่ได้: มีชิ้นส่วนอยู่ไกลจากตรงกลางเกินไป
+editor.bounds_low = บันทึกพืชนี้ไม่ได้: มีชิ้นส่วนอยู่ลึกใต้ดินเกินไป
