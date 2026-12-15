@@ -295,6 +295,11 @@ declare editor: {
     --- `planets.populate` leaves such plants out. The rules are Flora Editor Reconstruction's (MIT). Returns false
     --- when this build's editor functions weren't found.
     checkPlantFruit: () -> boolean,
+    --- Let a plant's branches (its limbs: stalks, curls) be selected in the plant editor: click one and its length
+    --- handles show, to make it longer or shorter. The game never selects a limb that grows from a plant's root.
+    --- Also keeps a very tall plant's skin at its full height, where the game would keep a shorter one.
+    --- (The fix is Flora Editor Reconstruction's, MIT.) Returns false when this build's editor wasn't found.
+    fixPlantLimbs: () -> boolean,
 }
 
 --- A switch of app mode, for game.on("modeChanged").

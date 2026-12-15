@@ -132,8 +132,9 @@ int EditorOpen(lua_State* L);  // editor.open (editor.cpp)
 void WatchCreateButtons();
 void SetCreateButtonTitle(unsigned id, const char* utf8);  // editor.createButton's title (editor.cpp)
 int EditorFixPlantSizes(lua_State* L);  // editor.fixPlantSizes (editor.cpp)
-void EditorFrame();
-int EditorCheckPlantFruit(lua_State* L);  // editor.checkPlantFruit (editor.cpp)  // each frame: the plant editor's size list (editor.cpp)
+void EditorFrame();  // each frame: the plant editor's size list and fruit count (editor.cpp)
+int EditorFixPlantLimbs(lua_State* L);  // editor.fixPlantLimbs (editor.cpp)
+int EditorCheckPlantFruit(lua_State* L);  // editor.checkPlantFruit (editor.cpp)
 int EditorFixFloraPaint(lua_State* L);  // editor.fixFloraPaint (editor.cpp)     // editor.createButton: hooks the Create menu's button handler once (editor.cpp)
 
 // Diagnostic: log SP::cRenderer's layer table whenever it changes (reads memory only).

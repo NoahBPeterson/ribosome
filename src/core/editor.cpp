@@ -640,6 +640,74 @@ bool __fastcall DoCommand(void* self, void* edx, int command)
     return g_doCommand(self, edx, command);
 }
 
+// SP::cAppModeEditorBase::OnMouseUp (0x0058b650): on release the editor selects the pressed part through
+// SetSelectedBlock, which turns away a limb (attribute 10) with a plant root or vertebra among its parents
+// (0x00435d40), so no branch of a plant can be selected and none shows its length handles. In the plant editor
+// Ribosome selects the limb itself first (the fix is Flora Editor Reconstruction's, MIT; mods/flora-editor/LICENSE-FER).
+constexpr uintptr_t kPressedPart = 0xd0, kSelectedPart = 0xd4, kPartAttributes = 0xdc8;
+constexpr uintptr_t kBoneHandles = 0x471;  // the setup's "show bone length handles"
+constexpr uint32_t kLimbAttribute = 1u << 10;
+using MouseUpFn = bool(__fastcall*)(void* self, void* edx, unsigned button, float x, float y, unsigned state);
+MouseUpFn g_mouseUp = nullptr;
+bool g_limbsOn = false;  // editor.fixPlantLimbs
+using BlockSelectedFn = void(__fastcall*)(void* block, void* edx, unsigned char selected, unsigned char flag);
+using BlockHandlesFn = void(__fastcall*)(void* block, void* edx);
+BlockSelectedFn g_blockSelected = nullptr;  // SP::cSPEditorBlock::SetIsSelected
+BlockHandlesFn g_blockHandles = nullptr;    // SP::cSPEditorBlock::AnimateOnHandles
+
+bool IsLimb(uintptr_t part)
+{
+    return part && (Field<uint32_t>(part, kPartAttributes, 0) & kLimbAttribute);
+}
+
+// Puts `part` in one of the editor's part slots, with the slot's reference counts kept.
+void SetPartSlot(uintptr_t editor, uintptr_t slot, uintptr_t part)
+{
+    uintptr_t* at = reinterpret_cast<uintptr_t*>(editor + slot);
+    uintptr_t old = *at;
+    if (old == part)
+        return;
+    if (part)
+        Virtual<void>(reinterpret_cast<void*>(part), 1);  // AddRef
+    *at = part;
+    if (old)
+        Virtual<void>(reinterpret_cast<void*>(old), 2);  // Release
+}
+
+bool __fastcall OnMouseUp(void* self, void* edx, unsigned button, float x, float y, unsigned state)
+{
+    uintptr_t editor = reinterpret_cast<uintptr_t>(self);
+    if (g_limbsOn && editor && Field<int>(editor, kEditorMode, -1) == 0 && Field<unsigned char>(editor, kBoneHandles, 0) &&
+        !SizeTypes(editor).empty()) {
+        uintptr_t pressed = Field<uintptr_t>(editor, kPressedPart, 0);
+        uintptr_t before = Field<uintptr_t>(editor, kSelectedPart, 0);
+        if (IsLimb(pressed) && pressed != before && g_blockSelected && g_blockHandles) {
+            if (before)
+                g_blockSelected(reinterpret_cast<void*>(before), nullptr, 0, 1);
+            SetPartSlot(editor, kSelectedPart, pressed);
+            g_blockSelected(reinterpret_cast<void*>(pressed), nullptr, 1, 1);  // as SetSelectedBlock does
+            g_blockHandles(reinterpret_cast<void*>(pressed), nullptr);
+        }
+    }
+    return g_mouseUp(self, edx, button, x, y, state);
+}
+
+// SP::cBaker::BuildSkinMesh (0x004142e0): the tessellator refuses a grid of 256 or more cells along any axis, and
+// the editor then keeps the skin it had. A stalk drawn out to its full length is that tall at the editor's cell
+// size (0.028), so it kept a short skin (seen 2026-12-15). A refused live skin is tried again with larger cells,
+// by the game's own step and limit for the builds it does retry.
+using BuildSkinFn = bool(__fastcall*)(void* baker, void* edx, void* model, float cellSize, bool queued);
+BuildSkinFn g_buildSkin = nullptr;
+
+bool __fastcall BuildTallSkin(void* baker, void* edx, void* model, float cellSize, bool queued)
+{
+    bool built = g_buildSkin(baker, edx, model, cellSize, queued);
+    if (!queued && g_limbsOn && cellSize > 0)
+        while (!built && cellSize < 0.5f)
+            built = g_buildSkin(baker, edx, model, cellSize *= 1.2f, queued);
+    return built;
+}
+
 void EditorFrame()
 {
     void* self = g_sizeUi;
@@ -702,6 +770,28 @@ int EditorCheckPlantFruit(lua_State* L)
             Log("editor: the editor's command function wasn't found in this build; no fruit check");
     }
     g_fruitOn = done == 1;
+    lua_pushboolean(L, done == 1);
+    return 1;
+}
+
+int EditorFixPlantLimbs(lua_State* L)
+{
+    static int done = -1;
+    if (done < 0) {
+        g_blockSelected = reinterpret_cast<BlockSelectedFn>(Checked("SP::cSPEditorBlock::SetIsSelected"));
+        g_blockHandles = reinterpret_cast<BlockHandlesFn>(Checked("SP::cSPEditorBlock::AnimateOnHandles"));
+        done = g_blockSelected && g_blockHandles &&
+               HookFunction("ribosome (plant limbs)", "SP::cAppModeEditorBase::OnMouseUp", nullptr,
+                            reinterpret_cast<void*>(&OnMouseUp), reinterpret_cast<void**>(&g_mouseUp))
+                   ? 1
+                   : 0;
+        if (done && !HookFunction("ribosome (tall plants' skin)", "SP::cBaker::BuildSkinMesh", nullptr,
+                                  reinterpret_cast<void*>(&BuildTallSkin), reinterpret_cast<void**>(&g_buildSkin)))
+            Log("editor: the skin builder wasn't found in this build; a very tall plant may show a shorter skin");
+        if (!done)
+            Log("editor: the editor's mouse function wasn't found in this build; a plant's branches can't be selected");
+    }
+    g_limbsOn = done == 1;
     lua_pushboolean(L, done == 1);
     return 1;
 }

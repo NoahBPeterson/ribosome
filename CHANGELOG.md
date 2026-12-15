@@ -9,6 +9,8 @@ section as its release notes, and refuses to publish a tag that has none.
 **Flora editor**
 - Pick the plant's size before the editor opens: the Create menu has Small Plant, Medium Plant and Large Plant buttons in place of the one Plant button, each starting a plant of that size, with its name shown while the pointer is on it. Ctrl+Shift+F still opens a small plant. The idea of choosing the size first comes from Flora Editor Reconstruction (https://github.com/A-xesey/Flora-Editor-Reconstruction) by A-xesey, 0KepOnline and Splitwirez; none of its code or files are used.
 - Fruit: creatures eat from a small or medium plant only when it has at least 3 fruit (on a small plant, 3 low enough to reach) and none underground. The editor now says how much fruit the plant has as it changes, with what's missing, and the first Save of a plant creatures can't eat from stays in the editor to say why; Save again to keep it anyway. These rules come from Flora Editor Reconstruction (MIT; its notice and contributors are in `mods/flora-editor/LICENSE-FER`).
+- Branches can be made longer or shorter: click a stalk and drag the arrow that shows on it. The game never let a plant's branches be selected, so its length handles never showed. This fix comes from Flora Editor Reconstruction (MIT, as above).
+- A tall plant's skin follows it to its full height. Past a certain height the game refused to build the skin and kept showing the shorter one.
 - The size list (bottom left) now reads Small plant, Medium plant and Large plant, and opening a medium or large plant shows all three sizes with the plant's own selected; before, it scrolled so only one row showed. The size is where a plant grows on a planet and how big it's drawn there: a large plant grows as a tree.
 
 **Planet Species**
@@ -16,6 +18,7 @@ section as its release notes, and refuses to publish a tag that has none.
 
 **For modders**
 - `editor.checkPlantFruit()` turns on the editor's fruit count and Save check; `planets.populate` takes `fruit = "needed"` (the default) or `"any"`.
+- `editor.fixPlantLimbs()` lets a plant's branches be selected in the plant editor, for their length handles.
 - `editor.createButton(id, handler, title)` takes an optional title, shown in the middle of the Create menu while the pointer is on the button. The key of one of Ribosome's words (such as `"editor.plant_small"`) shows that word in the game's language.
 
 ## 0.1.1
