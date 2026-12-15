@@ -742,10 +742,12 @@ MouseWheelFn g_mouseWheel = nullptr;
 bool __fastcall OnMouseWheel(void* self, void* edx, int delta, float x, float y, unsigned state, int again)
 {
     uintptr_t editor = reinterpret_cast<uintptr_t>(self);
-    if (g_limbsOn && editor && Field<int>(editor, kEditorMode, -1) == 0 && !SizeTypes(editor).empty() &&
-        !Field<uintptr_t>(editor, kActivePart, 0) && !Field<uintptr_t>(editor, kMovingPart, 0) &&
-        !Field<uintptr_t>(editor, kActiveHandle, 0))
-        return false;
+    if (g_limbsOn && editor && !SizeTypes(editor).empty()) {
+        int mode = Field<int>(editor, kEditorMode, -1);  // 0 build, 1 paint (where the wheel does nothing)
+        if (mode == 1 || (mode == 0 && !Field<uintptr_t>(editor, kActivePart, 0) &&
+                          !Field<uintptr_t>(editor, kMovingPart, 0) && !Field<uintptr_t>(editor, kActiveHandle, 0)))
+            return false;
+    }
     return g_mouseWheel(self, edx, delta, x, y, state, again);
 }
 

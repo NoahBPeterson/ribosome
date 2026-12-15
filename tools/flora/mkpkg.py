@@ -136,12 +136,14 @@ def cube(h=0.25):
 # painting with them leaves the plant invisible); the creature editor's defaults instead
 items.append((0x00b1b104, 0x40600100, 0x1c7eca95, open(os.path.join(DATA, 'setup.prop'), 'rb').read()))
 items.append((0x00b1b104, 0x40410100, 0xef076725, open(os.path.join(DATA, 'camera.prop'), 'rb').read()))
-# the flora paint themes name skin-effect scripts that never shipped: give each a creature theme's of its kind
-for k, b in pickle.load(open(os.path.join(DATA, 'themes.pkl'), 'rb')).items():
-    items.append((0x00b1b104, 0x406a0200, k, b))
+# the skin-paint effects Maxis's plants and paint themes name, which never shipped
+for k, b in pickle.load(open(os.path.join(DATA, 'effects.pkl'), 'rb')).items():
+    items.append((0x497767b9, 0xea5118b1, k, b))
 # the galaxy screen's Create menu with a button for each size (mkbutton.py; its clicks: init.luau's editor.createButton)
 import mkbutton
 items.append((0x250fe9a2, 0x40464200, 0x52c07413, mkbutton.build(open(os.path.join(DATA, 'lay_52c07413.spui'), 'rb').read())))
+# paint mode's tabs and swatch page
+for k, b in pickle.load(open(os.path.join(DATA, 'paintpalette.pkl'), 'rb')).items(): items.append(k + (b,))
 # the Sporepedia's lists of creations, with plants in them
 for k, b in pickle.load(open(os.path.join(DATA, 'filters.pkl'), 'rb')).items(): items.append((0x00b1b104, 0xcc489c6f, k, b))
 dbpf.write(os.path.join(out, 'flora.package'), items)

@@ -278,8 +278,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       gets a stand-in of that size, and a plant really deleted in the Sporepedia gets one of its own size. Not yet:
       the later stages (several of the game's uses of a plant there don't check for a missing one), Windows, Galactic Adventures.
       Curls: seen (2026-12-15) to bend by the balls along them, and to lengthen by a piece's arrow after a click
-      between the balls (the rest of the spiral straightens); Ctrl+Z undoes it. Paint mode's tabs (Theme, Base, Coat,
-      Detail) name a picture the game doesn't have (`100d976e!29563736`), and no tabs show: needs icons
+      between the balls (the rest of the spiral straightens); Ctrl+Z undoes it.
+      Paint: seen (2026-12-15) in Spore and Galactic Adventures: the four tabs (own pictures, `draw_tabs.py`), each
+      painting its layer; a 14.7-high plant painted by a swatch whose pattern never shipped; and in Spore, Maxis's
+      Lingulus in its three colours in paint mode (build mode shows only the base colour)
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the

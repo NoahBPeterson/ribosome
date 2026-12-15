@@ -1,6 +1,7 @@
 // The flora editor's package, built from the game's own packages: see flora_build.h. Each part follows its Python
 // original in tools/flora/ (named in the comments), which is where the build was worked out and tested in the game.
 #include "flora_build.h"
+#include "tab_icons.h"
 
 #include <algorithm>
 #include <array>
@@ -1684,41 +1685,110 @@ void Replace(std::string& s, const std::string& from, const std::string& to)
         s.replace(i, from.size(), to);
 }
 
-std::vector<std::pair<uint32_t, Bytes>> Themes(Game& game)
+uint32_t NameHash(const std::string& s)  // the game's: FNV-1 of the lower-case name
 {
-    std::vector<std::pair<uint32_t, Bytes>> raw;
-    for (uint32_t i : game.Each(0x00b1b104, 0x406a0200, {"PatchData.package", "Spore_Game.package"}))
-        raw.emplace_back(i, game.Get(0x00b1b104, 0x406a0200, i));
+    uint32_t h = 0x811c9dc5;
+    for (char c : s) h = (h * 0x1000193) ^ uint8_t(tolower(uint8_t(c)));
+    return h;
+}
+
+// Maxis's plants, and the plant paint themes, name skin-paint effects that never shipped (skinpaint_floracoat_turtle):
+// only a plant's base colour was painted. Most are the creature's effect (skinpaint_coat_turtle), which did ship, and
+// the rest get a near one. Each is the creature effect's script with the plant's name in it. Keep as in data.py.
+const char* const kNearEffects[][2] = {
+    {"base_auratus", "base_amphibian"}, {"base_banded", "base_stripeslm"}, {"base_bark", "base_leather"},
+    {"base_morinda", "base_spotted"}, {"base_striated", "base_zebra"}, {"base_valuegradientlight", "base_gradient"},
+    {"base_vittatum1", "base_vittatum4"}, {"base_vittatum2", "base_vittatum4"}, {"base_vittatum3", "base_vittatum4"},
+    {"coat_stripesll", "coat_stripeslm"}, {"coat_stripesml", "coat_stripeslm"}, {"coat_suckers", "coat_polkadot"},
+    {"detail_banded", "detail_stripeslm"}, {"detail_giraffe", "detail_giraffelimbs"},
+    {"detail_quilted", "detail_lateral"}, {"detail_stripesll", "detail_stripeslm"},
+    {"detail_stripesml", "detail_stripeslm"}, {"detail_turtle", "detail_plateslarge"},
+    {"detail_walrus", "detail_walruslimbs"}, {"detail_zebra", "detail_stripeslm"}};
+constexpr uint32_t kEffectText = 0x497767b9, kEffectGroup = 0xea5118b1;
+
+std::vector<std::pair<uint32_t, Bytes>> Effects(Game& game)
+{
     auto lower = [](std::string s) { for (char& c : s) c = char(tolower(uint8_t(c))); return s; };
-    auto cat = [](const std::string& n) {
-        return n.find("base") != std::string::npos ? 0 : n.find("coat") != std::string::npos ? 1
-             : n.find("detail") != std::string::npos ? 2 : -1;
-    };
-    std::vector<const Bytes*> donors[3];
-    std::vector<std::string> names;
-    for (auto& [k, b] : raw) {
-        names.push_back(lower(Props(b).String(0x00b2ccca, "")));
-        const std::string& n = names.back();
-        if (n.find("skinpaint") != std::string::npos && n.find("flora") == std::string::npos && cat(n) >= 0)
-            donors[cat(n)].push_back(&b);
+    std::map<std::string, std::string> creature;  // by the name of the effect a script ends with, not its instance
+    std::set<uint32_t> shipped;
+    for (uint32_t i : game.Each(kEffectText, kEffectGroup)) {
+        shipped.insert(i);
+        Bytes b = game.Get(kEffectText, kEffectGroup, i);
+        std::string text(b.begin(), b.end()), low = lower(text);
+        size_t at = low.rfind("effect skinpaint_");
+        if (at == std::string::npos)
+            continue;
+        size_t from = at + 7, to = low.find_first_of(" \t\r\n", from);
+        creature.emplace(low.substr(from, to == std::string::npos ? to : to - from), text);
     }
     std::vector<std::pair<uint32_t, Bytes>> out;
-    int turn[3] = {};
-    for (size_t q = 0; q < raw.size(); ++q) {
-        const std::string& n = names[q];
-        if (n.find("flora") == std::string::npos || cat(n) < 0)
+    std::set<uint32_t> made;
+    for (uint32_t i : game.Each(0x00b1b104, 0x406a0200, {"PatchData.package", "Spore_Game.package"})) {
+        Bytes theme = game.Get(0x00b1b104, 0x406a0200, i);
+        const std::string name = lower(Props(theme).String(0x00b2ccca, "")), head = "skinpaint_flora";
+        if (name.compare(0, head.size(), head) != 0)
             continue;
-        int c = cat(n);
-        if (donors[c].empty())
-            Throw("the game has no creature paint theme to lend");
-        const Bytes& don = *donors[c][turn[c]++ % donors[c].size()];
-        RawEntries de = Entries(don), es = Entries(raw[q].second);
-        for (auto& e : es)
-            if (e.first == 0xb0e066a7)
-                for (auto& d2 : de)  // dict(prop.entries(don)): the donor's last entry with the id
-                    if (d2.first == 0xb0e066a7) e.second = d2.second;
-        out.emplace_back(raw[q].first, BuildProps(es));
+        const std::string rest = name.substr(head.size());  // "coat_turtle"
+        uint32_t id = NameHash(name);
+        if (rest.find('_') == std::string::npos || shipped.count(id) || !made.insert(id).second)
+            continue;
+        std::string near = rest;
+        for (auto& n : kNearEffects)
+            if (rest == n[0])
+                near = n[1];
+        auto found = creature.find("skinpaint_" + near);
+        if (found == creature.end()) {
+            Replace(near, "topside", "underside");
+            found = creature.find("skinpaint_" + near);
+        }
+        if (found == creature.end())
+            found = creature.find("skinpaint_" + rest.substr(0, rest.find('_')) + (rest[0] == 'b' ? "_blankmatte" : "_blank"));
+        if (found == creature.end())
+            Throw("the game has no creature paint to lend for " + name);
+        std::string text, low = lower(found->second);
+        size_t done = 0;
+        for (size_t k; (k = low.find(found->first, done)) != std::string::npos; done = k + found->first.size())
+            text += found->second.substr(done, k - done) + name;
+        text += found->second.substr(done);
+        out.emplace_back(id, Bytes(text.begin(), text.end()));
     }
+    return out;
+}
+
+// Paint mode's tabs name a picture that never shipped (100d976e!29563736), so they had no width: Ribosome's own
+// pictures instead (draw_tabs.py). Theme's place is before Base's (both were 100). The swatch page
+// starts higher, so its 9 rows fit the panel. Keep as in data.py.
+std::vector<std::pair<Key, Bytes>> PaintPalette(Game& game)
+{
+    auto tag = [](uint32_t id, uint8_t type) {
+        return std::vector<uint8_t>{uint8_t(id >> 24), uint8_t(id >> 16), uint8_t(id >> 8), uint8_t(id), 0, type, 0, 0};
+    };
+    auto set = [](Bytes& b, const std::vector<uint8_t>& after, uint32_t value) {
+        size_t i = FindBytes(b, after.data(), after.size());
+        if (i == size_t(-1) || i + after.size() + 4 > b.size())
+            Throw("the flora paint palette isn't the one this build knows");
+        for (int k = 0; k < 4; ++k) b[i + after.size() + k] = uint8_t(value >> (24 - 8 * k));
+    };
+    constexpr uint32_t kTabs = 0x406b6e15, kTemplates = 0x406b0100, kPage = 0xe2ba450d, kTheme = 0x461c192b;
+    const struct { uint32_t tab, picture; const uint8_t* png; size_t size; } tabs[] = {
+        {kTheme, 0xf10a0021, kTabTheme, sizeof kTabTheme}, {0x496d5ccb, 0xf10a0022, kTabBase, sizeof kTabBase},
+        {0xcfbfaa99, 0xf10a0023, kTabCoat, sizeof kTabCoat}, {0x43aad7d7, 0xf10a0024, kTabDetail, sizeof kTabDetail}};
+    std::vector<std::pair<Key, Bytes>> out;
+    for (auto& t : tabs) {
+        Bytes b = game.Need(0x00b1b104, kTabs, t.tab);
+        uint32_t pic = t.picture;  // a key's numbers are little-endian
+        set(b, tag(0xe6a31466, 0x20), pic >> 24 | (pic >> 8 & 0xff00) | (pic << 8 & 0xff0000) | pic << 24);
+        if (t.tab == kTheme)
+            set(b, tag(0x35eeb8b5, 0x0a), 50);
+        out.push_back({Key{0x00b1b104, kTabs, t.tab}, b});
+        out.push_back({Key{0x2f7d0004, 0x100d976e, t.picture}, Bytes(t.png, t.png + t.size)});
+    }
+    Bytes page = game.Need(0x00b1b104, kTemplates, kPage);
+    const float top = 5.0f;  // 114 in the game's
+    uint32_t u;
+    memcpy(&u, &top, 4);
+    set(page, tag(0xb0a1610d, 0x0d), u);
+    out.push_back({Key{0x00b1b104, kTemplates, kPage}, page});
     return out;
 }
 
@@ -1935,8 +2005,9 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
     }
     items.push_back({Key{kProp, 0x40600100, 0x1c7eca95}, Setup(game)});
     items.push_back({Key{kProp, 0x40410100, 0xef076725}, Camera(game)});
-    for (auto& [k, b] : Themes(game)) items.push_back({Key{kProp, 0x406a0200, k}, b});
+    for (auto& [k, b] : Effects(game)) items.push_back({Key{kEffectText, kEffectGroup, k}, b});
     items.push_back({Key{0x250fe9a2, 0x40464200, 0x52c07413}, CreateMenu(game.Need(0x250fe9a2, 0x40464200, 0x52c07413))});
+    for (auto& [k, b] : PaintPalette(game)) items.push_back({k, b});
     for (auto& [k, b] : Filters(game)) items.push_back({Key{kProp, kFilters, k}, b});
     std::string line = "parts:";
     for (auto& [k, n] : counts) line += " " + k + " " + std::to_string(n);
