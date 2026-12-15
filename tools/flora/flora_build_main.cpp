@@ -2,6 +2,7 @@
 //   c++ -std=c++17 -O2 -Isrc/flora src/flora/flora_build.cpp tools/flora/flora_build_main.cpp -o build/flora-build
 //   build/flora-build "<Spore>/Data" out.package
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "flora_build.h"
@@ -13,7 +14,10 @@ int main(int argc, char** argv)
         return 2;
     }
     std::string data = argv[1];
-    auto pkg = flora::Build([&](const char* name) { return fopen((data + "/" + name).c_str(), "rb"); },
+    auto pkg = flora::Build([&](const char* name) {
+                                std::string dir = strcmp(name, "Spore_EP1_Data.package") ? data : data + "EP1";
+                                return fopen((dir + "/" + name).c_str(), "rb");
+                            },
                             [](const std::string& line) { printf("%s\n", line.c_str()); });
     if (pkg.empty())
         return 1;

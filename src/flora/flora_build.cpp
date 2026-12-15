@@ -150,11 +150,13 @@ struct Package {
 using Key = std::tuple<uint32_t, uint32_t, uint32_t>;  // type, group, instance
 
 const char* const kOrder[] = {"PatchData.package", "Spore_Game.package", "Spore_Graphics.package", "Spore_Content.package"};
+const char* const kAdventures = "Spore_EP1_Data.package";  // Galactic Adventures'; only its Sporepedia lists are used
 
 // The game's packages, highest first (tools/flora/data.py's Game).
 struct Game {
     std::vector<std::unique_ptr<Package>> packages;
     std::map<Key, std::pair<Package*, const Entry*>> keys;
+    std::unique_ptr<Package> adventures;  // null without Galactic Adventures
 
     Bytes Get(uint32_t t, uint32_t g, uint32_t i)
     {
@@ -1703,6 +1705,50 @@ std::vector<std::pair<uint32_t, Bytes>> Themes(Game& game)
     return out;
 }
 
+// The Sporepedia's filter lists that leave plants out (My Creations, editable creations, downloads), with the game's
+// own plant filter (Flora: Small, Medium, Large) added after vehicles. Galactic Adventures has its own copies, with
+// adventures in them, so they are taken from there when it's installed.
+constexpr uint32_t kFilters = 0xcc489c6f, kFilterChildren = 0x7435a2d3;  // AssetBrowserFilter, its children's keys
+constexpr uint32_t kFloraFilter = 0x5bdcec35, kVehiclesFilter = 0x39e64a16;
+const uint32_t kPlantlessFilters[] = {0x37216f9c, 0xd59e9335, 0x89ca8a12};  // UserCreated, editable, UserPollinated
+
+std::vector<std::pair<uint32_t, Bytes>> Filters(Game& game)
+{
+    std::vector<std::pair<uint32_t, Bytes>> out;
+    for (uint32_t inst : kPlantlessFilters) {
+        Bytes b;
+        if (game.adventures)
+            for (const Entry& e : game.adventures->index)
+                if (e.type == 0x00b1b104 && e.group == kFilters && e.inst == inst)
+                    b = game.adventures->Read(e);
+        if (b.empty())
+            b = game.Need(0x00b1b104, kFilters, inst);
+        Bytes nb;
+        for (const Prop& p : ParseProps(b)) {
+            if (p.id != kFilterChildren || p.type != 0x20 || !p.array)
+                continue;
+            size_t at = p.end;
+            bool has = false;
+            for (uint32_t k = 0; k < p.count; ++k) {
+                uint32_t child = U32(&b[p.value + 12 * k]);
+                has = has || child == kFloraFilter;
+                if (child == kVehiclesFilter)
+                    at = p.value + 12 * (k + 1);
+            }
+            if (has)
+                break;
+            nb.assign(b.begin(), b.begin() + at);
+            Add32(nb, kFloraFilter), Add32(nb, 0), Add32(nb, 0);
+            nb.insert(nb.end(), b.begin() + at, b.end());
+            for (int k = 0; k < 4; ++k) nb[p.value - 8 + k] = uint8_t((p.count + 1) >> (24 - 8 * k));
+            break;
+        }
+        if (!nb.empty())
+            out.emplace_back(inst, nb);
+    }
+    return out;
+}
+
 // ---- mkpkg.py -----------------------------------------------------------------------------------------------------
 
 constexpr uint32_t kRw4 = 0x2f4e681b, kProp = 0x00b1b104;
@@ -1873,6 +1919,7 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
     items.push_back({Key{kProp, 0x40600100, 0x1c7eca95}, Setup(game)});
     for (auto& [k, b] : Themes(game)) items.push_back({Key{kProp, 0x406a0200, k}, b});
     items.push_back({Key{0x250fe9a2, 0x40464200, 0x52c07413}, CreateMenu(game.Need(0x250fe9a2, 0x40464200, 0x52c07413))});
+    for (auto& [k, b] : Filters(game)) items.push_back({Key{kProp, kFilters, k}, b});
     std::string line = "parts:";
     for (auto& [k, n] : counts) line += " " + k + " " + std::to_string(n);
     log(line);
@@ -1896,6 +1943,12 @@ std::vector<uint8_t> Build(const OpenFn& open, const LogFn& log)
         }
         for (auto& p : game.packages)
             for (const Entry& e : p->index) game.keys.emplace(Key{e.type, e.group, e.inst}, std::make_pair(p.get(), &e));
+        if (FILE* f = open(kAdventures)) {
+            game.adventures = std::make_unique<Package>();
+            game.adventures->name = kAdventures;
+            game.adventures->f = f;
+            game.adventures->ReadIndex();
+        }
         std::vector<std::pair<Key, Bytes>> items = Items(game, log);
         return WritePackage(items);
     } catch (const Fail& f) {

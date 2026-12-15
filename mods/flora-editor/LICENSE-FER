@@ -4,7 +4,9 @@ Parts of this mod's behaviour come from Flora Editor Reconstruction
 - choosing a plant's size before the editor opens (the idea; none of its code);
 - the fruit rules of editor.checkPlantFruit and planets.populate (a small or medium plant needs 3 fruit, a small
   plant's within reach, none underground), and holding back Save on a plant that breaks them;
-- selecting a plant's branches, which the game refuses, so their length handles show (editor.fixPlantLimbs).
+- selecting a plant's branches, which the game refuses, so their length handles show (editor.fixPlantLimbs);
+- the Sporepedia: plants in the lists of your own, editable and downloaded creations, and its Edit and Delete working
+  on them (editor.fixPlantSporepedia).
 
 Ribosome's code is its own, written for Ribosome; none of Flora Editor Reconstruction's files or game assets are
 included.

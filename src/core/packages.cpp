@@ -194,6 +194,7 @@ static void AddFloraPackage(std::vector<std::wstring>& files)
     std::wstring data(exe, n);
     for (int up = 0; up < 2; ++up)  // <Spore>\SporeBin\SporeApp.exe -> <Spore>\Data
         data.resize(data.find_last_of(L"\\/") == std::wstring::npos ? 0 : data.find_last_of(L"\\/"));
+    std::wstring adventures = data + L"\\DataEP1\\";  // Galactic Adventures'
     data += L"\\Data\\";
     auto wide = [](const char* s) { return std::wstring(s, s + strlen(s)); };
     char stamp[512];
@@ -207,6 +208,11 @@ static void AddFloraPackage(std::vector<std::wstring>& files)
         len += snprintf(stamp + len, sizeof stamp - len, "; %s %lu %lu %lu", name, a.nFileSizeLow,
                         a.ftLastWriteTime.dwHighDateTime, a.ftLastWriteTime.dwLowDateTime);
     }
+    const char* const kAdventures = "Spore_EP1_Data.package";
+    WIN32_FILE_ATTRIBUTE_DATA ep1;
+    if (GetFileAttributesExW((adventures + wide(kAdventures)).c_str(), GetFileExInfoStandard, &ep1))
+        len += snprintf(stamp + len, sizeof stamp - len, "; %s %lu %lu %lu", kAdventures, ep1.nFileSizeLow,
+                        ep1.ftLastWriteTime.dwHighDateTime, ep1.ftLastWriteTime.dwLowDateTime);
     std::wstring dir = HomeDir() + L"cache\\", pkg = dir + L"flora.package", stampFile = dir + L"flora.stamp";
     CreateDirectoryW(dir.c_str(), nullptr);
     char old[512] = {};
@@ -219,7 +225,9 @@ static void AddFloraPackage(std::vector<std::wstring>& files)
         return;
     }
     DWORD t0 = GetTickCount();
-    std::vector<uint8_t> bytes = flora::Build([&](const char* name) { return _wfopen((data + wide(name)).c_str(), L"rb"); },
+    std::vector<uint8_t> bytes = flora::Build([&](const char* name) {
+                                                  return _wfopen(((strcmp(name, kAdventures) ? data : adventures) + wide(name)).c_str(), L"rb");
+                                              },
                                               [](const std::string& line) { Log("flora: %s", line.c_str()); });
     if (bytes.empty())
         return;

@@ -263,7 +263,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       stalk clicked, its length arrow dragged up to the limb's limit and back down, undone, and a leaf put on the
       drawn-out part; the skin now reaches full height (builds over the tessellator's 256 cells were refused, so
       it stayed short), in the editor and in the saved picture. Known: in a plant's Sporepedia picture, a leaf's
-      see-through parts cut a hole in the stalk behind it. Not yet: curls' handles, Windows, Galactic Adventures
+      see-through parts cut a hole in the stalk behind it.
+      Sporepedia (`editor.fixPlantSporepedia`, and filter lists built into the package; from Flora Editor
+      Reconstruction): seen (2026-12-15): the player's 7 plants in My Creations, a saved plant reopened with Edit as
+      it was saved, deleted (its 5 records gone from EditorSaves.package, the other 45 kept, still gone after a
+      restart), and Maxis's Alorge opened for editing as a large plant. Galactic Adventures' lists keep their
+      adventures (checked in the built package, not in the game). Not yet: curls' handles, Windows, Galactic Adventures
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the

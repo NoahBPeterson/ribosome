@@ -300,6 +300,9 @@ declare editor: {
     --- Also keeps a very tall plant's skin at its full height, where the game would keep a shorter one.
     --- (The fix is Flora Editor Reconstruction's, MIT.) Returns false when this build's editor wasn't found.
     fixPlantLimbs: () -> boolean,
+    --- Let the Sporepedia edit and delete plants; the game greys out Edit for a plant and its Delete does nothing.
+    --- (Both fixes are Flora Editor Reconstruction's, MIT.) Returns false when either wasn't found in this build.
+    fixPlantSporepedia: () -> boolean,
 }
 
 --- A switch of app mode, for game.on("modeChanged").

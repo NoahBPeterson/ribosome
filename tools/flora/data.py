@@ -73,6 +73,28 @@ def themes(game):
         out[k] = prop.build([(q, DE[q]) if q == 0xb0e066a7 and q in DE else (q, r) for q, r in prop.entries(b)])
     return out
 
+# the Sporepedia's filter lists that leave plants out (group cc489c6f: UserCreated, editable, UserPollinated), with the
+# game's own plant filter (flora) added after vehicles; Galactic Adventures' copies when it's there (they list adventures)
+def filters(game):
+    ep1 = os.path.join(game.data.rstrip('/') + 'EP1', 'Spore_EP1_Data.package'); over = {}
+    if os.path.exists(ep1):
+        with open(ep1, 'rb') as f:
+            for e in dbpf.index(ep1):
+                if e[0] == 0x00b1b104 and e[1] == 0xcc489c6f: over[e[2]] = dbpf.read(f, e)
+    out = {}; child = lambda i: struct.pack('<III', i, 0, 0)
+    for i in (0x37216f9c, 0xd59e9335, 0x89ca8a12):
+        es = []; changed = False
+        for q, r in prop.entries(over.get(i) or game.get(0x00b1b104, 0xcc489c6f, i)):
+            if q == 0x7435a2d3:
+                n, = struct.unpack_from('>I', r, 8); kids = [r[16 + 12 * k:28 + 12 * k] for k in range(n)]
+                if child(0x5bdcec35) not in kids:
+                    ids = [k[:4] for k in kids]; v = struct.pack('<I', 0x39e64a16)
+                    kids.insert(ids.index(v) + 1 if v in ids else n, child(0x5bdcec35)); changed = True
+                    r = r[:8] + struct.pack('>I', n + 1) + r[12:16] + b''.join(kids)
+            es.append((q, r))
+        if changed: out[i] = prop.build(es)
+    return out
+
 def inputs(data):
     game = Game(data)
     first = ('Spore_Game.package', 'PatchData.package')    # mkpkg's part order: Spore_Game's, then PatchData's new ones
@@ -86,6 +108,7 @@ def inputs(data):
     lods = {i: b for i, b in game.each(0x2f4e681b, 0x406a2100)}
     tmpl, name = start(game)
     return {'floraparts.pkl': parts, 'have.pkl': have, 'lods.pkl': lods, 'themes.pkl': themes(game),
+            'filters.pkl': filters(game),
             'setup.prop': setup(game), 'start.438f6347': tmpl, 'start.030bdee3': name,
             't_6a6d84cc.rw4': game.get(0x2f4e681b, 0x40606000, 0x6a6d84cc),
             'lay_52c07413.spui': game.get(0x250fe9a2, 0x40464200, 0x52c07413)}

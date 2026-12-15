@@ -141,5 +141,7 @@ for k, b in pickle.load(open(os.path.join(DATA, 'themes.pkl'), 'rb')).items():
 # the galaxy screen's Create menu with a button for each size (mkbutton.py; its clicks: init.luau's editor.createButton)
 import mkbutton
 items.append((0x250fe9a2, 0x40464200, 0x52c07413, mkbutton.build(open(os.path.join(DATA, 'lay_52c07413.spui'), 'rb').read())))
+# the Sporepedia's lists of creations, with plants in them
+for k, b in pickle.load(open(os.path.join(DATA, 'filters.pkl'), 'rb')).items(): items.append((0x00b1b104, 0xcc489c6f, k, b))
 dbpf.write(os.path.join(out, 'flora.package'), items)
 print(counts)

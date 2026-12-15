@@ -796,6 +796,56 @@ int EditorFixPlantLimbs(lua_State* L)
     return 1;
 }
 
+// SP::cSPObjectTemplateDB::GetGroupSaveArea (0x00563370): which of the player's save files a creation's group is kept
+// in. Deleting a creation (BanAsset, its one caller) does nothing for a group it doesn't know, and it doesn't know
+// plants, though the game has a save area for them (SP::CreateDefaultSaveAreas, "Plants"). Only records in the
+// player's own save areas are ever deleted. (The fix is Flora Editor Reconstruction's, MIT.)
+constexpr uint32_t kPlantCreations = 0x40666200, kPlantSaveArea = 0x90368ea0;
+using SaveAreaFn = uint32_t(__fastcall*)(void* db, void* edx, uint32_t group);
+SaveAreaFn g_saveArea = nullptr;
+
+uint32_t __fastcall GroupSaveArea(void* db, void* edx, uint32_t group)
+{
+    uint32_t area = g_saveArea(db, edx, group);
+    return area || group != kPlantCreations ? area : kPlantSaveArea;
+}
+
+// SP::cSPAssetDataOTDB::IsEditable (0x00641410): the Sporepedia's Edit button. It answers no for the three plant
+// types, whatever the creation's own flags say; a plant is now editable when it can be seen and played, as Flora
+// Editor Reconstruction has it (MIT).
+constexpr uintptr_t kAssetPlayable = 0x24, kAssetViewable = 0x25;
+using EditableFn = bool(__fastcall*)(void* asset, void* edx);
+EditableFn g_editable = nullptr;
+
+bool __fastcall AssetEditable(void* asset, void* edx)
+{
+    if (g_editable(asset, edx))
+        return true;
+    uint32_t type = Virtual<uint32_t>(asset, 9);  // GetAssetSubtype
+    if (std::find(std::begin(kPlantSizes), std::end(kPlantSizes), type) == std::end(kPlantSizes))
+        return false;
+    uintptr_t a = reinterpret_cast<uintptr_t>(asset);
+    return Field<unsigned char>(a, kAssetPlayable, 0) && Field<unsigned char>(a, kAssetViewable, 0);
+}
+
+int EditorFixPlantSporepedia(lua_State* L)
+{
+    static int done = -1;
+    if (done < 0) {
+        done = HookFunction("ribosome (deleting plants)", "SP::cSPObjectTemplateDB::GetGroupSaveArea", nullptr,
+                            reinterpret_cast<void*>(&GroupSaveArea), reinterpret_cast<void**>(&g_saveArea))
+                   ? 1
+                   : 0;
+        if (!HookFunction("ribosome (editing plants)", "SP::cSPAssetDataOTDB::IsEditable", nullptr,
+                          reinterpret_cast<void*>(&AssetEditable), reinterpret_cast<void**>(&g_editable)))
+            done = 0, Log("editor: the Sporepedia's edit check wasn't found in this build; it can't open plants to edit");
+        if (!g_saveArea)
+            Log("editor: the creations' save areas weren't found in this build; the Sporepedia can't delete plants");
+    }
+    lua_pushboolean(L, done == 1);
+    return 1;
+}
+
 void StartEditorEvents(const GameBuild&)
 {
     HANDLE t = CreateThread(nullptr, 0, Install, nullptr, 0, nullptr);

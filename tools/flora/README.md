@@ -14,6 +14,8 @@ build change). Nothing of the game's ships with Ribosome. The package holds:
 - the editor's setup with existing skin effects, and paint themes that point at existing skin effects.
 - the galaxy screen's Create menu with Small, Medium and Large Plant buttons (`mkbutton.py`, through `spui.py`, the
   .spui reader and writer). The mod's `editor.createButton` handles their clicks.
+- the Sporepedia's lists of your own, editable and downloaded creations, with the game's own plant filter in them
+  (Galactic Adventures' versions when it's installed).
 
 The Python scripts here are where the build was worked out, and stay its reference: `mkpkg.py` builds the same
 package into `work/flora/`, and `compare.py` compares it with the C++ build's, resource by resource. The two agree
@@ -40,6 +42,7 @@ each change made by recipe:
 | `lods.pkl` | the parts' textures (406a2100, .rw4) |
 | `have.pkl` | model keys that exist in the game's packages |
 | `themes.pkl` | the flora paint themes (406a0200), skin effects replaced |
+| `filters.pkl` | the Sporepedia's filter lists that left plants out (cc489c6f), plants added |
 | `setup.prop` | the editor's setup (40600100!1c7eca95), skin effects replaced, bounds raised |
 | `start.438f6347`, `start.030bdee3` | the start plant and its name record |
 | `t_6a6d84cc.rw4` | the creature part the models are built around (40606000!6a6d84cc) |
