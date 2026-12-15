@@ -231,9 +231,106 @@ bool FindStandIn(uint32_t id, uint32_t size, Key& out)
     return false;
 }
 
+// ---- the player's plants' models ----
+//
+// The game's own plants ship with their models, and a property list (0x00b1b104) naming them. A player's plant has
+// neither until the game bakes it, which nothing in the game asks for, and a planet sets its plants out once, as it
+// loads: a plant without its models then never shows (seen 2026-12-15: a planet of nothing but such plants is bare,
+// though the bakes finish a minute later; baked at the main menu first, they grow). So: BuildPlants queues the bakes
+// ahead of time, and PickPlanetPlants takes only plants that have their models.
+// The plant species manager fills a plant's entry (cPlantCargoInfo) from the list the first time it's asked and never
+// again, so an entry made before the bake is filled in here (+0x7c..+0x88 the models of four levels of detail, +0x8c
+// the see-through one, +0x90 the far picture's scale, +0x94 base radius, +0x98 canopy radius, +0x9c height).
+// SP::Baker(): slot 7 bool IsBaked(const Key&, bool), slot 19 the queueing call (creations.cpp). (Baking the plants
+// is Flora Editor Reconstruction's idea, MIT; it does it as the planet asks for them.)
+constexpr uint32_t kEntryModels = 0x7c, kEntryScale = 0x90, kEntryRadii = 0x94;
+constexpr DWORD kBuildTimeout = 180000;  // a bake neither done nor dropped by then is queued again, once
+struct PlantBake { uint32_t id; uint16_t flags, priority; };
+using SingletonFn = void*(__cdecl*)();
+SingletonFn g_baker = nullptr, g_props = nullptr;
+using FloatOfFn = const float*(__fastcall*)(void* property, void* edx);
+FloatOfFn g_floatOf = nullptr;
+struct Build { DWORD at; int tries; bool done; };
+std::map<uint32_t, Build> g_builds;
+
+void FindBaker()
+{
+    if (g_baker)
+        return;
+    g_baker = reinterpret_cast<SingletonFn>(FindFunction("SP::Baker"));
+    g_props = reinterpret_cast<SingletonFn>(FindFunction("SP::PropertyManager"));
+    g_floatOf = reinterpret_cast<FloatOfFn>(FindFunction("SP::GetPropertyAsFloat"));
+}
+
+// Whether a plant has its models; when not, they're queued. True too when this build's baker wasn't found.
+bool PlantBuilt(uint32_t id)
+{
+    void* baker = g_baker ? g_baker() : nullptr;
+    if (!baker)
+        return !g_baker;
+    void** v = *static_cast<void***>(baker);
+    Key k{id, kPlantType, kPlantGroup};
+    auto it = g_builds.find(id);
+    if (reinterpret_cast<bool(__fastcall*)(void*, void*, const Key*, bool)>(v[7])(baker, nullptr, &k, false)) {
+        if (it != g_builds.end() && !it->second.done) {
+            it->second.done = true;
+            Log("planets: plant 0x%08x has its models", id);
+        }
+        return true;
+    }
+    if (it != g_builds.end() && (it->second.tries >= 2 || GetTickCount() - it->second.at < kBuildTimeout))
+        return false;
+    Build& b = g_builds[id];
+    b.at = GetTickCount();
+    ++b.tries;
+    Log("planets: plant 0x%08x has no models yet: the game is making them", id);
+    PlantBake request{0x609b763, 0, 4};
+    reinterpret_cast<void(__fastcall*)(void*, void*, const Key*, const PlantBake*)>(v[19])(baker, nullptr, &k, &request);
+    return false;
+}
+
+bool ListFloat(void* list, uint32_t id, float& out)
+{
+    void* property = nullptr;
+    void** v = *static_cast<void***>(list);
+    if (!reinterpret_cast<bool(__fastcall*)(void*, void*, uint32_t, void**)>(v[9])(list, nullptr, id, &property) || !property)
+        return false;
+    uint16_t type = 0;
+    if (!ReadMem(reinterpret_cast<uintptr_t>(property) + 0x12, &type, 2) || type != 0xd)
+        return false;
+    return ReadMem(reinterpret_cast<uintptr_t>(g_floatOf(property, nullptr)), &out, 4);
+}
+
+// Fills in an entry the manager made before the plant had its models.
+void FillEntry(void* species, const Key& key)
+{
+    char* entry = static_cast<char*>(species);
+    uint32_t model = 0;
+    if (!ReadMem(reinterpret_cast<uintptr_t>(entry) + kEntryModels, &model, 4) || model || !g_baker || !g_props ||
+        !g_floatOf || !PlantBuilt(key.instance))
+        return;
+    void* props = g_props();
+    void* list = nullptr;
+    if (!props || !reinterpret_cast<bool(__fastcall*)(void*, void*, uint32_t, uint32_t, void**)>(
+                      (*static_cast<void***>(props))[11])(props, nullptr, key.instance, key.group, &list) || !list)
+        return;
+    float scale = 2.0f, r[3] = {};
+    ListFloat(list, 0x04057881, scale);
+    ListFloat(list, 0x0254cf89, r[0]);
+    ListFloat(list, 0x0254cf8f, r[1]);
+    ListFloat(list, 0x0254cf97, r[2]);
+    for (int i = 0; i < 5; ++i)
+        memcpy(entry + kEntryModels + i * 4, &key.instance, 4);
+    memcpy(entry + kEntryScale, &scale, 4);
+    memcpy(entry + kEntryRadii, r, sizeof r);
+    Log("planets: plant 0x%08x's entry filled in (height %.2f, far scale %.2f)", key.instance, r[2], scale);
+}
+
 void* __fastcall LookupPlant(void* manager, void* edx, const Key* key)
 {
     void* species = g_lookup(manager, edx, key);
+    if (species && key && key->group == kPlantGroup && key->type == kPlantType)
+        FillEntry(species, *key);
     if (species || !key || key->group != kPlantGroup || key->type != kPlantType || !key->instance ||
         !static_cast<char*>(manager)[kManagerReady])
         return species;
@@ -294,7 +391,8 @@ void __stdcall PickPlanetPlants(KeyVec* in, int perClass, int altCount, int mode
         return;
     // the wanted plants the game knows, by size, each in a random order
     std::vector<std::pair<uint32_t, std::vector<Key>>> bySize;
-    int uneatable = 0;
+    int uneatable = 0, unbuilt = 0;
+    FindBaker();
     for (uint32_t id : WantedIds(wanted, kPlantGroup)) {
         Key k{id, kPlantType, kPlantGroup};
         uint32_t size = PlantSize(k);
@@ -306,6 +404,10 @@ void __stdcall PickPlanetPlants(KeyVec* in, int perClass, int altCount, int mode
             if (told.insert(id).second)
                 Log("planets: plant 0x%08x left out: creatures can't eat from it (%d fruit)", id, fruit);
             ++uneatable;
+            continue;
+        }
+        if (!PlantBuilt(id)) {  // it wouldn't show on this planet: the game's plant stays
+            ++unbuilt;
             continue;
         }
         auto it = std::find_if(bySize.begin(), bySize.end(), [&](auto& e) { return e.first == size; });
@@ -332,8 +434,8 @@ void __stdcall PickPlanetPlants(KeyVec* in, int perClass, int altCount, int mode
     for (auto& e : bySize)
         known += e.second.size();
     Log("planets: plants for a planet: %d of the game's %d replaced by %s (%u of them known to the game, %d left out "
-        "for want of fruit)",
-        changed, total, wanted.mine ? "the player's own" : "the chosen ones", unsigned(known), uneatable);
+        "for want of fruit, %d for want of models)",
+        changed, total, wanted.mine ? "the player's own" : "the chosen ones", unsigned(known), uneatable, unbuilt);
 }
 
 // ---- creatures ----
@@ -549,6 +651,7 @@ int PlanetsReplaceDeletedPlants(lua_State* L)
     if (!g_standInsHooked && g_lookup && g_plantManager) {
         g_standInsHooked = HookFunction("planets (deleted plants)", "@FUN_00b90410@12", nullptr,
                                         reinterpret_cast<void*>(&LookupPlant), reinterpret_cast<void**>(&g_lookup));
+        FindBaker();
         g_speciesManager = reinterpret_cast<SpeciesManagerFn>(FindFunction("SP::EditorSpeciesManager"));
         g_plantProfile = reinterpret_cast<PlantProfileFn>(FindFunction("SP::cSPEditorSpeciesManager::GetPlantProfile"));
         if (!g_standInsHooked)
@@ -558,6 +661,21 @@ int PlanetsReplaceDeletedPlants(lua_State* L)
             Log("planets: a deleted plant's size can't be kept in this build; any size stands in for it");
     }
     lua_pushboolean(L, g_standInsHooked);
+    return 1;
+}
+
+int PlanetsBuildPlants(lua_State* L)
+{
+    FindBaker();
+    EnterCriticalSection(&g_lock);
+    std::set<uint32_t> ids = g_plants.ids;
+    LeaveCriticalSection(&g_lock);
+    for (uint32_t id : Mine(kPlantGroup))
+        ids.insert(id);
+    int left = 0;
+    for (uint32_t id : ids)
+        left += !PlantBuilt(id);
+    lua_pushnumber(L, left);
     return 1;
 }
 
@@ -593,6 +711,8 @@ void RegisterPlanets(lua_State* L)
     lua_newtable(L);
     lua_pushcfunction(L, PlanetsPopulate, "populate");
     lua_setfield(L, -2, "populate");
+    lua_pushcfunction(L, PlanetsBuildPlants, "buildPlants");
+    lua_setfield(L, -2, "buildPlants");
     lua_pushcfunction(L, PlanetsMine, "mine");
     lua_setfield(L, -2, "mine");
     lua_pushcfunction(L, PlanetsReplaceDeletedPlants, "replaceDeletedPlants");

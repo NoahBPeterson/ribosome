@@ -13,6 +13,7 @@ section as its release notes, and refuses to publish a tag that has none.
 - A tall plant's skin follows it to its full height. Past a certain height the game refused to build the skin and kept showing the shorter one.
 - Your plants are in the Sporepedia: My Creations lists them, with a plants button beside the creatures', buildings' and vehicles'. Before, it left them out. They can be deleted there too; the game's delete did nothing for a plant.
 - The Sporepedia's Edit button works on plants, yours and Maxis's: open any of the game's own plants in the editor and make it your own. The edit and delete fixes come from Flora Editor Reconstruction (MIT, as above).
+- Your own plants now show up on planets. The game never made the 3D models planets need, so with "Mine first" they left bare spots. They're now made in the background at the main menu (about a minute for seven plants, once), very tall plants included; until a plant is ready, the planet keeps the game's own. This applies to planets started from now on. The idea comes from Flora Editor Reconstruction (MIT, as above).
 - A planet that has a plant you deleted grows one of the game's own plants of the same size in its place; otherwise nothing would grow there. The planet's save isn't changed. The idea comes from Flora Editor Reconstruction (MIT, as above).
 - The size list (bottom left) now reads Small plant, Medium plant and Large plant, and opening a medium or large plant shows all three sizes with the plant's own selected; before, it scrolled so only one row showed. The size is where a plant grows on a planet and how big it's drawn there: a large plant grows as a tree.
 
@@ -22,6 +23,8 @@ section as its release notes, and refuses to publish a tag that has none.
 **For modders**
 - `editor.checkPlantFruit()` turns on the editor's fruit count and Save check; `planets.populate` takes `fruit = "needed"` (the default) or `"any"`.
 - `editor.fixPlantSporepedia()` lets the Sporepedia edit and delete plants.
+- `planets.buildPlants()` has the game make the models of the player's plants that have none, and returns how many are left.
+- `tools/flora/extract_icons.py` writes out the game's editor icons and a spec for drawing new Flora Editor icons, and packs new ones.
 - `planets.replaceDeletedPlants()` turns on the stand-ins for deleted plants.
 - `editor.fixPlantLimbs()` lets a plant's branches be selected in the plant editor, for their length handles.
 - `editor.createButton(id, handler, title)` takes an optional title, shown in the middle of the Create menu while the pointer is on the button. The key of one of Ribosome's words (such as `"editor.plant_small"`) shows that word in the game's language.

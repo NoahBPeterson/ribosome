@@ -32,3 +32,10 @@ for _, size in SIZES do
     editor.createButton(size.button, function() open(size.start) end, size.title)
 end
 input.bind("Ctrl+Shift+F", function() open(SIZES[1].start) end)
+
+-- A planet shows a plant only when its models were made before it loads: made at the main menu, in the background.
+local function buildPlants()
+    if game.mode() == "galaxy" then planets.buildPlants() end
+    task.delay(5, buildPlants)
+end
+task.delay(10, buildPlants)

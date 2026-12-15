@@ -273,12 +273,18 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       Deleted plants (`planets.replaceDeletedPlants`): seen (2026-12-15) on new creature-stage planets: without it, a
       planet with 5 of its 9 plants missing loads, with nothing in their place; with it, a missing plant of each size
       gets a stand-in of that size, and a plant really deleted in the Sporepedia gets one of its own size. Not yet:
-      the later stages (several of the game's uses of a plant there don't check for a missing one), curls' handles, Windows, Galactic Adventures
+      the later stages (several of the game's uses of a plant there don't check for a missing one), Windows, Galactic Adventures.
+      Curls: seen (2026-12-15) to bend by the balls along them, and to lengthen by a piece's arrow after a click
+      between the balls (the rest of the spiral straightens); Ctrl+Z undoes it. Paint mode's tabs (Theme, Base, Coat,
+      Detail) name a picture the game doesn't have (`100d976e!29563736`), and no tabs show: needs icons
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the
       player's 7 plants (in EditorSaves.package, a DBPF 3.0 file) found, the planet's 3 small plants replaced by
-      them (all 7 are small), and two chosen creatures given the roles they fit. Not yet: Galactic Adventures, Windows, a save
+      them (all 7 are small), and two chosen creatures given the roles they fit. But the plants
+      had no models and didn't show (found 2026-12-15): `planets.buildPlants` has them made at the main menu, and a
+      plant without models is passed over. Seen: the player's plants growing on new creature-stage planets, the
+      7-unit-tall one too; the models kept after a normal exit; the game's plants kept when none were ready. Not yet: Galactic Adventures, Windows, a save
       reloaded, the space stage's planets
 - [ ] Autosave
 - [ ] Others, with credit, where their licenses allow

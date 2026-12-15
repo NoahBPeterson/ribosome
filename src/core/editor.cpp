@@ -694,15 +694,16 @@ bool __fastcall OnMouseUp(void* self, void* edx, unsigned button, float x, float
 
 // SP::cBaker::BuildSkinMesh (0x004142e0): the tessellator refuses a grid of 256 or more cells along any axis, and
 // the editor then keeps the skin it had. A stalk drawn out to its full length is that tall at the editor's cell
-// size (0.028), so it kept a short skin (seen 2026-12-15). A refused live skin is tried again with larger cells,
-// by the game's own step and limit for the builds it does retry.
+// size (0.028), so it kept a short skin (seen 2026-12-15). A refused skin is tried again with larger cells,
+// by the game's own step and limit for the builds it does retry. The same goes for a bake, which the game gives up:
+// so tall a plant had no models for planets.
 using BuildSkinFn = bool(__fastcall*)(void* baker, void* edx, void* model, float cellSize, bool queued);
 BuildSkinFn g_buildSkin = nullptr;
 
 bool __fastcall BuildTallSkin(void* baker, void* edx, void* model, float cellSize, bool queued)
 {
     bool built = g_buildSkin(baker, edx, model, cellSize, queued);
-    if (!queued && g_limbsOn && cellSize > 0)
+    if (g_limbsOn && cellSize > 0)
         while (!built && cellSize < 0.5f)
             built = g_buildSkin(baker, edx, model, cellSize *= 1.2f, queued);
     return built;

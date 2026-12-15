@@ -363,6 +363,10 @@ declare planets: {
     populate: (choice: { plants: ("mine" | { number })?, creatures: ("mine" | { number })?, fruit: ("needed" | "any")? }?) -> (),
     --- The player's own creations (in their EditorSaves.package), by id: { plants = { ... }, creatures = { ... } }.
     mine: () -> { plants: { number }, creatures: { number } },
+    --- Has the game make the models of the player's own plants (and of those given to populate) that have none yet, in
+    --- the background, and returns how many still have none. A planet shows a plant only when it has its models as the
+    --- planet loads, and populate leaves out plants that don't: call this at the main menu, again every few seconds.
+    buildPlants: () -> number,
     --- Where a planet has a plant that was deleted, grow one of the game's own plants of its size instead (always the
     --- same one for a plant; the planet's saved plants are left as they are). Without it, nothing grows there. (The
     --- idea is Flora Editor Reconstruction's, MIT.) Returns false when this build's plant lookup wasn't found.

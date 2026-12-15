@@ -7,6 +7,7 @@ Parts of this mod's behaviour come from Flora Editor Reconstruction
 - selecting a plant's branches, which the game refuses, so their length handles show (editor.fixPlantLimbs);
 - the Sporepedia: plants in the lists of your own, editable and downloaded creations, and its Edit and Delete working
   on them (editor.fixPlantSporepedia);
+- making the models planets need of the player's plants (planets.buildPlants; the idea, done differently);
 - another plant in a deleted one's place on a planet (planets.replaceDeletedPlants; the idea, done differently).
 
 Ribosome's code is its own, written for Ribosome; none of Flora Editor Reconstruction's files or game assets are
