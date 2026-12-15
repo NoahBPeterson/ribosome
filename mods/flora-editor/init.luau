@@ -3,7 +3,9 @@
 -- Ribosome builds for it), and from Ctrl+Shift+F (a small plant).
 --
 -- A plant's size is where it grows on a planet and how big it is drawn there. Each button starts a plant of its
--- size; the editor's size list (bottom left) can still change it.
+-- size; the editor's size list (bottom left) can still change it. Choosing the size first is an idea from Flora Editor
+-- Reconstruction (https://github.com/A-xesey/Flora-Editor-Reconstruction, by A-xesey, 0KepOnline and Splitwirez);
+-- none of its code or files are used here.
 local SIZES = {
     -- title: one of Ribosome's words (lang/<locale>/ribosome.txt), shown while the pointer is on the button
     { button = 0xf10a0011, start = "40666200!f10a0001.438f6347", title = "editor.plant_small" },
