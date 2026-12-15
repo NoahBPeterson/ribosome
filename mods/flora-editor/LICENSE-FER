@@ -6,7 +6,8 @@ Parts of this mod's behaviour come from Flora Editor Reconstruction
   plant's within reach, none underground), and holding back Save on a plant that breaks them;
 - selecting a plant's branches, which the game refuses, so their length handles show (editor.fixPlantLimbs);
 - the Sporepedia: plants in the lists of your own, editable and downloaded creations, and its Edit and Delete working
-  on them (editor.fixPlantSporepedia).
+  on them (editor.fixPlantSporepedia);
+- another plant in a deleted one's place on a planet (planets.replaceDeletedPlants; the idea, done differently).
 
 Ribosome's code is its own, written for Ribosome; none of Flora Editor Reconstruction's files or game assets are
 included.

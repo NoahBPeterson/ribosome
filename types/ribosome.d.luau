@@ -363,6 +363,10 @@ declare planets: {
     populate: (choice: { plants: ("mine" | { number })?, creatures: ("mine" | { number })?, fruit: ("needed" | "any")? }?) -> (),
     --- The player's own creations (in their EditorSaves.package), by id: { plants = { ... }, creatures = { ... } }.
     mine: () -> { plants: { number }, creatures: { number } },
+    --- Where a planet has a plant that was deleted, grow one of the game's own plants of its size instead (always the
+    --- same one for a plant; the planet's saved plants are left as they are). Without it, nothing grows there. (The
+    --- idea is Flora Editor Reconstruction's, MIT.) Returns false when this build's plant lookup wasn't found.
+    replaceDeletedPlants: () -> boolean,
 }
 
 declare creations: {

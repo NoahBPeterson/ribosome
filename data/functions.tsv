@@ -8556,6 +8556,7 @@ SP::Editor::cEditorLaunchData_s005a_8d20::~cEditorLaunchData_s005a_8d20	005a9170
 SP::EditorCommandHandler	005cbb70	005cbc60	278	f505a47026651446	6+4,62+4,120+4,146+4,168+4,188+4,200+4,263+4	pdb+exact	-
 SP::EditorEffects	00401050	00401050	10	9383e44dfd22a6d4	4+4	pdb+exact	-
 SP::EditorEntityToResourceType	004bbd20	004bc260	252	f9c31146146b85b9	55+4,62+4,124+32	pdb+exact	-
+SP::EditorSpeciesManager	00401090	00401090	10	9383e44dfd22a6d4	4+4	ribosome+exact	-
 SP::EditorTactilityManager	00401060	00401060	10	9383e44dfd22a6d4	4+4	pdb+exact	-
 SP::EditorTuning	00401070	00401070	10	9383e44dfd22a6d4	4+4	pdb+exact	-
 SP::EditorUtils::AddBlockScale	004a5b30	004a6040	56	467839d487387bb4	45+4	exact	void __cdecl SP::EditorUtils::AddBlockScale(struct SP::cSPEditorBlock_s004a_5970 *, float)

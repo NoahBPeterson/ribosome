@@ -258,7 +258,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       planet in a large plant's place. Fruit (`editor.checkPlantFruit`, rules from Flora Editor Reconstruction):
       seen (2026-12-15): the count read from the editor's parts as fruit went on (0, 1, 2, 3), the first Save of a
       2-fruit small plant held back with the reason, a 3-fruit one saved at once; Planet Species left the player's
-      7 fruitless plants out and took a 3-fruit one, while the game's own picks (3, 5 and 8 fruit) all pass.
+      7 fruitless plants out and took a 3-fruit one, while the game's own picks (3, 5 and 8 fruit) pass
+      (of all 153 shipped plants only the small 0xf800327f has too few, 2).
       Branches (`editor.fixPlantLimbs`, the selection fix from Flora Editor Reconstruction): seen (2026-12-15): a
       stalk clicked, its length arrow dragged up to the limb's limit and back down, undone, and a leaf put on the
       drawn-out part; the skin now reaches full height (builds over the tessellator's 256 cells were refused, so
@@ -268,7 +269,11 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       Reconstruction): seen (2026-12-15): the player's 7 plants in My Creations, a saved plant reopened with Edit as
       it was saved, deleted (its 5 records gone from EditorSaves.package, the other 45 kept, still gone after a
       restart), and Maxis's Alorge opened for editing as a large plant. Galactic Adventures' lists keep their
-      adventures (checked in the built package, not in the game). Not yet: curls' handles, Windows, Galactic Adventures
+      adventures (checked in the built package, not in the game).
+      Deleted plants (`planets.replaceDeletedPlants`): seen (2026-12-15) on new creature-stage planets: without it, a
+      planet with 5 of its 9 plants missing loads, with nothing in their place; with it, a missing plant of each size
+      gets a stand-in of that size, and a plant really deleted in the Sporepedia gets one of its own size. Not yet:
+      the later stages (several of the game's uses of a plant there don't check for a missing one), curls' handles, Windows, Galactic Adventures
 - [~] Planet species (`mods/planet-species`, `planets.populate` in `src/core/planets.cpp`): the player's own plants
       and creatures, or a list of creations, on the planets the creature stage sets up, where they fit (a plant
       size the game picked; a creature role). Seen under CrossOver (2026-12-13, a new creature-stage game): the

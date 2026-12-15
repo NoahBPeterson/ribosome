@@ -12,8 +12,8 @@
 // How the game chooses, seen in a creature-stage game (2026-12-13, Steam Spore) with probes on the functions below:
 //
 // Plants. As it sets a planet up for the creature stage, 0x00bad440 takes candidate plants (the planet preset's,
-//   or else three of each size from the plant species manager, SP::PlantSpeciesManager(), which holds every plant
-//   the template database knows: the player's too) and SP::PickPlanetPlants (0x00bac830, stdcall: in, perClass,
+//   or else three of each size from the plant species manager, SP::PlantSpeciesManager(), which reads a plant
+//   the template database knows, the player's too, when it's asked for it) and SP::PickPlanetPlants (0x00bac830, stdcall: in, perClass,
 //   altCount, mode, flag, out) draws a random subset of each size into `out`, which becomes the planet record's
 //   plants. The hook changes `out` after the draw: each plant of a size the wanted plants have is replaced by a
 //   wanted one of that size (in a random order, each used once before any repeats). A plant's size: the species
@@ -37,6 +37,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -162,6 +164,121 @@ bool CreaturesCanEat(const Key& k, int* fruitOut)
     if (size != kSmallPlant && size != kMediumPlant)
         return true;
     return fruit >= 3 && (size != kSmallPlant || low >= 3) && !underground;
+}
+
+// ---- plants a planet has that no longer exist ----
+//
+// A planet keeps its plants' keys, so deleting a plant (the Sporepedia can: editor.fixPlantSporepedia) leaves planets
+// that name it. The game's lookup (0x00b90410) then has nothing to give, and most of what asks doesn't check. A
+// stand-in is given instead: one of the game's own plants creatures can eat from, of the size the deleted plant had
+// (kept in <ribosome>\deleted-plants.txt as it's deleted), always the same one for a plant, and the planet's own
+// record is left alone. (The idea is Flora Editor Reconstruction's, MIT; it replaces the plants in the record.)
+constexpr uint32_t kManagerReady = 0x38;  // the plant species manager's: it looks up plants it hasn't read yet
+constexpr uint32_t kBakedPlant = 0x1a99b06b;
+constexpr uint32_t kLargePlant = 0x37148141;
+bool g_standInsHooked = false;
+std::map<uint32_t, Key> g_standIns;  // by the missing plant's id
+
+std::wstring DeletedFile() { return HomeDir() + L"deleted-plants.txt"; }
+
+uint32_t DeletedSize(uint32_t id)
+{
+    uint32_t size = 0;
+    if (FILE* f = _wfopen(DeletedFile().c_str(), L"r")) {
+        unsigned i, t;
+        while (fscanf(f, "%x %x", &i, &t) == 2)
+            if (i == id)
+                size = t;
+        fclose(f);
+    }
+    return size;
+}
+
+// The plants the game ships (153, 51 of each size), by id: the baked ones in Spore_Content.package.
+const std::vector<uint32_t>& GamePlants()
+{
+    static std::vector<uint32_t> ids;
+    static bool read = false;
+    if (read)
+        return ids;
+    read = true;
+    wchar_t exe[MAX_PATH];
+    std::wstring data(exe, GetModuleFileNameW(nullptr, exe, MAX_PATH));
+    for (int up = 0; up < 2; ++up)  // <Spore>\SporeBin\SporeApp.exe -> <Spore>\Data
+        data.resize(data.find_last_of(L"\\/") == std::wstring::npos ? 0 : data.find_last_of(L"\\/"));
+    std::set<uint32_t> seen;
+    for (const PackageKey& k : PackageKeys(data + L"\\Data\\Spore_Content.package"))
+        if (k.group == kPlantGroup && k.type == kBakedPlant)
+            seen.insert(k.instance);
+    ids.assign(seen.begin(), seen.end());
+    if (ids.empty())
+        Log("planets: the game's own plants weren't found; a deleted plant has no stand-in");
+    return ids;
+}
+
+// The stand-in for a missing plant: the first that fits from a place in the list its id decides. (The plant species
+// manager can't be asked for its plants: it reads most of them only when a planet needs them.)
+bool FindStandIn(uint32_t id, uint32_t size, Key& out)
+{
+    const std::vector<uint32_t>& plants = GamePlants();
+    for (size_t i = 0, start = plants.empty() ? 0 : (id * 2654435761u >> 8) % plants.size(); i < plants.size(); ++i) {
+        Key k{plants[(start + i) % plants.size()], kPlantType, kPlantGroup};
+        if ((!size || PlantSize(k) == size) && CreaturesCanEat(k, nullptr)) {
+            out = k;
+            return true;
+        }
+    }
+    return false;
+}
+
+void* __fastcall LookupPlant(void* manager, void* edx, const Key* key)
+{
+    void* species = g_lookup(manager, edx, key);
+    if (species || !key || key->group != kPlantGroup || key->type != kPlantType || !key->instance ||
+        !static_cast<char*>(manager)[kManagerReady])
+        return species;
+    EnterCriticalSection(&g_lock);
+    auto it = g_standIns.find(key->instance);
+    if (it == g_standIns.end()) {
+        uint32_t size = DeletedSize(key->instance);
+        Key k{};
+        if (!FindStandIn(key->instance, size, k)) {
+            LeaveCriticalSection(&g_lock);
+            return nullptr;
+        }
+        it = g_standIns.emplace(key->instance, k).first;
+        Log("planets: plant 0x%08x no longer exists; 0x%08x stands in for it (%s)", key->instance, k.instance,
+            size == kSmallPlant ? "small" : size == kMediumPlant ? "medium" : size == kLargePlant ? "large" : "its size isn't known");
+    }
+    Key standIn = it->second;
+    LeaveCriticalSection(&g_lock);
+    return g_lookup(manager, edx, &standIn);
+}
+
+// The size from the editors' species manager: the plant species manager has no plants until a game is open, and the
+// Sporepedia deletes from the galaxy screen too.
+using SpeciesManagerFn = void*(__cdecl*)();
+using PlantProfileFn = void*(__fastcall*)(void* manager, void* edx, const Key* key);
+SpeciesManagerFn g_speciesManager = nullptr;
+PlantProfileFn g_plantProfile = nullptr;
+
+using BanFn = void(__fastcall*)(void* db, void* edx, const Key* key, bool permanent);
+BanFn g_ban = nullptr;
+
+void __fastcall BanAsset(void* db, void* edx, const Key* key, bool permanent)
+{
+    void* manager = key && key->group == kPlantGroup && g_speciesManager ? g_speciesManager() : nullptr;
+    if (manager && g_plantProfile) {
+        Key plant{key->instance, kPlantType, kPlantGroup};
+        void* profile = g_plantProfile(manager, nullptr, &plant);
+        uint32_t size = 0;
+        if (profile && ReadMem(reinterpret_cast<uintptr_t>(profile) + kPlantSize, &size, 4) && size)
+            if (FILE* f = _wfopen(DeletedFile().c_str(), L"a")) {
+                fprintf(f, "%08x %08x\n", key->instance, size);
+                fclose(f);
+            }
+    }
+    g_ban(db, edx, key, permanent);
 }
 
 using PickFn = void(__stdcall*)(KeyVec* in, int perClass, int altCount, int mode, char flag, KeyVec* out);
@@ -427,6 +544,23 @@ void PushIds(lua_State* L, const std::vector<uint32_t>& ids)
     }
 }
 
+int PlanetsReplaceDeletedPlants(lua_State* L)
+{
+    if (!g_standInsHooked && g_lookup && g_plantManager) {
+        g_standInsHooked = HookFunction("planets (deleted plants)", "@FUN_00b90410@12", nullptr,
+                                        reinterpret_cast<void*>(&LookupPlant), reinterpret_cast<void**>(&g_lookup));
+        g_speciesManager = reinterpret_cast<SpeciesManagerFn>(FindFunction("SP::EditorSpeciesManager"));
+        g_plantProfile = reinterpret_cast<PlantProfileFn>(FindFunction("SP::cSPEditorSpeciesManager::GetPlantProfile"));
+        if (!g_standInsHooked)
+            Log("planets: a planet with a deleted plant can't be given another in this build");
+        else if (!HookFunction("planets (deleted plants)", "SP::cSPObjectTemplateDB::BanAsset", nullptr,
+                               reinterpret_cast<void*>(&BanAsset), reinterpret_cast<void**>(&g_ban)))
+            Log("planets: a deleted plant's size can't be kept in this build; any size stands in for it");
+    }
+    lua_pushboolean(L, g_standInsHooked);
+    return 1;
+}
+
 int PlanetsMine(lua_State* L)
 {
     lua_createtable(L, 0, 2);
@@ -461,6 +595,8 @@ void RegisterPlanets(lua_State* L)
     lua_setfield(L, -2, "populate");
     lua_pushcfunction(L, PlanetsMine, "mine");
     lua_setfield(L, -2, "mine");
+    lua_pushcfunction(L, PlanetsReplaceDeletedPlants, "replaceDeletedPlants");
+    lua_setfield(L, -2, "replaceDeletedPlants");
     lua_setglobal(L, "planets");
 }
 
