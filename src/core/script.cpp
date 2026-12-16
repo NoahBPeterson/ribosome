@@ -1353,6 +1353,8 @@ void RunScripts(const GameBuild& build)
     lua_setfield(L, -2, "fixFloraPaint");
     lua_pushcfunction(L, EditorFixPlantSporepedia, "fixPlantSporepedia");
     lua_setfield(L, -2, "fixPlantSporepedia");
+    lua_pushcfunction(L, EditorNamePlants, "namePlants");
+    lua_setfield(L, -2, "namePlants");
     lua_pushcfunction(L, EditorFixPlantLimbs, "fixPlantLimbs");
     lua_setfield(L, -2, "fixPlantLimbs");
     lua_pushcfunction(L, EditorCheckPlantFruit, "checkPlantFruit");

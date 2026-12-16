@@ -6,6 +6,12 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+**Flora editor**
+- Random names for plants: the dice button beside a creation's name, which the other editors have, is there for plants too. The names are new ones, spelled like the real plants in the game's own list for its language (in English: Hophaera, Cybila, Nysandia).
+
+**For modders**
+- `editor.namePlants()` turns on the plant editor's random-name button.
+
 ## 0.1.2
 
 The Flora Editor release: Spore's unreleased plant editor can now make, paint, save, edit and delete plants of every size, and they grow on planets. Download `ribosome-0.1.2.zip` to play with it, and `ribosome-sdk-0.1.2.zip` to write mods.

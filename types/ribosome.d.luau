@@ -304,6 +304,10 @@ declare editor: {
     --- Let the Sporepedia edit and delete plants; the game greys out Edit for a plant and its Delete does nothing.
     --- (Both fixes are Flora Editor Reconstruction's, MIT.) Returns false when either wasn't found in this build.
     fixPlantSporepedia: () -> boolean,
+    --- Give the plant editor the random-name button the other editors have beside the creation's name. Its names are
+    --- new ones, spelled like the plants in the game's own list for its language. Needs `editor.fixPlantSizes`.
+    --- Returns false when the game's name generator wasn't found in this build.
+    namePlants: () -> boolean,
 }
 
 --- A switch of app mode, for game.on("modeChanged").

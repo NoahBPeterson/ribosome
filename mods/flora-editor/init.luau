@@ -26,6 +26,7 @@ editor.fixFloraPaint()   -- the plants' own paint path never shipped: paint them
 editor.fixPlantSizes()   -- the size list (small, medium, large): words for its rows, all three shown on opening
 editor.fixPlantLimbs()   -- branches: click one to select it, for its length handles
 editor.fixPlantSporepedia()  -- the Sporepedia's Edit and Delete for plants (the package lists them)
+editor.namePlants()      -- the random-name button, with plant names
 planets.replaceDeletedPlants() -- a planet whose plant was deleted grows one of the game's in its place
 editor.checkPlantFruit() -- fruit: a count while building, and a warning on Save when creatures couldn't eat it
 for _, size in SIZES do

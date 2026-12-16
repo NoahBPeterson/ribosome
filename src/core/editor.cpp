@@ -29,6 +29,8 @@
 #include <cstdio>
 #include <iterator>
 #include <map>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 #include <cstring>
@@ -769,6 +771,135 @@ bool __fastcall BuildTallSkin(void* baker, void* edx, void* model, float cellSiz
     return built;
 }
 
+// editor.namePlants: the random-name button beside a creation's name (SP::cSPEditorNaming). The panel is given a kind
+// of name when the editor opens and shows the button only for a kind that isn't 0; a click asks
+// SP::cSPNameGenerator::GetName for a name of that kind. It knows stars, black holes, planets, creatures, tribes,
+// cities, vehicles and buildings, and the plant editor gives none. Ribosome gives a plant's panel a kind of its own
+// and makes those names: each language's name data has a list of plants (real ones: Abelia, Abies, ...), which the
+// game uses only among others, for stars in some languages. New names are spelled the way the list's are, each letter
+// drawn from those that follow the two before it, as the game makes its own.
+// From the shipped code (spore-decomp's SPNameGenerator.cpp and SPEditorNaming.cpp):
+//   GetName(wstring* out, uint kind) thiscall, ret 8, constructs out; returns it
+//   LoadFileForLexicon(const Key*, vector<wstring>*, bool lower) thiscall, ret 0xc: one word a line; only the key's
+//     instance is read; leaves the vector alone when there is no such file (other languages' aren't loaded)
+//   generator +0x3a4: vector<wstring>, lower case, what no name may contain
+//   editor +0x358 the naming panel, panel +0x20 its kind
+namespace {
+
+constexpr uintptr_t kEditorNaming = 0x358, kNamingKind = 0x20, kBannedParts = 0x3a4;
+constexpr uint32_t kPlantName = 0xf10a0031, kCreatureName = 0x51aa76bb;
+constexpr size_t kShortestName = 4, kLongestName = 11;
+// the list of plants of each language (group 0461227d, type 024a0e52)
+constexpr uint32_t kPlantWords[] = {
+    0x93d938e5 /* en */, 0x4f3dcaca /* cs */, 0x503dcc2d /* da */, 0x503dcc29 /* de */, 0x513dcdac /* es */,
+    0x523dcf1b /* fi */, 0x523dcf00 /* fr */, 0x543dd2ed /* hu */, 0x553dd45f /* it */, 0x5a3ddc66 /* nl */,
+    0x5a3ddc65 /* no */, 0x5c3ddf5c /* pl */, 0x5c3ddf44 /* pt */, 0x5e3de223 /* ru */, 0x5f3de39f /* sv */};
+
+struct GameString { wchar_t *begin, *end, *cap; uint32_t alloc; };
+struct GameStrings { GameString *begin, *end, *cap; uint32_t alloc[2]; };
+using GetNameFn = GameString*(__fastcall*)(void* self, void* edx, GameString* out, uint32_t kind);
+using LoadWordsFn = void(__fastcall*)(void* self, void* edx, const uint32_t* key, GameStrings* out, bool lower);
+using GameNewFn = void*(__cdecl*)(uint32_t, const char*, int, int, int, int);
+GetNameFn g_getName = nullptr;
+LoadWordsFn g_loadWords = nullptr;
+GameNewFn g_gameNew = nullptr;
+bool g_namesOn = false;
+
+std::wstring Lower(std::wstring s)
+{
+    if (!s.empty())
+        CharLowerBuffW(&s[0], DWORD(s.size()));
+    return s;
+}
+
+std::vector<std::wstring> Words(const GameStrings& v)
+{
+    std::vector<std::wstring> words;
+    for (GameString* s = v.begin; s && s != v.end; ++s)
+        if (s->begin && s->end > s->begin)
+            words.push_back(Lower(std::wstring(s->begin, s->end)));
+    return words;
+}
+
+// A new plant name, or empty when the game's list of plants isn't there.
+std::wstring PlantName(void* generator)
+{
+    static std::set<std::wstring> taken;  // the list's own words, and the names already given
+    static std::map<std::pair<wchar_t, wchar_t>, std::wstring> next;
+    static std::mt19937 rng(GetTickCount());
+    static bool loaded = false;
+    if (!loaded) {
+        loaded = true;
+        for (uint32_t file : kPlantWords) {
+            uint32_t key[3] = {file, 0, 0};
+            GameStrings list = {};  // the game's memory, kept
+            g_loadWords(generator, nullptr, key, &list, false);
+            std::vector<std::wstring> words = Words(list);
+            if (words.empty())
+                continue;
+            for (const std::wstring& w : words) {
+                wchar_t a = L'^', b = L'^';
+                for (wchar_t c : w + L'$')
+                    next[{a, b}] += c, a = b, b = c;
+                taken.insert(w);
+            }
+            Log("editor: plant names are made from the game's list %08x (%u plants)", file, unsigned(words.size()));
+            break;
+        }
+        if (next.empty())
+            Log("editor: the game's list of plants wasn't found; plants get creatures' names");
+    }
+    if (next.empty())
+        return {};
+    std::vector<std::wstring> banned = Words(*reinterpret_cast<GameStrings*>(static_cast<char*>(generator) + kBannedParts));
+    for (int tries = 0; tries < 5000; ++tries) {
+        std::wstring name;
+        wchar_t a = L'^', b = L'^';
+        while (name.size() <= kLongestName) {
+            const std::wstring& from = next[{a, b}];
+            wchar_t c = from[rng() % from.size()];
+            if (c == L'$')
+                break;
+            name += c, a = b, b = c;
+        }
+        if (name.size() < kShortestName || name.size() > kLongestName || taken.count(name) ||
+            std::any_of(banned.begin(), banned.end(), [&](const std::wstring& x) { return name.find(x) != name.npos; }))
+            continue;
+        taken.insert(name);
+        CharUpperBuffW(&name[0], 1);
+        return name;
+    }
+    return {};
+}
+
+GameString* __fastcall GetName(void* self, void* edx, GameString* out, uint32_t kind)
+{
+    if (kind != kPlantName)
+        return g_getName(self, edx, out, kind);
+    std::wstring name = PlantName(self);
+    uint32_t bytes = uint32_t((name.size() + 1) * sizeof(wchar_t));
+    wchar_t* text = name.empty() ? nullptr : static_cast<wchar_t*>(g_gameNew(bytes, "Ribosome", 0, 0, 0, 0));
+    if (!text)
+        return g_getName(self, edx, out, kCreatureName);
+    memcpy(text, name.c_str(), bytes);
+    out->begin = text;
+    out->end = text + name.size();
+    out->cap = text + name.size() + 1;
+    return out;
+}
+
+// The plant editor's naming panel, once it is there.
+void NameFrame(uintptr_t editor)
+{
+    uintptr_t panel = g_namesOn ? Field<uintptr_t>(editor, kEditorNaming, 0) : 0;
+    if (panel && Field<uint32_t>(panel, kNamingKind, kPlantName) == 0) {
+        *reinterpret_cast<uint32_t*>(panel + kNamingKind) = kPlantName;
+        Log("editor: the random-name button makes plant names");
+    }
+}
+
+}  // namespace
+
 void EditorFrame()
 {
     void* self = g_sizeUi;
@@ -782,6 +913,7 @@ void EditorFrame()
     if (!grid || !model || types.empty() || !type)
         return;  // not yet: the editor gives the model its type after the UI is up
     FruitFrame(editor, model, type);
+    NameFrame(editor);
     static const char* const kNames[3] = {"small", "medium", "large"};
     int own = int(std::find(types.begin(), types.end(), type) - types.begin());
     if (own >= int(types.size()) || own == g_sizeRow)
@@ -898,6 +1030,26 @@ bool __fastcall AssetEditable(void* asset, void* edx)
         return false;
     uintptr_t a = reinterpret_cast<uintptr_t>(asset);
     return Field<unsigned char>(a, kAssetPlayable, 0) && Field<unsigned char>(a, kAssetViewable, 0);
+}
+
+int EditorNamePlants(lua_State* L)
+{
+    static int done = -1;
+    if (done < 0) {
+        uintptr_t n = FindFunctionOfSize("operator new", kOperatorNewSize);
+        g_gameNew = reinterpret_cast<GameNewFn>(n && VerifyFunction("operator new", n) ? Live(n) : 0);
+        g_loadWords = reinterpret_cast<LoadWordsFn>(Checked("SP::cSPNameGenerator::LoadFileForLexicon"));
+        done = g_gameNew && g_loadWords &&
+               HookFunction("ribosome (plant names)", "SP::cSPNameGenerator::GetName", nullptr,
+                            reinterpret_cast<void*>(&GetName), reinterpret_cast<void**>(&g_getName))
+                   ? 1
+                   : 0;
+        if (!done)
+            Log("editor: the game's name generator wasn't found in this build; no random names for plants");
+    }
+    g_namesOn = done == 1;
+    lua_pushboolean(L, done == 1);
+    return 1;
 }
 
 int EditorFixPlantSporepedia(lua_State* L)

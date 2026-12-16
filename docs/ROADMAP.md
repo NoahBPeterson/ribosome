@@ -271,6 +271,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       the limits shows on Save (seen with the limits set low for the test), and a 14.7-high plant of the player's grows
       as the trees of a new creature-stage planet. Medium and large plants start with a longer stalk. Known: a start
       stalk of 4.5 (one of Maxis's has it) left the game closed or stuck as the editor opened, once; 3.3 is fine.
+      Random names (`editor.namePlants`): seen (2026-12-15) in Spore and Galactic Adventures in English: the dice gives
+      a new name each time, and the plant is saved under it. The other 14 languages' lists are in the game's files,
+      but haven't been seen in the game.
       Sporepedia (`editor.fixPlantSporepedia`, and filter lists built into the package; from Flora Editor
       Reconstruction): seen (2026-12-15): the player's 7 plants in My Creations, a saved plant reopened with Edit as
       it was saved, deleted (its 5 records gone from EditorSaves.package, the other 45 kept, still gone after a
