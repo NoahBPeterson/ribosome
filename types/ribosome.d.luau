@@ -301,6 +301,7 @@ declare editor: {
     --- (The fix is Flora Editor Reconstruction's, MIT.) Returns false when this build's editor wasn't found.
     --- Also lets the mouse wheel zoom when it isn't on a part, and the ball at a limb's end be dragged to bend the
     --- limb, which the game allows only in other editors.
+    --- The balls always show while building, at one size on the screen, and a click on one selects its limb.
     fixPlantLimbs: () -> boolean,
     --- Let the Sporepedia edit and delete plants; the game greys out Edit for a plant and its Delete does nothing.
     --- (Both fixes are Flora Editor Reconstruction's, MIT.) Returns false when either wasn't found in this build.

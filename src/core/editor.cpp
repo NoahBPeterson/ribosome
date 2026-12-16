@@ -717,6 +717,31 @@ void SetPartSlot(uintptr_t editor, uintptr_t slot, uintptr_t part)
         Virtual<void>(reinterpret_cast<void*>(old), 2);  // Release
 }
 
+// A press on a limb's ball (kept by Pick, below), and the limb that ball bends: the ball's part is the joint at the
+// limb's end, or a limb put on it, and either has the limb as its parent (+0x33c). A click on a ball selects its limb,
+// so that Delete or Backspace takes the limb off even where balls cover most of it, as on a small claw. Not the trunk,
+// whose parent is the plant's root: that would take the whole plant off.
+constexpr unsigned kLeftButton = 0x3e8;
+constexpr uintptr_t kPartParent = 0x33c;
+constexpr uint32_t kRootAttribute = 1u << 8;
+uintptr_t g_pressedBall = 0;
+float g_pressedAt[2] = {};
+
+uintptr_t LimbOfBall(uintptr_t editor, uintptr_t part)
+{
+    uintptr_t model = Field<uintptr_t>(editor, kEditorModel, 0);
+    uintptr_t b = Field<uintptr_t>(model, kModelParts, 0), e = Field<uintptr_t>(model, kModelParts + 4, 0);
+    if (!b || e < b || (e - b) / 4 > 4096)
+        return 0;
+    for (uintptr_t q = b; q < e; q += 4)
+        if (Field<uintptr_t>(q, 0, 0) == part) {  // still there
+            uintptr_t limb = Field<uintptr_t>(part, kPartParent, 0), under = Field<uintptr_t>(limb, kPartParent, 0);
+            bool trunk = !under || (Field<uint32_t>(under, kPartAttributes, 0) & kRootAttribute);
+            return IsLimb(limb) && !trunk ? limb : 0;
+        }
+    return 0;
+}
+
 bool __fastcall OnMouseUp(void* self, void* edx, unsigned button, float x, float y, unsigned state)
 {
     uintptr_t editor = reinterpret_cast<uintptr_t>(self);
@@ -732,7 +757,20 @@ bool __fastcall OnMouseUp(void* self, void* edx, unsigned button, float x, float
             g_blockHandles(reinterpret_cast<void*>(pressed), nullptr);
         }
     }
-    return g_mouseUp(self, edx, button, x, y, state);
+    bool did = g_mouseUp(self, edx, button, x, y, state);
+    if (button == kLeftButton && g_pressedBall) {
+        uintptr_t limb = fabsf(x - g_pressedAt[0]) + fabsf(y - g_pressedAt[1]) < 4 ? LimbOfBall(editor, g_pressedBall) : 0;
+        uintptr_t before = Field<uintptr_t>(editor, kSelectedPart, 0);
+        g_pressedBall = 0;
+        if (limb && limb != before && g_blockSelected && g_blockHandles) {
+            if (before)
+                g_blockSelected(reinterpret_cast<void*>(before), nullptr, 0, 1);
+            SetPartSlot(editor, kSelectedPart, limb);
+            g_blockSelected(reinterpret_cast<void*>(limb), nullptr, 1, 1);
+            g_blockHandles(reinterpret_cast<void*>(limb), nullptr);
+        }
+    }
+    return did;
 }
 
 // SP::cAppModeEditorBase::IsManipulatorEnabled (0x005740e0): whether the editor's setup lists a tool. The plant
@@ -753,6 +791,128 @@ bool __fastcall ToolEnabled(void* self, void* edx, uint32_t tool)
         !SizeTypes(reinterpret_cast<uintptr_t>(self)).empty())
         return true;
     return g_toolEnabled(self, edx, tool);
+}
+
+// The balls at the ends of a plant's limbs (SP::cSPEditorHandleBallConnector), which bend them. The game sizes a ball
+// by its limb's thickness, so a twig's is a speck, and shows it only while the mouse is over that limb, so the ball of
+// a limb hidden inside another (as a new one is, on a joint that has one) could never be reached. In build mode
+// Ribosome shows them all, at one size on the screen. From the shipped code:
+//   part +0x3ec its ball; handle (IUnknown32 vtable) slot 8 SetScale(float), slot 12 SetState(state, at once);
+//   handle +0x1c its state (1 hidden, 3 shown), +0x14 its model (+0x18 the model's scale), +0x4c its own scale
+//   EditorUtils::GetScreenPosition(const float* place, float* x, float* y) cdecl, in the units of
+//   SPUIHelpers::GetMainWindowArea(float[4]: left, top, right, bottom) cdecl
+constexpr uintptr_t kPartBall = 0x3ec, kHandleState = 0x1c, kHandleModel = 0x14, kHandleScale = 0x4c, kModelScale = 0x18;
+constexpr uintptr_t kEditorTool = 0x148;  // the tool at work on a part, while one is being dragged
+constexpr float kBallRadius = 0.3f;  // of the ball's model at scale 1
+constexpr int kBallHidden = 1, kBallShown = 3;
+constexpr float kBallPixels = 9.0f;  // a ball's radius, in a window 730 high
+using ScreenPositionFn = void(__cdecl*)(const float* place, float* x, float* y);
+using WindowAreaFn = void*(__cdecl*)(float* leftTopRightBottom);
+ScreenPositionFn g_screenPosition = nullptr;
+WindowAreaFn g_windowArea = nullptr;
+
+// How many pixels a length of 1 at `place` covers.
+float PixelsPerUnit(const float* place)
+{
+    float x0 = 0, y0 = 0, sum = 0;
+    g_screenPosition(place, &x0, &y0);
+    for (int axis = 0; axis < 3; ++axis) {
+        float p[3] = {place[0], place[1], place[2]}, x = 0, y = 0;
+        p[axis] += 0.1f;
+        g_screenPosition(p, &x, &y);
+        sum += (x - x0) * (x - x0) + (y - y0) * (y - y0);
+    }
+    return sqrtf(sum / 2) * 10;  // of three axes at right angles, the lengths seen squared add up to 2
+}
+
+void BallsFrame(uintptr_t editor, uintptr_t model)
+{
+    float area[4] = {};
+    if (!g_limbsOn || !g_screenPosition || !g_windowArea)
+        return;
+    g_windowArea(area);
+    uintptr_t b = Field<uintptr_t>(model, kModelParts, 0), e = Field<uintptr_t>(model, kModelParts + 4, 0);
+    if (!b || e < b || (e - b) / 4 > 4096)
+        return;
+    static bool shown = false;
+    bool show = Field<int>(editor, kEditorMode, -1) == 0;
+    if (!show && !shown)
+        return;
+    bool busy = Field<uintptr_t>(editor, kEditorTool, 0) != 0;
+    for (uintptr_t q = b; q < e; q += 4) {
+        uintptr_t part = Field<uintptr_t>(q, 0, 0), ball = part ? Field<uintptr_t>(part, kPartBall, 0) : 0;
+        if (!ball || (Field<uint32_t>(part, kPartAttributes, 0) & kRootAttribute))
+            continue;
+        void* handle = reinterpret_cast<void*>(ball);
+        int state = Field<int>(ball, kHandleState, 0);
+        if (!show) {
+            if (state != kBallHidden)
+                Virtual<void>(handle, 12, kBallHidden, 1);
+            continue;
+        }
+        if (state == kBallHidden && !busy)
+            Virtual<void>(handle, 12, kBallShown, 1);
+        uintptr_t drawn = Field<uintptr_t>(ball, kHandleModel, 0);
+        float own = Field<float>(ball, kHandleScale, 0.0f), now = Field<float>(drawn, kModelScale, 0.0f);
+        float perUnit = PixelsPerUnit(reinterpret_cast<const float*>(part + kPartPlace));
+        if (!drawn || own <= 0 || !(perUnit > 0.01f) || !(area[3] > 0))
+            continue;
+        float want = kBallPixels * area[3] / 730 / perUnit / kBallRadius;
+        if (fabsf(want - now) > 0.02f * want)
+            Virtual<void>(handle, 8, want / own);
+    }
+    shown = show;
+}
+
+// SP::cAppModeEditorBase::Pick (0x0057af00): what is under the mouse, a part or a handle's model. A selected limb's
+// length arrow is drawn over the ball at its end, and a limb in front can hide a ball, so in build mode a limb's ball
+// wins wherever the mouse is on it, unless what was picked is a part of another kind (a leaf, a fruit). Where balls
+// lie on each other, as on limbs put on the same joint, the newest limb's wins. (A ball belongs to the joint at a
+// limb's end, a part of its own that isn't drawn.)
+struct PickResult {
+    uintptr_t part, model;
+    float at[3];
+    unsigned char skin;
+    int hit;
+};
+using PickFn = PickResult*(__fastcall*)(void* self, void* edx, PickResult* out, float x, float y, int partsOnly);
+PickFn g_pick = nullptr;
+constexpr uintptr_t kAfterPick = 0x588a0f - 0x588570;  // where OnMouseDown's call returns
+
+PickResult* __fastcall Pick(void* self, void* edx, PickResult* out, float x, float y, int partsOnly)
+{
+    PickResult* r = g_pick(self, edx, out, x, y, partsOnly);
+    uintptr_t editor = reinterpret_cast<uintptr_t>(self), model = Field<uintptr_t>(editor, kEditorModel, 0);
+    if (!g_limbsOn || !g_screenPosition || !g_windowArea || !r || (partsOnly & 0xff) || !model ||
+        Field<int>(editor, kEditorMode, -1) != 0 || (r->part && !IsLimb(r->part) && !Field<uintptr_t>(r->part, kPartBall, 0)) || SizeTypes(editor).empty())
+        return r;
+    uintptr_t b = Field<uintptr_t>(model, kModelParts, 0), e = Field<uintptr_t>(model, kModelParts + 4, 0);
+    if (!b || e < b || (e - b) / 4 > 4096)
+        return r;
+    float area[4] = {};
+    g_windowArea(area);
+    float reach = (kBallPixels + 2) * area[3] / 730, best = reach * reach;
+    uintptr_t part = 0, ball = 0;
+    for (uintptr_t q = b; q < e; q += 4) {
+        uintptr_t p = Field<uintptr_t>(q, 0, 0), h = p ? Field<uintptr_t>(p, kPartBall, 0) : 0;
+        if (!h || (Field<uint32_t>(p, kPartAttributes, 0) & kRootAttribute) ||
+            Field<int>(h, kHandleState, kBallHidden) == kBallHidden || !Field<uintptr_t>(h, kHandleModel, 0))
+            continue;
+        float sx = 0, sy = 0;
+        g_screenPosition(reinterpret_cast<const float*>(p + kPartPlace), &sx, &sy);
+        float d = (sx - x) * (sx - x) + (sy - y) * (sy - y);
+        if (d <= best)
+            best = d, part = p, ball = h;
+    }
+    if (reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_mouseDown + kAfterPick)
+        g_pressedBall = part, g_pressedAt[0] = x, g_pressedAt[1] = y;
+    if (part) {
+        r->part = 0;
+        r->model = Field<uintptr_t>(ball, kHandleModel, 0);
+        memcpy(r->at, reinterpret_cast<const void*>(part + kPartPlace), sizeof r->at);
+        r->skin = 0;
+    }
+    return r;
 }
 
 // SP::cAppModeEditorBase::OnMouseWheel (0x005858f0): in build mode the editor keeps every turn of the wheel, to scale
@@ -934,6 +1094,7 @@ void EditorFrame()
         return;  // not yet: the editor gives the model its type after the UI is up
     FruitFrame(editor, model, type);
     NameFrame(editor);
+    BallsFrame(editor, model);
     static const char* const kNames[3] = {"small", "medium", "large"};
     int own = int(std::find(types.begin(), types.end(), type) - types.begin());
     if (own >= int(types.size()) || own == g_sizeRow)
@@ -1012,11 +1173,17 @@ int EditorFixPlantLimbs(lua_State* L)
         if (done && !HookFunction("ribosome (plant zoom)", "SP::cAppModeEditorBase::OnMouseWheel", nullptr,
                                   reinterpret_cast<void*>(&OnMouseWheel), reinterpret_cast<void**>(&g_mouseWheel)))
             Log("editor: the editor's wheel function wasn't found in this build; the wheel won't zoom a plant");
+        g_screenPosition = reinterpret_cast<ScreenPositionFn>(Checked("SP::EditorUtils::GetScreenPosition"));
+        g_windowArea = reinterpret_cast<WindowAreaFn>(Checked("SPUIHelpers::GetMainWindowArea"));
         g_mouseDown = Checked("SP::cAppModeEditorBase::OnMouseDown");
         if (done && (!g_mouseDown ||
                      !HookFunction("ribosome (plant branches)", "SP::cAppModeEditorBase::IsManipulatorEnabled", nullptr,
                                    reinterpret_cast<void*>(&ToolEnabled), reinterpret_cast<void**>(&g_toolEnabled))))
             Log("editor: the editor's tool check wasn't found in this build; a plant's limbs can't be bent");
+        if (done && (!g_screenPosition || !g_windowArea ||
+                     !HookFunction("ribosome (limb balls)", "SP::cAppModeEditorBase::Pick", nullptr,
+                                   reinterpret_cast<void*>(&Pick), reinterpret_cast<void**>(&g_pick))))
+            Log("editor: the editor's picker wasn't found in this build; a limb's ball can be hard to click");
         if (!done)
             Log("editor: the editor's mouse function wasn't found in this build; a plant's branches can't be selected");
     }

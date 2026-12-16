@@ -271,7 +271,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       turns it on only for a limb's end ball (`ToolEnabled` in editor.cpp). Seen (2026-12-15, Galactic Adventures):
       two stalks on one end pulled apart into a fork, the trunk bent with its branches following, a twig grown
       from a branch's end along it and drawn out, a leaf on it, undo and redo, a limb pulled off, and the plant
-      saved with its branch to the side. Not tried: opening a saved branching plant again, regular Spore.
+      saved with its branch to the side. Not tried: regular Spore.
+      The balls (2026-12-16, Galactic Adventures): shown all the time in build mode at one size, gone in paint mode
+      and in the saved picture; picked before the length arrow or a limb over them (`Pick`); a click on one selects
+      its limb. Seen: two stalks on one joint pulled apart by their balls, a claw's finger and a stalk taken off with
+      Backspace and undone, a saved plant with branches opened again as it was. Several limbs put on one joint still
+      start in the same place, hidden in each other, until pulled apart.
       Size and zoom: seen (2026-12-15) in Spore and Galactic Adventures: Maxis's Lingulus (parts from -0.38 to 17.3
       high) opened, seen whole, zoomed with the wheel, renamed and saved. The notice for a plant past
       the limits shows on Save (seen with the limits set low for the test), and a 14.7-high plant of the player's grows

@@ -2050,6 +2050,138 @@ Bytes WriteSwatchPng(const Bytes& rgba)
     return out;
 }
 
+// The parts list shows a picture of each part (2f7d0004, group 023ad4c1). 25 of the plant editor's, the ready-made
+// roots and a branch, shipped blank, so their places in the list looked empty. Their baked models did ship, so each is
+// drawn here as the others look: white, lit from above, with a soft shadow.
+constexpr uint32_t kPicture = 0x2f7d0004, kPartPictures = 0x023ad4c1;
+
+Bytes DrawPart(const Gmdl& g)
+{
+    constexpr int kSide = int(kSwatchSide), kFine = 4, kBig = kSide * kFine;
+    const double turn = 35 * kPi / 180, tilt = 20 * kPi / 180;  // from the side and a little above
+    const double right[3] = {cos(turn), sin(turn), 0};
+    const double up[3] = {-sin(turn) * sin(tilt), cos(turn) * sin(tilt), cos(tilt)};
+    const double toward[3] = {sin(turn) * cos(tilt), -cos(turn) * cos(tilt), sin(tilt)};
+    auto dot = [](const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    struct Corner { double x, y, z, light; };
+    std::vector<std::array<Corner, 3>> tris;
+    double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300};
+    for (auto [ib, vbi] : g.meshes) {
+        if (ib >= g.ibs.size() || vbi >= g.vbs.size())
+            continue;
+        const Gmdl::VB& vb = g.vbs[vbi];
+        int normal = -1;
+        for (auto& f : vb.fmt)
+            if (f[2] == 3 && f[3] == 0)
+                normal = f[0];
+        if (normal < 0 || vb.stride < 12 || normal + 3 > int(vb.stride))
+            continue;
+        std::vector<Corner> at(vb.count);
+        for (uint32_t i = 0; i < vb.count; ++i) {
+            const uint8_t* r = vb.data + size_t(i) * vb.stride;
+            double p[3], n[3];
+            for (int c = 0; c < 3; ++c) p[c] = F32(r + 4 * c), n[c] = (double(r[normal + c]) - 127.5) / 127.5;
+            const double len = std::max(1e-6, sqrt(dot(n, n)));
+            // light from above and to the left of the view
+            const double l = (0.75 * dot(n, up) - 0.35 * dot(n, right) + 0.55 * dot(n, toward)) / len;
+            at[i] = {dot(p, right), dot(p, up), dot(p, toward), l};
+        }
+        const std::vector<uint32_t>& idx = g.ibs[ib];
+        for (size_t t = 0; t + 2 < idx.size(); t += 3) {
+            if (idx[t] >= vb.count || idx[t + 1] >= vb.count || idx[t + 2] >= vb.count)
+                continue;
+            tris.push_back({at[idx[t]], at[idx[t + 1]], at[idx[t + 2]]});
+            for (const Corner& c : tris.back()) {
+                lo[0] = std::min(lo[0], c.x), hi[0] = std::max(hi[0], c.x);
+                lo[1] = std::min(lo[1], c.y), hi[1] = std::max(hi[1], c.y);
+            }
+        }
+    }
+    if (tris.empty())
+        return {};
+    const double zoom = 100.0 * kFine / std::max(1e-6, std::max(hi[0] - lo[0], hi[1] - lo[1]));
+    std::vector<float> depth(size_t(kBig) * kBig, -1e30f), light(size_t(kBig) * kBig, 0.0f);
+    for (auto& t : tris) {
+        double x[3], y[3];
+        for (int k = 0; k < 3; ++k) {
+            x[k] = kBig / 2.0 + (t[k].x - (lo[0] + hi[0]) / 2) * zoom;
+            y[k] = kBig / 2.0 - (t[k].y - (lo[1] + hi[1]) / 2) * zoom;
+        }
+        const double area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+        if (fabs(area) < 1e-9)
+            continue;
+        const int x0 = std::max(0, int(floor(std::min({x[0], x[1], x[2]})))), x1 = std::min(kBig - 1, int(std::max({x[0], x[1], x[2]})));
+        const int y0 = std::max(0, int(floor(std::min({y[0], y[1], y[2]})))), y1 = std::min(kBig - 1, int(std::max({y[0], y[1], y[2]})));
+        for (int py = y0; py <= y1; ++py)
+            for (int px = x0; px <= x1; ++px) {
+                const double fx = px + 0.5, fy = py + 0.5;
+                const double b = ((fx - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (fy - y[0])) / area;
+                const double c = ((x[1] - x[0]) * (fy - y[0]) - (fx - x[0]) * (y[1] - y[0])) / area, a = 1 - b - c;
+                if (a < 0 || b < 0 || c < 0)
+                    continue;
+                const float z = float(a * t[0].z + b * t[1].z + c * t[2].z);
+                const size_t q = size_t(py) * kBig + px;
+                if (z > depth[q])
+                    depth[q] = z, light[q] = float(a * t[0].light + b * t[1].light + c * t[2].light);
+            }
+    }
+    std::vector<double> cover(kSwatchPixels), shade(kSwatchPixels);
+    for (int y = 0; y < kSide; ++y)
+        for (int x = 0; x < kSide; ++x) {
+            double n = 0, sum = 0;
+            for (int j = 0; j < kFine; ++j)
+                for (int i = 0; i < kFine; ++i) {
+                    const size_t q = size_t(y * kFine + j) * kBig + x * kFine + i;
+                    if (depth[q] > -1e29f)
+                        n += 1, sum += light[q];
+                }
+            cover[y * kSide + x] = n / (kFine * kFine), shade[y * kSide + x] = n ? sum / n : 0;
+        }
+    Bytes out(4 * kSwatchPixels);
+    for (int y = 0; y < kSide; ++y)
+        for (int x = 0; x < kSide; ++x) {
+            const size_t q = size_t(y) * kSide + x;
+            double under = 0, weight = 0;
+            for (int j = -3; j <= 3; ++j)
+                for (int i = -3; i <= 3; ++i) {
+                    const int sx = x - 2 + i, sy = y - 3 + j;
+                    const double w = exp(-(i * i + j * j) / 5.0);
+                    weight += w;
+                    if (sx >= 0 && sy >= 0 && sx < kSide && sy < kSide)
+                        under += w * cover[size_t(sy) * kSide + sx];
+                }
+            const double shadow = 0.55 * under / weight, a = cover[q] + shadow * (1 - cover[q]);
+            const double l = std::max(0.0, std::min(1.0, 0.62 + 0.5 * shade[q]));
+            const double rgb[3] = {255 * l, 253 * l, 248 * l};
+            for (int c = 0; c < 3; ++c) out[4 * q + c] = uint8_t(a > 0 ? rgb[c] * cover[q] / a : 0);
+            out[4 * q + 3] = uint8_t(255 * a + 0.5);
+        }
+    return WriteSwatchPng(out);
+}
+
+std::vector<std::pair<uint32_t, Bytes>> PartPictures(Game& game, const std::vector<uint32_t>& parts)
+{
+    std::vector<std::pair<uint32_t, Bytes>> out;
+    for (uint32_t part : parts) {
+        Bytes old = game.Get(kPicture, kPartPictures, part), model = game.Get(0x00e6bce5, 0x406b6200, part);
+        if (old.empty() || model.empty())
+            continue;
+        try {
+            Bytes p = ReadSwatchPng(old);
+            bool blank = true;
+            for (size_t i = 0; i < kSwatchPixels && blank; ++i) blank = p[4 * i + 3] <= 8;
+            if (!blank)
+                continue;
+            Bytes drawn = DrawPart(ParseGmdl(model));
+            if (!drawn.empty())
+                out.emplace_back(part, drawn);
+        } catch (const Fail&) {
+            continue;  // a picture or model of another kind: left as it is
+        }
+    }
+    return out;
+}
+
 // The shipped pictures of the swatches SwatchColors gave colours to are grey. They are tinted from the game's own: the
 // base's colour over the picture of its pattern, then the coat's and the detail's where their pattern's picture differs
 // from the plain one; a swatch without a base is plain grey under them. Keep as in data.py.
@@ -2359,6 +2491,7 @@ std::vector<std::pair<Key, Bytes>> Items(Game& game, const LogFn& log)
     for (auto& [k, b] : swatches) items.push_back({Key{kProp, 0x406a0200, k}, b});
     for (auto& [k, b] : PaintPalette(game)) items.push_back({k, b});
     for (auto& [k, b] : Filters(game)) items.push_back({Key{kProp, kFilters, k}, b});
+    for (auto& [k, b] : PartPictures(game, order)) items.push_back({Key{kPicture, kPartPictures, k}, b}), counts["pictured"]++;
     std::string line = "parts:";
     for (auto& [k, n] : counts) line += " " + k + " " + std::to_string(n);
     log(line);
