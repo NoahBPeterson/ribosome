@@ -41,6 +41,14 @@
 
 #include "core.h"
 
+// Where the function it is used in returns to.
+#ifdef _MSC_VER
+#include <intrin.h>
+#define CALLED_FROM() reinterpret_cast<uintptr_t>(_ReturnAddress())
+#else
+#define CALLED_FROM() reinterpret_cast<uintptr_t>(__builtin_return_address(0))
+#endif
+
 namespace ribosome {
 
 namespace {
@@ -787,7 +795,7 @@ uintptr_t g_mouseDown = 0;  // SP::cAppModeEditorBase::OnMouseDown
 bool __fastcall ToolEnabled(void* self, void* edx, uint32_t tool)
 {
     if (tool == kLimbTool && g_limbsOn && g_mouseDown &&
-        reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_mouseDown + kAfterBallCheck &&
+        CALLED_FROM() == g_mouseDown + kAfterBallCheck &&
         !SizeTypes(reinterpret_cast<uintptr_t>(self)).empty())
         return true;
     return g_toolEnabled(self, edx, tool);
@@ -904,7 +912,7 @@ PickResult* __fastcall Pick(void* self, void* edx, PickResult* out, float x, flo
         if (d <= best)
             best = d, part = p, ball = h;
     }
-    if (reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_mouseDown + kAfterPick)
+    if (CALLED_FROM() == g_mouseDown + kAfterPick)
         g_pressedBall = part, g_pressedAt[0] = x, g_pressedAt[1] = y;
     if (part) {
         r->part = 0;
