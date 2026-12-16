@@ -24,12 +24,14 @@ Version 0.1, a developer preview: for modders who want to try it and say what th
   Each of these has its own setting (below); the Mods tab turns the whole plugin off.
 
 - **Flora editor:** Spore's unreleased plant editor, from Small, Medium and Large Plant buttons in the Create menu (`mods/flora-editor`).
+  Its parts' models are built from your copy of the game the first time it starts with the mod. Parts of it come from
+  [Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction) (see License below).
 - **Planet species:** your own plants and creatures on the planets the creature stage sets up, instead of leaving
   it to chance: "Mine first" for plants and creatures on the Mods tab (`mods/planet-species`), or an exact list
   of creations from a script (`planets.populate`).
 - **Exporter:** Ctrl+Shift+E saves a creation as a 3D model (glTF `.glb`, for Blender and other 3D programs) in
-  `Documents/My Spore Creations/Exports`: in an editor, what it shows (plants too); elsewhere, the player's creature (`mods/exporter`).
-  Its parts' models are built from your copy of the game the first time it starts with the mod.
+  `Documents/My Spore Creations/Exports`: in the creature or plant editor, what it shows; elsewhere, the player's creature (`mods/exporter`).
+  Spaceships don't export yet.
 
 [`docs/ROADMAP.md`](docs/ROADMAP.md) lists everything planned and what is done.
 
@@ -152,6 +154,10 @@ installed that error is gone.
 ## License
 
 MIT; see [`LICENSE`](LICENSE). Luau (`third_party/luau`) is MIT as well, and MinHook (`third_party/minhook`) is
-BSD 2-clause (its notice is in `third_party/minhook/LICENSE.txt`). The flora editor's fruit rules come from
-[Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction) (MIT, by A-xesey and its
-contributors); its notice and the names are in [`mods/flora-editor/LICENSE-FER`](mods/flora-editor/LICENSE-FER).
+BSD 2-clause (its notice is in `third_party/minhook/LICENSE.txt`). SMAA (`third_party/smaa`) is MIT. A release has these licenses in
+`ribosome/3rdPartyLicenses`.
+
+The flora editor's fruit rules, several of its fixes and some of its ideas come from
+[Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction) (MIT, Copyright (c) 2026 A-xesey),
+by A-xesey, Valla-chan, Splitwirez, 0KepOnline and Delta Unit. Its license, what came from it, and everyone it credits are in
+[`mods/flora-editor/LICENSE-FER`](mods/flora-editor/LICENSE-FER).

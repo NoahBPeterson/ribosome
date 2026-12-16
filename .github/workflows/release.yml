@@ -2,7 +2,7 @@
 # release; run by hand (workflow_dispatch), it only keeps them as the run's artifacts, to try before tagging.
 #   ribosome-X.Y.Z.zip      for players: unzip into the folder with SporeApp.exe (SporeBin or SporebinEP1)
 #     version.dll, ribosome/ (ribosome.dll, plugins/graphics.dll, data/functions.tsv, mods/hello, types/,
-#     include/, tools/ribosome-check.exe, docs/, licenses/)
+#     include/, tools/ribosome-check.exe, docs/, LICENSE.txt, 3rdPartyLicenses/)
 #   ribosome-sdk-X.Y.Z.zip  for mod authors: the API's types, the plugin header, the docs, and ribosome-check for
 #     Windows, macOS and Linux
 name: release
@@ -103,15 +103,16 @@ jobs:
           p=zip/player
           mkdir -p $p
           cp -r artifacts/stage/. $p/
-          mkdir -p $p/ribosome/tools $p/ribosome/docs $p/ribosome/licenses
+          mkdir -p $p/ribosome/tools $p/ribosome/docs $p/ribosome/3rdPartyLicenses
           cp artifacts/check-windows/ribosome-check.exe $p/ribosome/tools/
           cp docs/first-mod.md docs/api.md docs/manifest.md $p/ribosome/docs/
           cp README.md $p/ribosome/docs/README.md
-          cp LICENSE $p/ribosome/licenses/ribosome.txt
-          cp third_party/luau/LICENSE.txt $p/ribosome/licenses/luau.txt
-          cp third_party/minhook/LICENSE.txt $p/ribosome/licenses/minhook.txt
-          cp third_party/smaa/LICENSE.txt $p/ribosome/licenses/smaa.txt
-          cp mods/flora-editor/LICENSE-FER $p/ribosome/licenses/flora-editor-reconstruction.txt
+          cp LICENSE $p/ribosome/LICENSE.txt
+          cp third_party/luau/LICENSE.txt $p/ribosome/3rdPartyLicenses/luau.txt
+          cp third_party/luau/lua_LICENSE.txt $p/ribosome/3rdPartyLicenses/lua.txt
+          cp third_party/minhook/LICENSE.txt $p/ribosome/3rdPartyLicenses/minhook.txt
+          cp third_party/smaa/LICENSE.txt $p/ribosome/3rdPartyLicenses/smaa.txt
+          cp mods/flora-editor/LICENSE-FER $p/ribosome/3rdPartyLicenses/flora-editor-reconstruction.txt
           # mod authors
           s=zip/sdk/ribosome-sdk-$v
           mkdir -p $s/tools $s/docs
@@ -121,7 +122,8 @@ jobs:
           cp artifacts/check-linux/ribosome-check $s/tools/ribosome-check-linux
           chmod +x $s/tools/ribosome-check-*
           cp docs/first-mod.md docs/api.md docs/manifest.md README.md $s/docs/
-          cp -r $p/ribosome/licenses $s/licenses
+          cp LICENSE $s/LICENSE.txt
+          cp -r $p/ribosome/3rdPartyLicenses $s/3rdPartyLicenses
           (cd zip/player && zip -qr ../../ribosome-$v.zip .)
           (cd zip/sdk && zip -qr ../../ribosome-sdk-$v.zip .)
           unzip -l ribosome-$v.zip

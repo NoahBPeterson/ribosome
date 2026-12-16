@@ -6,10 +6,39 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+## 0.1.2
+
+The Flora Editor release: Spore's unreleased plant editor can now make, paint, save, edit and delete plants of every size, and they grow on planets. Download `ribosome-0.1.2.zip` to play with it, and `ribosome-sdk-0.1.2.zip` to write mods.
+
+### Install
+
+Unzip `ribosome-0.1.2.zip` into the folder with the `SporeApp.exe` you play, over an older version if there is one: `version.dll` goes next to the game, and the `ribosome` folder goes beside it.
+
+- **Spore:** `SporeBin`
+- **Galactic Adventures on Steam:** `steamapps/common/spore 24720/SporebinEP1`. Steam installs it as a separate game, so installing into Spore's own folder does nothing for Galactic Adventures.
+- **Galactic Adventures on GOG:** `SporebinEP1`, beside `SporeBin`
+
+`ribosome/ribosome.log` says what loaded. To uninstall, delete `version.dll` and the `ribosome` folder; no game files are changed.
+
+### Credits
+
+Parts of the Flora Editor come from **[Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction)** (MIT License, Copyright (c) 2026 A-xesey), by [A-xesey](https://github.com/A-xesey), [Valla-chan](https://github.com/Valla-chan), [Splitwirez](https://github.com/Splitwirez), [0KepOnline](https://github.com/0KepOnline) and [Delta Unit](https://github.com/TheDeltaUnit), with thanks in its readme to [emd4600](https://github.com/emd4600), [Auntie Owl](https://github.com/plencka), [Liskomato](https://github.com/Tenderi4), [Gemini-HUN](https://github.com/Gemini-HUN), [VanillaCold](https://github.com/VanillaCold) and Luis Trigueros.
+
+From it come the fruit rules, the fixes that let branches be selected and the Sporepedia edit and delete plants, and the ideas of choosing a plant's size first, making the models planets need, and replacing a deleted plant. Ribosome's code for them is its own, and none of the mod's files or artwork are included. The license is in `ribosome/3rdPartyLicenses`, with those of the other projects Ribosome uses (Luau, Lua, MinHook and SMAA).
+
+### Known problems
+
+- The new Flora Editor features have been tested on a Mac under CrossOver, not yet on a Windows PC.
+- In the editor, some leaves show as a solid shape without their gaps. The saved picture and the finished plant have the right shape.
+- The game once closed or froze while opening a test plant whose first stalk was 4.5 long. The cause isn't known, so save before making a stalk very long.
+- The Exporter doesn't export spaceships yet. Buildings and vehicles are untested.
+
+### What's new
+
 **Flora editor**
-- Pick the plant's size before the editor opens: the Create menu has Small Plant, Medium Plant and Large Plant buttons in place of the one Plant button, each starting a plant of that size, with its name shown while the pointer is on it. Ctrl+Shift+F still opens a small plant. The idea of choosing the size first comes from Flora Editor Reconstruction (https://github.com/A-xesey/Flora-Editor-Reconstruction) by A-xesey, 0KepOnline and Splitwirez; none of its code or files are used.
-- Fruit: creatures eat from a small or medium plant only when it has at least 3 fruit (on a small plant, 3 low enough to reach) and none underground. The editor now says how much fruit the plant has as it changes, with what's missing, and the first Save of a plant creatures can't eat from stays in the editor to say why; Save again to keep it anyway. These rules come from Flora Editor Reconstruction (MIT; its notice and contributors are in `mods/flora-editor/LICENSE-FER`).
-- Branches can be made longer or shorter: click a stalk and drag the arrow that shows on it. The game never let a plant's branches be selected, so its length handles never showed. This fix comes from Flora Editor Reconstruction (MIT, as above).
+- Pick the plant's size before the editor opens: the Create menu has Small Plant, Medium Plant and Large Plant buttons in place of the one Plant button, each starting a plant of that size, with its name shown while the pointer is on it. Ctrl+Shift+F still opens a small plant. The idea of choosing the size first comes from Flora Editor Reconstruction (see Credits).
+- Fruit: creatures eat from a small or medium plant only when it has at least 3 fruit (on a small plant, 3 low enough to reach) and none underground. The editor now says how much fruit the plant has as it changes, with what's missing, and the first Save of a plant creatures can't eat from stays in the editor to say why; Save again to keep it anyway. These rules come from Flora Editor Reconstruction (see Credits).
+- Branches can be made longer or shorter: click a stalk and drag the arrow that shows on it. The game never let a plant's branches be selected, so its length handles never showed. This fix comes from Flora Editor Reconstruction (see Credits).
 - A tall plant's skin follows it to its full height. Past a certain height the game refused to build the skin and kept showing the shorter one.
 - Plants can be as big as the game's own trees: parts up to 24 high (it was 8) and 17 from the middle (it was 5), and a little below the ground, as most of Maxis's plants have. A bigger plant couldn't be saved: the game said "The creation cannot be loaded". If a plant still goes past the limits, the editor says which way, in each of the game's languages.
 - Paint patterns: 107 of the plant patterns the game names never shipped, so some swatches painted nothing and Maxis's plants opened in paint mode with only their base colour. Each is now made from the creature pattern of the same name, or the nearest one (28 of them). The paint themes show the patterns they're named for.
@@ -19,9 +48,9 @@ section as its release notes, and refuses to publish a tag that has none.
 - Paint mode's tabs (Theme, Base, Coat, Detail) are there: their picture never shipped, so they had no width. The pictures are Ribosome's own. The swatches now fit their panel; they ran off the bottom.
 - The mouse wheel zooms when the pointer isn't on a part (and anywhere in paint mode), and the view goes far enough out for a tall tree. The game kept the wheel for scaling parts, even with none under the pointer.
 - Your plants are in the Sporepedia: My Creations lists them, with a plants button beside the creatures', buildings' and vehicles'. Before, it left them out. They can be deleted there too; the game's delete did nothing for a plant.
-- The Sporepedia's Edit button works on plants, yours and Maxis's: open any of the game's own plants in the editor and make it your own. The edit and delete fixes come from Flora Editor Reconstruction (MIT, as above).
-- Your own plants now show up on planets. The game never made the 3D models planets need, so with "Mine first" they left bare spots. They're now made in the background at the main menu (about a minute for seven plants, once), very tall plants included; until a plant is ready, the planet keeps the game's own. This applies to planets started from now on. The idea comes from Flora Editor Reconstruction (MIT, as above).
-- A planet that has a plant you deleted grows one of the game's own plants of the same size in its place; otherwise nothing would grow there. The planet's save isn't changed. The idea comes from Flora Editor Reconstruction (MIT, as above).
+- The Sporepedia's Edit button works on plants, yours and Maxis's: open any of the game's own plants in the editor and make it your own. The edit and delete fixes come from Flora Editor Reconstruction (see Credits).
+- Your own plants now show up on planets. The game never made the 3D models planets need, so with "Mine first" they left bare spots. They're now made in the background at the main menu (about a minute for seven plants, once), very tall plants included; until a plant is ready, the planet keeps the game's own. This applies to planets started from now on. The idea comes from Flora Editor Reconstruction (see Credits).
+- A planet that has a plant you deleted grows one of the game's own plants of the same size in its place; otherwise nothing would grow there. The planet's save isn't changed. The idea comes from Flora Editor Reconstruction (see Credits).
 - The size list (bottom left) now reads Small plant, Medium plant and Large plant, and opening a medium or large plant shows all three sizes with the plant's own selected; before, it scrolled so only one row showed. The size is where a plant grows on a planet and how big it's drawn there: a large plant grows as a tree.
 
 **Planet Species**
@@ -35,6 +64,7 @@ section as its release notes, and refuses to publish a tag that has none.
 - `planets.replaceDeletedPlants()` turns on the stand-ins for deleted plants.
 - `editor.fixPlantLimbs()` lets a plant's branches be selected in the plant editor, for their length handles, and the mouse wheel zoom when it isn't on a part.
 - `editor.createButton(id, handler, title)` takes an optional title, shown in the middle of the Create menu while the pointer is on the button. The key of one of Ribosome's words (such as `"editor.plant_small"`) shows that word in the game's language.
+- The release's `licenses` folder is now `3rdPartyLicenses`, with Ribosome's own license beside it as `LICENSE.txt`.
 
 ## 0.1.1
 

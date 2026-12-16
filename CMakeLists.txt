@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Ribosome VERSION 0.1.1 LANGUAGES C CXX)
+project(Ribosome VERSION 0.1.2 LANGUAGES C CXX)
 
 # Ribosome runs inside the shipped game, a 32-bit Windows program.
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)

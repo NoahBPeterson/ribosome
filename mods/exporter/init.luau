@@ -2,8 +2,8 @@
 -- <Documents>\My Spore Creations\Exports, named with the date and time, so nothing is overwritten.
 --
 -- Where to press it:
---   - In any editor: the creature, building, vehicle, spaceship or plant editor, opened from the galaxy screen's
---     Create menu or from a game. It exports what the editor shows at that moment, unsaved changes included: the
+--   - In the creature or plant editor, opened from the galaxy screen's Create menu or from a game (spaceships don't
+--     export yet, and buildings and vehicles are untested: issue #18). It exports what the editor shows at that moment, unsaved changes included: the
 --     game bakes a temporary copy (a few seconds), and the creation itself isn't touched. Files: editor-<date>.glb.
 --   - In a game, outside an editor (creature stage onward): it exports the player's creature, as the game last
 --     baked it. Files: creature-<date>.glb.
