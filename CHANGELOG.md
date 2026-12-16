@@ -30,7 +30,7 @@ Unzip `ribosome-0.1.2.zip` into the folder with the `SporeApp.exe` you play, ove
 
 Parts of the Flora Editor come from **[Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction)** (MIT License, Copyright (c) 2026 A-xesey), by [A-xesey](https://github.com/A-xesey), [Valla-chan](https://github.com/Valla-chan), [Splitwirez](https://github.com/Splitwirez), [0KepOnline](https://github.com/0KepOnline) and [Delta Unit](https://github.com/TheDeltaUnit), with thanks in its readme to [emd4600](https://github.com/emd4600), [Auntie Owl](https://github.com/plencka), [Liskomato](https://github.com/Tenderi4), [Gemini-HUN](https://github.com/Gemini-HUN), [VanillaCold](https://github.com/VanillaCold) and Luis Trigueros.
 
-From it come the fruit rules, the fixes that let branches be selected and the Sporepedia edit and delete plants, and the ideas of choosing a plant's size first, making the models planets need, and replacing a deleted plant. Ribosome's code for them is its own, and none of the mod's files or artwork are included. The license is in `ribosome/3rdPartyLicenses`, with those of the other projects Ribosome uses (Luau, Lua, MinHook and SMAA).
+The fruit check, branch selection and the Sporepedia's Edit and Delete for plants are adapted from its code. The ideas of choosing a plant's size first, making the models planets need, and replacing a deleted plant also come from it, done with Ribosome's own code. None of the mod's files or artwork are included. The license is in `ribosome/3rdPartyLicenses`, with those of the other projects Ribosome uses (Luau, Lua, MinHook and SMAA).
 
 ### Known problems
 

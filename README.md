@@ -157,7 +157,7 @@ MIT; see [`LICENSE`](LICENSE). Luau (`third_party/luau`) is MIT as well, and Min
 BSD 2-clause (its notice is in `third_party/minhook/LICENSE.txt`). SMAA (`third_party/smaa`) is MIT. A release has these licenses in
 `ribosome/3rdPartyLicenses`.
 
-The flora editor's fruit rules, several of its fixes and some of its ideas come from
+The flora editor's fruit check, branch selection and Sporepedia fixes are adapted from the code of
 [Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction) (MIT, Copyright (c) 2026 A-xesey),
-by A-xesey, Valla-chan, Splitwirez, 0KepOnline and Delta Unit. Its license, what came from it, and everyone it credits are in
+and some of its ideas come from there too. That mod is by A-xesey, Valla-chan, Splitwirez, 0KepOnline and Delta Unit. Its license, what came from it, and everyone it credits are in
 [`mods/flora-editor/LICENSE-FER`](mods/flora-editor/LICENSE-FER).

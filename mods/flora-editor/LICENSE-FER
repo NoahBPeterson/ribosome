@@ -10,8 +10,8 @@ Parts of this mod's behaviour come from Flora Editor Reconstruction
 - making the models planets need of the player's plants (planets.buildPlants; the idea, done differently);
 - another plant in a deleted one's place on a planet (planets.replaceDeletedPlants; the idea, done differently).
 
-Ribosome's code is its own, written for Ribosome; none of Flora Editor Reconstruction's files or game assets are
-included.
+The fruit check, branch selection and the Sporepedia fixes are adapted from Flora Editor Reconstruction's code. The
+others are its ideas, done with Ribosome's own code. None of its files or game assets are included.
 
 Flora Editor Reconstruction's contributors, with their GitHub usernames:
 
