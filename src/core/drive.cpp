@@ -26,6 +26,7 @@
 //   click <fx> <fy>        move there and click the left button
 //   click ... until <wait> click, then again every 3 s until the wait's condition holds (mode, log, ui or gone, as
 //                          for wait): "click ui 0x053f06ee until ui Choose Your Diet"
+//   press, release         hold the left button where the mouse is, or let it go; moves between them drag
 //   wheel <notches>        turn the mouse wheel where the mouse is: positive away from the player (zooms in)
 //   key <keys> [ms]        press and release keys as input.bind names them ("F9", "Ctrl+F9"), held ms (80)
 //   type <text>            type the text's characters (ASCII), as into a text field; Enter is "key Enter"
@@ -500,6 +501,11 @@ bool Run(const Step& s, std::string& why)
         Sleep(200);
         Button(MOUSEEVENTF_LEFTUP);
         Sleep(100);
+        return true;
+    }
+    if (s.verb == "press" || s.verb == "release") {  // hold the left button, or let it go: `move` between them drags
+        Button(s.verb == "press" ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP);
+        Sleep(200);
         return true;
     }
     if (s.verb == "wheel") {

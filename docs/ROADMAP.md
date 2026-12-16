@@ -266,6 +266,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       it stayed short), in the editor and in the saved picture. A
       saved plant's picture shows the stalk behind a leaf's gaps (`PlantPictureCut` in d3dhooks.cpp). Known: in the
       editor itself a leaf shows as its whole flat outline, without its gaps.
+      Bending: the plant editor's setup leaves out the creature editor's limb tool, so every limb stood straight up.
+      Listing the tool there made limbs bend but new ones couldn't be attached, and the game froze once; Ribosome
+      turns it on only for a limb's end ball (`ToolEnabled` in editor.cpp). Seen (2026-12-15, Galactic Adventures):
+      two stalks on one end pulled apart into a fork, the trunk bent with its branches following, a twig grown
+      from a branch's end along it and drawn out, a leaf on it, undo and redo, a limb pulled off, and the plant
+      saved with its branch to the side. Not tried: opening a saved branching plant again, regular Spore.
       Size and zoom: seen (2026-12-15) in Spore and Galactic Adventures: Maxis's Lingulus (parts from -0.38 to 17.3
       high) opened, seen whole, zoomed with the wheel, renamed and saved. The notice for a plant past
       the limits shows on Save (seen with the limits set low for the test), and a 14.7-high plant of the player's grows

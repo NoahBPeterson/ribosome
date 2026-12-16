@@ -7,9 +7,11 @@ section as its release notes, and refuses to publish a tag that has none.
 ## Unreleased
 
 **Flora editor**
+- Plants can have branches: drag the ball at the end of a stalk to bend it any way, and what grows from it follows. Before, every stalk stood straight up, so one added to another only made it taller. Drop several stalks on one end and pull them apart for a fork.
 - Random names for plants: the dice button beside a creation's name, which the other editors have, is there for plants too. The names are new ones, spelled like the real plants in the game's own list for its language (in English: Hophaera, Cybila, Nysandia).
 
 **For modders**
+- `editor.fixPlantLimbs()` also lets a plant's limbs be bent by the ball at their end.
 - `editor.namePlants()` turns on the plant editor's random-name button.
 
 ## 0.1.2

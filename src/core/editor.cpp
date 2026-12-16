@@ -735,6 +735,26 @@ bool __fastcall OnMouseUp(void* self, void* edx, unsigned button, float x, float
     return g_mouseUp(self, edx, button, x, y, state);
 }
 
+// SP::cAppModeEditorBase::IsManipulatorEnabled (0x005740e0): whether the editor's setup lists a tool. The plant
+// editor's leaves out the limb tool, which pulls a limb about by the ball at its end, so every limb stood straight up
+// and a plant had no branches. OnMouseDown asks for that tool twice: at +0x944 for a limb under the mouse, where it
+// would also take new limbs from the palette and then drop them, as they aren't joined to anything yet; and at
+// +0x1210 for a limb's end ball. In the plant editor Ribosome says yes to the second only.
+constexpr uint32_t kLimbTool = 0x8665f54d;  // SP::cSPEditorManipulationLimb
+constexpr uintptr_t kAfterBallCheck = 0x1215;  // in OnMouseDown, where the second question returns to
+using ToolEnabledFn = bool(__fastcall*)(void* self, void* edx, uint32_t tool);
+ToolEnabledFn g_toolEnabled = nullptr;
+uintptr_t g_mouseDown = 0;  // SP::cAppModeEditorBase::OnMouseDown
+
+bool __fastcall ToolEnabled(void* self, void* edx, uint32_t tool)
+{
+    if (tool == kLimbTool && g_limbsOn && g_mouseDown &&
+        reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == g_mouseDown + kAfterBallCheck &&
+        !SizeTypes(reinterpret_cast<uintptr_t>(self)).empty())
+        return true;
+    return g_toolEnabled(self, edx, tool);
+}
+
 // SP::cAppModeEditorBase::OnMouseWheel (0x005858f0): in build mode the editor keeps every turn of the wheel, to scale
 // parts, even with no part under the mouse, so the camera (which has its own wheel code) never zooms. For a plant,
 // a turn with no part or handle under the mouse, and none being dragged, goes on to the camera.
@@ -992,6 +1012,11 @@ int EditorFixPlantLimbs(lua_State* L)
         if (done && !HookFunction("ribosome (plant zoom)", "SP::cAppModeEditorBase::OnMouseWheel", nullptr,
                                   reinterpret_cast<void*>(&OnMouseWheel), reinterpret_cast<void**>(&g_mouseWheel)))
             Log("editor: the editor's wheel function wasn't found in this build; the wheel won't zoom a plant");
+        g_mouseDown = Checked("SP::cAppModeEditorBase::OnMouseDown");
+        if (done && (!g_mouseDown ||
+                     !HookFunction("ribosome (plant branches)", "SP::cAppModeEditorBase::IsManipulatorEnabled", nullptr,
+                                   reinterpret_cast<void*>(&ToolEnabled), reinterpret_cast<void**>(&g_toolEnabled))))
+            Log("editor: the editor's tool check wasn't found in this build; a plant's limbs can't be bent");
         if (!done)
             Log("editor: the editor's mouse function wasn't found in this build; a plant's branches can't be selected");
     }
