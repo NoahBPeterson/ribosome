@@ -263,8 +263,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       Branches (`editor.fixPlantLimbs`, the selection fix from Flora Editor Reconstruction): seen (2026-12-15): a
       stalk clicked, its length arrow dragged up to the limb's limit and back down, undone, and a leaf put on the
       drawn-out part; the skin now reaches full height (builds over the tessellator's 256 cells were refused, so
-      it stayed short), in the editor and in the saved picture. Known: in a plant's Sporepedia picture, a leaf's
-      see-through parts cut a hole in the stalk behind it.
+      it stayed short), in the editor and in the saved picture. A
+      saved plant's picture shows the stalk behind a leaf's gaps (`PlantPictureCut` in d3dhooks.cpp). Known: in the
+      editor itself a leaf shows as its whole flat outline, without its gaps.
       Size and zoom: seen (2026-12-15) in Spore and Galactic Adventures: Maxis's Lingulus (parts from -0.38 to 17.3
       high) opened, seen whole, zoomed with the wheel, renamed and saved. The notice for a plant past
       the limits shows on Save (seen with the limits set low for the test), and a 14.7-high plant of the player's grows

@@ -133,6 +133,7 @@ void WatchCreateButtons();
 void SetCreateButtonTitle(unsigned id, const char* utf8);  // editor.createButton's title (editor.cpp)
 int EditorFixPlantSizes(lua_State* L);  // editor.fixPlantSizes (editor.cpp)
 void EditorFrame();  // each frame: the plant editor's size list and fruit count (editor.cpp)
+bool PlantEditorUp();  // the plant editor is open, or closed in the last 15 s (it may still be saving) (editor.cpp)
 int EditorFixPlantSporepedia(lua_State* L);  // editor.fixPlantSporepedia (editor.cpp)
 int EditorFixPlantLimbs(lua_State* L);  // editor.fixPlantLimbs (editor.cpp)
 int EditorCheckPlantFruit(lua_State* L);  // editor.checkPlantFruit (editor.cpp)

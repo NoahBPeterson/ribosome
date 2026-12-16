@@ -686,10 +686,41 @@ void CaptureBones(UINT vertices)
     }
 }
 
+// A saved creation's picture (render layer 32) is drawn from the editor's own parts, the leaves first, as solid. A
+// leaf is a flat shape with see-through gaps: the gaps left nothing to see, but they were in the depth buffer, where
+// they hid the stalk behind the leaf. For a plant's picture, pixels under half opaque are left out.
+constexpr int kPictureLayer = 32;
+constexpr DWORD kPlantAlphaRef = 127;
+struct PlantPictureCut {  // the state for one draw; put back after it
+    IDirect3DDevice9* dev = nullptr;
+    DWORD test = 0, func = 0, ref = 0;
+    explicit PlantPictureCut(IDirect3DDevice9* d)
+    {
+        DWORD depth = 0;
+        if (Layer() != kPictureLayer || !PlantEditorUp() || FAILED(d->GetRenderState(D3DRS_ZWRITEENABLE, &depth)) || !depth ||
+            FAILED(d->GetRenderState(D3DRS_ALPHATESTENABLE, &test)) || FAILED(d->GetRenderState(D3DRS_ALPHAFUNC, &func)) ||
+            FAILED(d->GetRenderState(D3DRS_ALPHAREF, &ref)))
+            return;
+        dev = d;
+        dev->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+        dev->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+        dev->SetRenderState(D3DRS_ALPHAREF, kPlantAlphaRef);
+    }
+    ~PlantPictureCut()
+    {
+        if (!dev)
+            return;
+        dev->SetRenderState(D3DRS_ALPHATESTENABLE, test);
+        dev->SetRenderState(D3DRS_ALPHAFUNC, func);
+        dev->SetRenderState(D3DRS_ALPHAREF, ref);
+    }
+};
+
 H(HRESULT, HDrawIndexedPrimitive, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc)
 {
     CountDraw();
     CaptureBones(nv);
+    PlantPictureCut cut(dev);
     return REAL(kDrawIndexedPrimitive, HRESULT, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT)(dev, t, bv, mi, nv, si, pc);
 }
 

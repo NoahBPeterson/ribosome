@@ -447,6 +447,7 @@ using UiShutdownFn = void(__fastcall*)(void* self, void* edx);
 UiInitFn g_uiInit = nullptr;
 UiShutdownFn g_uiShutdown = nullptr;
 void* volatile g_sizeUi = nullptr;  // the editor UI whose list is a plant's sizes, while it is up
+volatile DWORD g_sizeUiClosed = 0;  // when it last went down
 int g_sizeRow = -2;                 // the row last seen selected; -2: not yet synced with the model
 
 constexpr uintptr_t kUiEditor = 0x5c, kUiGrid = 0x74, kEditorModel = 0x98, kModelType = 0x58;
@@ -502,7 +503,7 @@ bool __fastcall UiInit(void* self, void* edx, void* app, int a2, unsigned a3, in
 void __fastcall UiShutdown(void* self, void* edx)
 {
     if (self == g_sizeUi)
-        g_sizeUi = nullptr;
+        g_sizeUiClosed = GetTickCount(), g_sizeUi = nullptr;
     g_uiShutdown(self, edx);
 }
 
@@ -800,6 +801,11 @@ void EditorFrame()
         Log("editor: the plant is now %s", kNames[i]);
     }
     g_sizeRow = own;
+}
+
+bool PlantEditorUp()
+{
+    return g_sizeUi || (g_sizeUiClosed && GetTickCount() - g_sizeUiClosed < 15000);
 }
 
 int EditorFixPlantSizes(lua_State* L)
