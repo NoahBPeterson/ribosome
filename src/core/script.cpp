@@ -1219,6 +1219,7 @@ void Unload(const std::string& folder)
     g_loaded.erase(folder);
     g_rank.erase(folder);
     ForgetPopulate(folder);
+    ForgetTuning(folder);
     Log("mods: %s turned off; its handlers, tasks and hotkeys are gone", folder.c_str());
 }
 
@@ -1335,6 +1336,7 @@ void RunScripts(const GameBuild& build)
     RegisterUi(L);
     RegisterCreations(L);
     RegisterPlanets(L);
+    RegisterTuning(L);
     lua_newtable(L);
     lua_pushcfunction(L, TaskWait, "wait");
     lua_setfield(L, -2, "wait");
@@ -1397,9 +1399,14 @@ void RunScripts(const GameBuild& build)
 
 void RunScheduler()
 {
-    if (!g_L || (g_tasks.empty() && g_hotkeys.empty() && g_stores.empty()))
+    if (!g_L)
         return;
     EnterCriticalSection(&g_vm);
+    TuningFrame(g_L);  // first: changes asked for at startup are made before the tasks run
+    if (g_tasks.empty() && g_hotkeys.empty() && g_stores.empty()) {
+        LeaveCriticalSection(&g_vm);
+        return;
+    }
     FlushStores(false);
     PollHotkeys();  // first, so a handler starts this frame
     double now = Now();

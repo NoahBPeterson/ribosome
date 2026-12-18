@@ -265,6 +265,42 @@ declare ribosome: {
     build: string,
     --- Call `handler` on each game event of this name. Handlers can't wait; use task.spawn for that.
     on: (event: RibosomeEvent, handler: (hit: CombatHit) -> ()) -> Connection,
+    --- The id the game gives a name: its FNV-1 hash, lowercased, as the game hashes the names of its resources,
+    --- properties and messages. Example: ribosome.key("CreatureGame").
+    key: (name: string) -> number,
+    --- The name the game has for an id (a property's name, or a name it registered for debugging), or nil.
+    nameOf: (id: number) -> string?,
+}
+
+--- The name of one of the game's properties. Ribosome fills in the names this copy of the game registered (in the
+--- copy of this file in ribosome\types\, the first time the game starts), so an editor completes them.
+export type PropertyName = string
+
+--- A property's value: a boolean, a number (int, uint, float), a string (text, or a key as "GROUP!INSTANCE.TYPE" in
+--- hex), a vector (vector3), a table ({x, y}, {x, y, z, w}, {r, g, b}, {r, g, b, a}), or a table of these (an array).
+export type TuningValue = boolean | number | string | vector | { [string]: number } | { any }
+
+declare tuning: {
+    --- A property's value: `name` is a property's name (any case), its id, or "0x..."; `list` is "app" (the game's
+    --- app properties, as its `prop` cheat sees them; the default) or another property list, a .prop resource, as
+    --- "GROUP!INSTANCE" (names or 0x numbers). nil when the list has no such value (nor its parents).
+    --- In a mod's first lines, before the game has its properties, this is an error: call it from a task.
+    get: (name: PropertyName | number, list: string?) -> TuningValue?,
+    --- Change a property's value, in the list now in memory (the game's .prop files aren't touched): true, or false
+    --- and why not. The value must fit the property's type (its current value's, else the one the game declares).
+    --- Arrays and text can't be set yet. Values the game reads each time it uses them change at once; values it
+    --- copies when something is made (a creature, a city, a stage) reach only what it makes afterwards, so a mod
+    --- sets its values in its first lines: they're made at the first frame, before the main menu and any save.
+    --- The change isn't saved: a mod makes it again each time the game starts. Turning the mod off in the Mods tab,
+    --- or `reset`, puts back the value from before its first change.
+    set: (name: PropertyName | number, value: TuningValue, list: string?) -> (boolean, string?),
+    --- The value from before the first change by any mod, again.
+    reset: (name: PropertyName | number, list: string?) -> (),
+    --- Every value of a list ("app" or "GROUP!INSTANCE"), by name ("0x..." for ids the game has no name for). For
+    --- a list other than the app's, only its own entries (not its parents'). nil and why when there's no such list.
+    list: (list: string?) -> ({ [string]: TuningValue }?, string?),
+    --- Every property name the game registered, sorted.
+    names: () -> { string },
 }
 
 declare editor: {

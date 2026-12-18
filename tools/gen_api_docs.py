@@ -17,7 +17,7 @@ DEFS = os.path.join(ROOT, "types", "ribosome.d.luau")
 DOC = os.path.join(ROOT, "docs", "api.md")
 
 MANIFEST_TYPES = {"RibosomeToggle", "RibosomeChoice", "RibosomeOption", "RibosomeManifest", "RibosomeSettings"}
-GLOBAL_ORDER = ["ribosome", "game", "task", "input", "ui", "editor", "settings", "storage", "plugins"]
+GLOBAL_ORDER = ["ribosome", "game", "task", "input", "ui", "editor", "settings", "storage", "plugins", "tuning"]
 
 HEAD = re.compile(r"^(export type|declare extern type|declare)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(.*)$")
 MEMBER = re.compile(r"^\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*?),?\s*$")

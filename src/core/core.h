@@ -130,6 +130,9 @@ void RegisterCreations(lua_State* L);  // creations.list, creations.export (crea
 void RegisterPlanets(lua_State* L);    // planets.populate, planets.mine (planets.cpp)
 // A mod was turned off: what it asked planets.populate for is forgotten (planets.cpp).
 void ForgetPopulate(const std::string& folder);
+void RegisterTuning(lua_State* L);  // ribosome.key, ribosome.nameOf, tuning (tuning.cpp)
+void TuningFrame(lua_State* L);     // each frame, holding the VM: changes asked for before now
+void ForgetTuning(const std::string& folder);  // a mod turned off: its changes are undone
 // The running script's mod (its folder name), from the Lua stack (script.cpp).
 std::string ScriptMod(lua_State* L);
 // A key in a package's index.
