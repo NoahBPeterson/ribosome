@@ -6,6 +6,9 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+**For modders**
+- `docs/research/`: what the decompiled game code shows mods could read, change or react to, area by area (every stage, animation, editors, planets, interface, engine, audio, cheats), with each function's address in Spore and Galactic Adventures and a ranked list of the script APIs to build next. Read from the code, not yet tried in the game.
+
 ## 0.1.3
 
 Branches for the Flora Editor, and a sharp picture on high-resolution screens. Plants can now grow sideways: drag the ball at the end of a stalk to bend it. On a Mac's Retina screen, or a Windows display at 200% or 300%, the game is drawn with every pixel of the screen while its menus keep their usual size. Download `ribosome-0.1.3.zip` to play, and `ribosome-sdk-0.1.3.zip` to write mods.

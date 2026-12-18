@@ -328,7 +328,8 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 ## The script API
 
 What scripts can use today ([`api.md`](api.md) has every function), and what is planned. What modders ask for
-should decide the order of the rest.
+should decide the order of the rest. [`research/`](research/README.md) lists what the decompiled code makes possible,
+with a ranked list of APIs to build next.
 
 | Namespace | What scripts get | Status |
 |---|---|---|
