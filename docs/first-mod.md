@@ -27,7 +27,7 @@ fifteen minutes. You need Spore (the 2024 PC release, Steam or GOG) and a text e
    ```
 
 3. Start the game as usual. On a Mac or Linux (Wine, CrossOver, Proton), first tell Wine to load
-   `version.dll` from the game's folder: see "Running under Wine, CrossOver or Proton" in the README.
+   `version.dll` from the game's folder: see "Wine, CrossOver and Proton" in [`install.md`](install.md).
 
 Ribosome changes no game files. To uninstall it, delete `version.dll` and `ribosome`.
 
@@ -162,4 +162,4 @@ function or a wrong argument before the game sees it.
   settings).
 - [`manifest.md`](manifest.md): every field of `mod.luau`, including options players change in the Mods tab
   and how mods depend on each other.
-- The README: native plugins, for what scripts can't do yet.
+- [`design.md`](design.md): native plugins, for what scripts can't do yet.
