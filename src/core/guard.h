@@ -26,6 +26,8 @@ private:
 };
 // Installs the crash handler (once, before scripts run).
 void InstallGuard();
+// The innermost guarded native call running on this thread (its name), or nullptr: for crash reports.
+const char* GuardedCallOnThread(unsigned long thread);
 
 }  // namespace ribosome
 

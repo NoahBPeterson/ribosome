@@ -73,6 +73,24 @@ bool HookFunction(const char* owner, const char* name, const char* declaration, 
 // Whether Ribosome's hook service has a hook on the function at this link-time address (its first bytes are then
 // MinHook's jump, so VerifyFunction no longer matches it).
 bool FunctionHooked(uintptr_t address);
+// The named function holding this link-time address (its name; *offset into it, *start its first byte), or nullptr.
+// Lock-free: for crash reports.
+const char* FunctionAt(uintptr_t address, uint32_t* offset = nullptr, uintptr_t* start = nullptr);
+// Who hooked the function at this link-time address through Ribosome ("graphics, staff-of-life-fix"), or "".
+std::string HookOwners(uintptr_t address);
+
+// ---- crash reports (crash.cpp) ----
+// Puts Ribosome's crash reporter in front of the game's own (now, and again at the first frame, since the game
+// installs its reporter after Ribosome starts). A crash the game doesn't handle writes <home>\crashes\crash <date>
+// <time>.txt and .dmp, and a summary in ribosome.log; then the game's reporter runs as before.
+void StartCrashReports(const GameBuild& build);
+void CrashReportsFrame();  // each frame, after Present: the first one re-installs the reporter on top
+// [debug] crash_test=1: the next frame crashes in game code, outside any script (crashTest("game")).
+void CrashNextFrame();
+// The newest `n` log lines, oldest first; false when the log is busy for more than a second (crash reports).
+bool RecentLogLines(size_t n, std::vector<std::string>& out);
+// Log without waiting on a busy log (crash reports): false when the log stayed busy for a second.
+bool TryLog(const char* text);
 
 // ---- installed mods (script.cpp), for the Mods tab of the options screen ----
 struct InstalledMod {

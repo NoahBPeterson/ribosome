@@ -173,6 +173,14 @@ void PushGuarded(lua_State* L, lua_CFunction f, const char* debugname)
 GuardScope::GuardScope() : depth_(g_depth) {}
 GuardScope::~GuardScope() { g_depth = depth_; }
 
+const char* GuardedCallOnThread(DWORD thread)
+{
+    for (int i = g_depth - 1; i >= 0; --i)
+        if (g_stack[i].thread == thread)
+            return g_stack[i].name;
+    return nullptr;
+}
+
 void InstallGuard()
 {
     static bool installed = false;

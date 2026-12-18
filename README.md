@@ -35,6 +35,7 @@ Steam, what's in the folder, and Wine, CrossOver and Proton (including Retina sc
 - [`docs/api.md`](docs/api.md): everything scripts can use. [`docs/manifest.md`](docs/manifest.md): the
   manifest, `mod.luau`.
 - [`docs/design.md`](docs/design.md): scripts, native plugins and building Ribosome from source.
+- [`docs/crashes.md`](docs/crashes.md): crash reports, and reading the game's own.
 
 ## License
 

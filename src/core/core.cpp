@@ -43,6 +43,38 @@ bool LogHasSince(uint64_t first, const char* text)
     return found;
 }
 
+namespace {
+bool TryLock()
+{
+    for (int i = 0; i < 100; ++i) {
+        if (TryEnterCriticalSection(&g_logLock))
+            return true;
+        Sleep(10);
+    }
+    return false;
+}
+}  // namespace
+
+bool RecentLogLines(size_t n, std::vector<std::string>& out)
+{
+    if (!g_log || !TryLock())
+        return false;
+    size_t skip = g_recent.size() > n ? g_recent.size() - n : 0;
+    for (size_t i = skip; i < g_recent.size(); ++i)
+        out.push_back(g_recent[i]);
+    LeaveCriticalSection(&g_logLock);
+    return true;
+}
+
+bool TryLog(const char* text)
+{
+    if (!g_log || !TryLock())
+        return false;
+    LeaveCriticalSection(&g_logLock);
+    Log("%s", text);
+    return true;
+}
+
 int IniInt(const wchar_t* section, const wchar_t* key, int fallback)
 {
     return (int)GetPrivateProfileIntW(section, key, fallback, (HomeDir() + L"ribosome.ini").c_str());
@@ -193,6 +225,7 @@ extern "C" __declspec(dllexport) void ribosome_start()
     GameBuild b = DetectBuild();
     Log("game: %s (%s), build %s, sha256 %s", b.game, b.store, b.id, b.sha256.c_str());
     LoadFunctionTable(b);
+    StartCrashReports(b);
     WaitForSteamStub();
     LogRegistryFix();
     StartAppModes(b);  // first: the opening movie starts early

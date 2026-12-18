@@ -184,10 +184,15 @@ struct Task {
 std::vector<Task> g_tasks;
 
 // crashTest(kind): crashes as native code can ([debug] crash_test=1 only): "read" reads address 0, "call" calls
-// it.
+// it; "game" crashes the next frame inside game code, outside any script (the crash reporter's test).
 int CrashTest(lua_State* L)
 {
     std::string kind = luaL_optstring(L, 1, "read");
+    if (kind == "game") {
+        CrashNextFrame();
+        lua_pushinteger(L, 0);
+        return 1;
+    }
     volatile int zero = 0;
     if (kind == "call")
         reinterpret_cast<void (*)()>(static_cast<uintptr_t>(zero))();

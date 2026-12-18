@@ -15,6 +15,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -35,6 +36,8 @@ struct Row {
 
 std::multimap<std::string, Row> g_table;
 bool g_loaded = false;
+// The same rows by address, for naming an address (crash reports): sorted once the table is loaded.
+std::vector<const Row*> g_byAddress;
 
 struct Target {
     uintptr_t live = 0;
@@ -140,6 +143,10 @@ bool LoadFunctionTable(const GameBuild& build)
         ++rows;
     }
     fclose(f);
+    for (const auto& kv : g_table)
+        g_byAddress.push_back(&kv.second);
+    std::sort(g_byAddress.begin(), g_byAddress.end(),
+              [](const Row* a, const Row* b) { return a->address < b->address; });
     g_loaded = true;
     Log("functions: %u named functions for %s", rows, build.id);
     return true;
@@ -274,6 +281,35 @@ void WaitForSteamStub()
             executableAfter);
     else
         Log("SteamStub: the game's code was decrypted and executable after %lu ms", decrypted);
+}
+
+const char* FunctionAt(uintptr_t address, uint32_t* offset, uintptr_t* start)
+{
+    auto it = std::upper_bound(g_byAddress.begin(), g_byAddress.end(), address,
+                               [](uintptr_t a, const Row* r) { return a < r->address; });
+    if (it == g_byAddress.begin())
+        return nullptr;
+    const Row* r = *(it - 1);
+    if (address >= r->address + r->size)
+        return nullptr;
+    if (offset)
+        *offset = uint32_t(address - r->address);
+    if (start)
+        *start = r->address;
+    return r->name.c_str();
+}
+
+std::string HookOwners(uintptr_t address)
+{
+    if (!TryEnterCriticalSection(&g_lock))
+        return "";
+    std::string out;
+    auto it = g_targets.find(address);
+    if (it != g_targets.end())
+        for (const std::string& o : it->second->owners)
+            out += (out.empty() ? "" : ", ") + o;
+    LeaveCriticalSection(&g_lock);
+    return out;
 }
 
 bool FunctionHooked(uintptr_t address)

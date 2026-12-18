@@ -6,7 +6,11 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+**For players**
+- **Crash reports:** when the game crashes, `ribosome/crashes/` gets a report naming the game function that crashed and the calls that led there. It also lists the installed mods, plugins and other DLLs, and the last lines of `ribosome.log`. A minidump beside it holds the memory the game was working on. It has no computer or user names. The report is written the moment the crash happens, so it also covers crashes the game swallows and survives. See `docs/crashes.md`.
+
 **For modders**
+- `tools/crash/read_crash.py` reads a crash minidump, the game's own or Ribosome's, and names the call stack from the decompilation. It also works for crashes without Ribosome installed.
 - `docs/research/`: what the decompiled game code shows mods could read, change or react to, area by area (every stage, animation, editors, planets, interface, engine, audio, cheats), with each function's address in Spore and Galactic Adventures and a ranked list of the script APIs to build next. Read from the code, not yet tried in the game.
 
 ## 0.1.3

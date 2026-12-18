@@ -105,7 +105,7 @@ jobs:
           cp -r artifacts/stage/. $p/
           mkdir -p $p/ribosome/tools $p/ribosome/docs $p/ribosome/3rdPartyLicenses
           cp artifacts/check-windows/ribosome-check.exe $p/ribosome/tools/
-          cp docs/first-mod.md docs/api.md docs/manifest.md docs/install.md docs/graphics.md docs/design.md $p/ribosome/docs/
+          cp docs/first-mod.md docs/api.md docs/manifest.md docs/install.md docs/graphics.md docs/design.md docs/crashes.md $p/ribosome/docs/
           cp README.md $p/ribosome/docs/README.md
           cp LICENSE $p/ribosome/LICENSE.txt
           cp third_party/luau/LICENSE.txt $p/ribosome/3rdPartyLicenses/luau.txt
@@ -121,7 +121,7 @@ jobs:
           cp artifacts/check-macos/ribosome-check $s/tools/ribosome-check-macos
           cp artifacts/check-linux/ribosome-check $s/tools/ribosome-check-linux
           chmod +x $s/tools/ribosome-check-*
-          cp docs/first-mod.md docs/api.md docs/manifest.md docs/install.md docs/graphics.md docs/design.md README.md $s/docs/
+          cp docs/first-mod.md docs/api.md docs/manifest.md docs/install.md docs/graphics.md docs/design.md docs/crashes.md README.md $s/docs/
           cp LICENSE $s/LICENSE.txt
           cp -r $p/ribosome/3rdPartyLicenses $s/3rdPartyLicenses
           (cd zip/player && zip -qr ../../ribosome-$v.zip .)
