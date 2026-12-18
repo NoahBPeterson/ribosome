@@ -6,6 +6,39 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+## 0.1.3
+
+Branches for the Flora Editor, and a sharp picture on high-resolution screens. Plants can now grow sideways: drag the ball at the end of a stalk to bend it. On a Mac's Retina screen, or a Windows display at 200% or 300%, the game is drawn with every pixel of the screen while its menus keep their usual size. Download `ribosome-0.1.3.zip` to play, and `ribosome-sdk-0.1.3.zip` to write mods.
+
+### Install
+
+Unzip `ribosome-0.1.3.zip` into the folder with the `SporeApp.exe` you play, over an older version if there is one: `version.dll` goes next to the game, and the `ribosome` folder goes beside it.
+
+- **Spore:** `SporeBin`
+- **Galactic Adventures on Steam:** `steamapps/common/spore 24720/SporebinEP1`. Steam installs it as a separate game, so installing into Spore's own folder does nothing for Galactic Adventures.
+- **Galactic Adventures on GOG:** `SporebinEP1`, beside `SporeBin`
+
+`ribosome/ribosome.log` says what loaded. To uninstall, delete `version.dll` and the `ribosome` folder; no game files are changed.
+
+**On a Mac with CrossOver:** for the sharp picture, turn on High Resolution Mode in the bottle's settings, then quit Steam and everything else in the bottle and start it again. The desktop's size is only set when the bottle starts. Setting the bottle's DPI to 192 as well keeps Steam and other programs in it at their usual size. Without Ribosome, High Resolution Mode makes Spore's window half its size, so install this version in every copy of Spore in that bottle.
+
+### Credits
+
+Parts of the Flora Editor come from **[Flora Editor Reconstruction](https://github.com/A-xesey/Flora-Editor-Reconstruction)** (MIT License, Copyright (c) 2026 A-xesey), by [A-xesey](https://github.com/A-xesey), [Valla-chan](https://github.com/Valla-chan), [Splitwirez](https://github.com/Splitwirez), [0KepOnline](https://github.com/0KepOnline) and [Delta Unit](https://github.com/TheDeltaUnit), with thanks in its readme to [emd4600](https://github.com/emd4600), [Auntie Owl](https://github.com/plencka), [Liskomato](https://github.com/Tenderi4), [Gemini-HUN](https://github.com/Gemini-HUN), [VanillaCold](https://github.com/VanillaCold) and Luis Trigueros.
+
+The fruit check, branch selection and the Sporepedia's Edit and Delete for plants are adapted from its code; this release's new Flora Editor features are Ribosome's own. None of the mod's files or artwork are included. The license is in `ribosome/3rdPartyLicenses`, with those of the other projects Ribosome uses (Luau, Lua, MinHook and SMAA).
+
+### Known problems
+
+- This release's new features have been tested on a Mac under CrossOver, not yet on a Windows PC. The Windows way of drawing at 200% was tried there with Wine set up like Windows at 200%.
+- A stalk dropped where another already starts is hidden inside it until its ball is dragged away.
+- At 150% or 175% display scale, and in full screen, the game is still stretched as before.
+- In the editor, some leaves show as a solid shape without their gaps. The saved picture and the finished plant have the right shape.
+- The game once closed or froze while opening a test plant whose first stalk was 4.5 long. The cause isn't known, so save before making a stalk very long.
+- The Exporter doesn't export spaceships yet. Buildings and vehicles are untested.
+
+### What's new
+
 **Graphics**
 - Sharp on high-resolution screens: the game is drawn with every pixel of the screen and its menus stay their usual size. Before, the system stretched a picture of half the width and height to fill the window, which made everything soft, anti-aliasing most of all. It turns itself on in a window on a Mac's Retina screen when CrossOver's High Resolution Mode is on for the bottle, and on Windows (or Wine) when the display is set to 200% or 300%; `[graphics] hidpi=0` turns it off. Other scales such as 150%, and full screen, are unchanged. Windows itself is untested: the Windows way was tried under CrossOver with the desktop at 192 DPI.
 - The small red square at the top of the screen no longer stays there once the computer has been on for 25 days. It is meant to show for two seconds after Ctrl+Shift+A.

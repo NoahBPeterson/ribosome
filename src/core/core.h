@@ -15,7 +15,7 @@ struct IDirect3DSurface9;
 
 namespace ribosome {
 
-constexpr const char* kVersion = "0.1.2";
+constexpr const char* kVersion = "0.1.3";
 
 // Folder of ribosome.dll (the game's <bin>\ribosome\), with a trailing backslash.
 std::wstring HomeDir();

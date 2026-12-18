@@ -36,12 +36,12 @@ Ribosome changes no game files. To uninstall it, delete `version.dll` and `ribos
 Quit the game once it shows the galaxy screen, and open `ribosome/ribosome.log`. Near the top:
 
 ```
-Ribosome 0.1.2 starting
+Ribosome 0.1.3 starting
 game: Spore (Steam), build spore-2024, sha256 ...
 functions: 21878 named functions for spore-2024
 ...
 mods: 1 to load: ribosome.hello 1.0.0
-[hello/init.luau] Hello from Luau, Ribosome 0.1.2
+[hello/init.luau] Hello from Luau, Ribosome 0.1.3
 ```
 
 The last line comes from `mods/hello/init.luau`. Every line a mod prints goes to this log, after its
