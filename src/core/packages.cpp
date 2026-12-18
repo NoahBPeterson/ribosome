@@ -359,4 +359,116 @@ std::vector<PackageKey> PackageKeys(const std::wstring& path)
     return keys;
 }
 
+// RefPack, the packages' compression (tools/rig/dbpf.py). False when the data is damaged.
+static bool RefPack(const std::vector<uint8_t>& d, std::vector<uint8_t>& out)
+{
+    if (d.size() < 5)
+        return false;
+    size_t o = 2;
+    uint8_t flags = d[0];
+    if (flags & 1)
+        o += (flags & 0x80) ? 4 : 3;
+    int n = (flags & 0x80) ? 4 : 3;
+    if (o + n > d.size())
+        return false;
+    size_t size = 0;
+    for (int k = 0; k < n; ++k)
+        size = size << 8 | d[o + k];
+    o += n;
+    out.clear();
+    out.reserve(size);
+    for (;;) {
+        if (o + 4 > d.size() + 3)
+            return false;
+        uint8_t b0 = d[o];
+        size_t lit, cnt, dist;
+        auto at = [&](size_t k) { return o + k < d.size() ? d[o + k] : uint8_t(0); };
+        if (b0 < 0x80) {
+            lit = b0 & 3, cnt = ((b0 >> 2) & 7) + 3, dist = ((b0 & 0x60) << 3) + at(1) + 1;
+            o += 2;
+        } else if (b0 < 0xc0) {
+            lit = at(1) >> 6, cnt = (b0 & 0x3f) + 4, dist = ((at(1) & 0x3f) << 8) + at(2) + 1;
+            o += 3;
+        } else if (b0 < 0xe0) {
+            lit = b0 & 3, cnt = ((b0 & 0x0c) << 6) + at(3) + 5, dist = ((b0 & 0x10) << 12) + (at(1) << 8) + at(2) + 1;
+            o += 4;
+        } else if (b0 < 0xfc) {
+            lit = ((b0 & 0x1f) << 2) + 4, cnt = 0, dist = 0;
+            o += 1;
+        } else {
+            o += 1;
+            lit = b0 & 3;
+            if (o + lit > d.size())
+                return false;
+            out.insert(out.end(), d.begin() + o, d.begin() + o + lit);
+            break;
+        }
+        if (o + lit > d.size())
+            return false;
+        out.insert(out.end(), d.begin() + o, d.begin() + o + lit);
+        o += lit;
+        if (dist > out.size() || out.size() + cnt > size)
+            return false;
+        for (size_t k = 0; k < cnt; ++k)
+            out.push_back(out[out.size() - dist]);
+    }
+    return out.size() == size;
+}
+
+bool ReadPackageFile(const std::wstring& path, uint32_t group, uint32_t instance, uint32_t type,
+                     std::vector<uint8_t>& out, std::string& error)
+{
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return error = "can't open the package", false;
+    auto read = [&](void* p, DWORD n) {
+        DWORD got = 0;
+        return ReadFile(h, p, n, &got, nullptr) && got == n;
+    };
+    uint32_t head[24] = {}, found[4] = {};  // offset, size (high bit: compressed or not), memory size, flags
+    bool have = false;
+    if (read(head, sizeof head) && head[0] == 0x46504244 /* DBPF */ && (head[1] == 2 || head[1] == 3)) {
+        uint32_t count = head[0x24 / 4], at = head[0x40 / 4], flags = 0, fixed[3] = {};
+        SetFilePointer(h, LONG(at), nullptr, FILE_BEGIN);
+        read(&flags, 4);
+        for (int k = 0; k < 3; ++k)
+            if (flags & (1u << k))
+                read(&fixed[k], 4);
+        for (uint32_t i = 0; i < count && !have; ++i) {
+            uint32_t v[3], inst = 0, rest[4];
+            bool ok = true;
+            for (int k = 0; k < 3 && ok; ++k)
+                if (flags & (1u << k))
+                    v[k] = fixed[k];
+                else
+                    ok = read(&v[k], 4);
+            if (!ok || !read(&inst, 4) || !read(rest, sizeof rest))
+                break;
+            if (v[0] == type && v[1] == group && inst == instance) {
+                memcpy(found, rest, sizeof found);
+                have = true;
+            }
+        }
+    }
+    bool ok = false;
+    uint32_t size = found[1] & 0x7fffffff;
+    if (!have) {
+        error = "the package doesn't have it";
+    } else if (size > (64u << 20) || found[2] > (64u << 20)) {
+        error = "it's too big";
+    } else {
+        std::vector<uint8_t> raw(size);
+        SetFilePointer(h, LONG(found[0]), nullptr, FILE_BEGIN);
+        if (!read(raw.data(), size))
+            error = "it can't be read";
+        else if ((found[3] & 0xffff) == 0xffff)
+            ok = RefPack(raw, out) || (error = "its compressed data is damaged", false);
+        else
+            out.swap(raw), ok = true;
+    }
+    CloseHandle(h);
+    return ok;
+}
+
 }  // namespace ribosome

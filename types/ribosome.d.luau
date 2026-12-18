@@ -293,9 +293,13 @@ declare ribosome: {
     nameOf: (id: number) -> string?,
 }
 
---- The name of one of the game's properties. Ribosome fills in the names this copy of the game registered (in the
---- copy of this file in ribosome\types\, the first time the game starts), so an editor completes them.
+--- The name of one of the game's properties (any case). tuning.property completes them.
 export type PropertyName = string
+
+--- tuning.property's fields: one per property name this copy of the game defines, filled in by Ribosome (in the
+--- copy of this file in ribosome\types\, the first time the game starts). Where the game's code clearly shows
+--- what a property does, its field says so (hover over it in the editor).
+export type PropertyIds = { [string]: PropertyName }
 
 --- A property's value: a boolean, a number (int, uint, float), a string (text, or a key as "GROUP!INSTANCE.TYPE" in
 --- hex), a vector (vector3), a table ({x, y}, {x, y, z, w}, {r, g, b}, {r, g, b, a}), or a table of these (an array).
@@ -320,8 +324,11 @@ declare tuning: {
     --- Every value of a list ("app" or "GROUP!INSTANCE"), by name ("0x..." for ids the game has no name for). For
     --- a list other than the app's, only its own entries (not its parents'). nil and why when there's no such list.
     list: (list: string?) -> ({ [string]: TuningValue }?, string?),
-    --- Every property name the game registered, sorted.
+    --- Every property name the game registered or defines, sorted.
     names: () -> { string },
+    --- The game's property names as fields, for completion and for what each does: tuning.property.egg_hatch_time
+    --- is "egg_hatch_time".
+    property: PropertyIds,
 }
 
 declare editor: {

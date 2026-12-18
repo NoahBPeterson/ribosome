@@ -7,7 +7,9 @@
 //   tuning.set("name", 2.5)                 -- true, or false and why not
 //   tuning.reset("name")                    -- the game's own value again
 //   tuning.list("group!instance")           -- { [name or "0x..."] = value } of the list's own entries
-//   tuning.names()                          -- every property name the game registered
+//   tuning.names()                          -- every property name the game registered or defines
+//   tuning.property.egg_hatch_time          -- "egg_hatch_time"; editors complete these and say what
+//                                              some do (data\property-docs.tsv, from the game code that reads them)
 //
 // The property manager (SP::PropertyManager(), the IPropertyManager interface of SPPropertyManager.cpp):
 //   slot 6 bool LookupPropertyID(const char* name, uint32_t* id); slot 7 const char* GetPropertyName(uint32_t id);
@@ -37,6 +39,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "lua.h"
@@ -132,9 +135,108 @@ uint32_t KeyPart(const std::string& s)
     return ParseHex(s, v) ? v : Fnv(s.data(), s.size());
 }
 
-// A property's id: a number, "0x...", or a name the game registered (any case); else the name's hash.
-bool PropertyId(lua_State* L, int index, uint32_t& id, std::string& label)
+// The game's own property definitions: text files in its packages (type 0x024a0e52, group 0, in Data\Spore_Game and
+// Data\PatchData) with lines "property <name> <id> <type> [default]  # note"; the id is left out when it's the name's
+// hash. Most ids are not their name's hash. The running game registers the names of only one small file
+// (0x2cb7250d), so the rest are read here, at the first frame.
+constexpr uint32_t kTypeDefinitions = 0x024a0e52;
+constexpr uint32_t kDefinitionFiles[] = {0x658b0ab2, 0x8c47952d, 0x9efe877a, 0x2cb7250d};
+std::unordered_map<uint32_t, std::string> g_defName;  // id -> name
+std::unordered_map<std::string, uint32_t> g_defId;    // lowercased name -> id
+volatile LONG g_defsLoaded = 0;                       // set once both maps are filled; they don't change after
+bool g_named = false;  // game thread: the definitions were read (or given up on); names resolve as they will
+
+std::string Lower(std::string s)
 {
+    for (char& c : s)
+        c = char(std::tolower(uint8_t(c)));
+    return s;
+}
+
+// False when none of the files could be read.
+bool LoadDefinitions()
+{
+    int files = 0;
+    for (uint32_t instance : kDefinitionFiles) {
+        std::vector<uint8_t> data;
+        std::string error;
+        // From the packages on disk: the game's resource manager answers 0x658b0ab2 with another file's data.
+        bool read = false;
+        for (const wchar_t* package : {L"PatchData.package", L"Spore_Game.package"})
+            if (!read)
+                read = ReadPackageFile(HomeDir() + L"..\\..\\Data\\" + package, 0, instance, kTypeDefinitions, data,
+                                       error);
+        if (!read) {
+            Log("tuning: the game's property definitions 0x%08x weren't read: %s", instance, error.c_str());
+            continue;
+        }
+        ++files;
+        std::string text(data.begin(), data.end());
+        size_t at = 0;
+        while (at < text.size()) {
+            size_t end = text.find('\n', at);
+            if (end == std::string::npos)
+                end = text.size();
+            std::string line = text.substr(at, end - at);
+            at = end + 1;
+            size_t hash = line.find('#');
+            if (hash != std::string::npos)
+                line.resize(hash);
+            char word[16], name[256], id[64];
+            id[0] = 0;
+            if (sscanf(line.c_str(), " %15s %255s %63s", word, name, id) < 2 || strcmp(word, "property") != 0)
+                continue;
+            uint32_t value = 0;
+            char* stop = nullptr;
+            unsigned long n = strtoul(id, &stop, 0);
+            value = (id[0] && stop && !*stop) ? uint32_t(n) : Fnv(name, strlen(name));
+            g_defName[value] = name;
+            g_defId[Lower(name)] = value;
+        }
+        }
+    if (!files)
+        return false;
+    InterlockedExchange(&g_defsLoaded, 1);
+    Log("tuning: read %zu property names from the game's definitions", g_defName.size());
+    return true;
+}
+
+const char* DefinedName(uint32_t id)
+{
+    if (!g_defsLoaded)
+        return nullptr;
+    auto it = g_defName.find(id);
+    return it == g_defName.end() ? nullptr : it->second.c_str();
+}
+
+// A name's id: the game's definitions (which include the names it registers), else the manager's lookup, else the
+// name's hash. True when the definitions have it.
+bool ResolveName(const std::string& name, uint32_t& id)
+{
+    if (g_defsLoaded) {
+        auto it = g_defId.find(Lower(name));
+        if (it != g_defId.end()) {
+            id = it->second;
+            return true;
+        }
+    }
+    void* m = Manager();
+    uint32_t found = 0;
+    if (m && Slot<bool(__fastcall*)(void*, void*, const char*, uint32_t*)>(m, 6)(m, nullptr, name.c_str(), &found) &&
+        found) {
+        id = found;
+        return false;
+    }
+    id = Fnv(name.data(), name.size());
+    return false;
+}
+
+// A property's id: a number, "0x...", or a name the game registered or defines (any case); else the name's hash.
+// *byName: it was a name (so it's looked up again once the definitions are read).
+bool PropertyId(lua_State* L, int index, uint32_t& id, std::string& label, bool* byName = nullptr)
+{
+    if (byName)
+        *byName = false;
     if (lua_type(L, index) == LUA_TNUMBER) {
         id = uint32_t(int64_t(lua_tonumber(L, index)));
         char buf[16];
@@ -147,14 +249,9 @@ bool PropertyId(lua_State* L, int index, uint32_t& id, std::string& label)
     label.assign(s, n);
     if (ParseHex(label, id))
         return true;
-    void* m = Manager();
-    uint32_t found = 0;
-    if (m && Slot<bool(__fastcall*)(void*, void*, const char*, uint32_t*)>(m, 6)(m, nullptr, label.c_str(), &found) &&
-        found) {
-        id = found;
-        return true;
-    }
-    id = Fnv(s, n);
+    if (byName)
+        *byName = true;
+    ResolveName(label, id);
     return true;
 }
 
@@ -505,6 +602,7 @@ struct Pending {
     uint32_t id;
     std::string label;
     int ref;  // the value, in the registry
+    bool byName;
 };
 std::vector<Pending> g_pending;
 std::vector<std::string> g_forget;  // mods turned off, their changes to undo at the next frame
@@ -523,11 +621,26 @@ std::string Label(uint32_t id)
 {
     void* m = Manager();
     const char* name = m ? Slot<const char*(__fastcall*)(void*, void*, uint32_t)>(m, 7)(m, nullptr, id) : nullptr;
+    if (!(name && *name))
+        name = DefinedName(id);
     if (name && *name)
         return name;
     char buf[16];
     snprintf(buf, sizeof buf, "0x%08x", id);
     return buf;
+}
+
+void RegisteredNames(std::vector<std::pair<uint32_t, std::string>>& out);
+
+// The names the game registered and those its definitions give, each once, sorted.
+void AllNames(std::vector<std::pair<uint32_t, std::string>>& out)
+{
+    RegisteredNames(out);
+    if (g_defsLoaded)
+        for (auto& [id, name] : g_defName)
+            out.emplace_back(id, name);
+    std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return a.second < b.second; });
+    out.erase(std::unique(out.begin(), out.end(), [](auto& a, auto& b) { return a.second == b.second; }), out.end());
 }
 
 // Every name the game registered (the manager's id -> name map).
@@ -569,6 +682,8 @@ int NameOf(lua_State* L)
     uint32_t id = uint32_t(int64_t(luaL_checknumber(L, 1)));
     void* m = Manager();
     const char* name = m ? Slot<const char*(__fastcall*)(void*, void*, uint32_t)>(m, 7)(m, nullptr, id) : nullptr;
+    if (!(name && *name))
+        name = DefinedName(id);
     if (!(name && *name) && g_debugName) {
         name = g_debugName(id);
         if (name && name[0] == '<')
@@ -594,7 +709,7 @@ int TuningGet(lua_State* L)
     PropertyId(L, 1, id, label);
     if (!ParseList(L, 2, ref, error))
         luaL_error(L, "tuning.get: %s", error.c_str());
-    if (!OnGameThread() || !Manager())
+    if (!OnGameThread() || !Manager() || !g_named)
         NotReady(L, "tuning.get");
     void* list = GetList(ref);
     const Variant* v = list ? GetValue(list, id) : nullptr;
@@ -608,16 +723,17 @@ int TuningSet(lua_State* L)
     uint32_t id;
     std::string label, error;
     ListRef ref;
-    PropertyId(L, 1, id, label);
+    bool byName = false;
+    PropertyId(L, 1, id, label, &byName);
     luaL_checkany(L, 2);
     if (!ParseList(L, 3, ref, error))
         luaL_error(L, "tuning.set: %s", error.c_str());
     std::string mod = ScriptMod(L);
-    if (!OnGameThread() || !Manager()) {
+    if (!OnGameThread() || !Manager() || !g_named) {
         lua_pushvalue(L, 2);
         LockInit();
         EnterCriticalSection(&g_lock);
-        g_pending.push_back({mod, ref, id, label, lua_ref(L, -1)});
+        g_pending.push_back({mod, ref, id, label, lua_ref(L, -1), byName});
         LeaveCriticalSection(&g_lock);
         lua_pop(L, 1);
         lua_pushboolean(L, true);
@@ -653,7 +769,7 @@ int TuningReset(lua_State* L)
     PropertyId(L, 1, id, label);
     if (!ParseList(L, 2, ref, error))
         luaL_error(L, "tuning.reset: %s", error.c_str());
-    if (!OnGameThread() || !Manager())
+    if (!OnGameThread() || !Manager() || !g_named)
         NotReady(L, "tuning.reset");
     void* list = GetList(ref);
     auto it = list ? g_changes.find(std::make_pair(list, id)) : g_changes.end();
@@ -670,7 +786,7 @@ int TuningList(lua_State* L)
     std::string error;
     if (!ParseList(L, 1, ref, error))
         luaL_error(L, "tuning.list: %s", error.c_str());
-    if (!OnGameThread() || !Manager())
+    if (!OnGameThread() || !Manager() || !g_named)
         NotReady(L, "tuning.list");
     void* list = GetList(ref);
     if (!list) {
@@ -704,11 +820,10 @@ int TuningList(lua_State* L)
 
 int TuningNames(lua_State* L)
 {
-    if (!OnGameThread() || !Manager())
+    if (!OnGameThread() || !Manager() || !g_named)
         NotReady(L, "tuning.names");
     std::vector<std::pair<uint32_t, std::string>> names;
-    RegisteredNames(names);
-    std::sort(names.begin(), names.end(), [](auto& a, auto& b) { return a.second < b.second; });
+    AllNames(names);
     lua_createtable(L, int(names.size()), 0);
     int i = 0;
     for (auto& [id, name] : names) {
@@ -718,8 +833,67 @@ int TuningNames(lua_State* L)
     return 1;
 }
 
-// <home>\types\ribosome.d.luau's PropertyName line becomes the names this game registered, so editors complete
-// them. Written when they differ from the file's.
+// What some properties do (<home>\data\property-docs.tsv: name, id, unit, description), for the editor's hover text.
+std::unordered_map<std::string, std::string> ReadPropertyDocs()
+{
+    std::unordered_map<std::string, std::string> docs;
+    FILE* f = _wfopen((HomeDir() + L"data\\property-docs.tsv").c_str(), L"rb");
+    if (!f)
+        return docs;
+    char buf[4096];
+    while (fgets(buf, sizeof buf, f)) {
+        std::string line(buf);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+            line.pop_back();
+        if (line.empty() || line[0] == '#')
+            continue;
+        size_t t1 = line.find('\t'), t2 = line.find('\t', t1 + 1), t3 = line.find('\t', t2 + 1);
+        if (t3 == std::string::npos)
+            continue;
+        std::string name = line.substr(0, t1), unit = line.substr(t2 + 1, t3 - t2 - 1), text = line.substr(t3 + 1);
+        uint32_t id = 0;
+        if (!ParseHex(line.substr(t1 + 1, t2 - t1 - 1), id))
+            continue;
+        if (!unit.empty())
+            text += " Unit: " + unit + ".";
+        docs[Lower(name) + "#" + std::to_string(id)] = text;
+    }
+    fclose(f);
+    return docs;
+}
+
+bool LuauName(const std::string& s)
+{
+    static const char* const reserved[] = {"and", "break", "do", "else", "elseif", "end", "false", "for", "function",
+        "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"};
+    if (s.empty() || std::isdigit(uint8_t(s[0])))
+        return false;
+    for (char c : s)
+        if (!std::isalnum(uint8_t(c)) && c != '_')
+            return false;
+    for (const char* r : reserved)
+        if (s == r)
+            return false;
+    return true;
+}
+
+// Replaces from `marker` to the end of its line, or, when the line ends in "{", to the next line that is "}".
+void ReplaceDeclaration(std::string& text, const std::string& marker, const std::string& with)
+{
+    size_t at = text.find(marker);
+    if (at == std::string::npos)
+        return;
+    size_t end = text.find('\n', at);
+    if (end != std::string::npos && end > at && text[end - 1 - (text[end - 1] == '\r')] == '{') {
+        size_t close = text.find("\n}", end);
+        end = close == std::string::npos ? end : text.find('\n', close + 2);
+    }
+    text = text.substr(0, at) + with + (end == std::string::npos ? "" : text.substr(end));
+}
+
+// In <home>\types\ribosome.d.luau, PropertyIds (tuning.property's type) becomes one field per name the game
+// registered or defines, with what it does where data\property-docs.tsv says, so editors complete the names and
+// show that. (Not a union of string literals: Luau refuses one of four thousand.) Written when it differs.
 void WriteNameTypes()
 {
     std::wstring path = HomeDir() + L"types\\ribosome.d.luau";
@@ -735,29 +909,27 @@ void WriteNameTypes()
         text.resize(got);
     }
     CloseHandle(h);
-    const std::string marker = "export type PropertyName = ";
-    size_t at = text.find(marker);
-    if (at == std::string::npos)
-        return;
-    size_t end = text.find('\n', at);
     std::vector<std::pair<uint32_t, std::string>> names;
-    RegisteredNames(names);
-    std::vector<std::string> list;
+    AllNames(names);
+    std::string fields = "export type PropertyIds = {\n";
+    auto docs = ReadPropertyDocs();
+    size_t listed = 0, documented = 0;
     for (auto& [id, name] : names) {
-        bool plain = !name.empty();
-        for (char c : name)
-            plain = plain && (std::isalnum(uint8_t(c)) || c == '_' || c == '-' || c == '.' || c == ' ');
-        if (plain)
-            list.push_back(name);
+        if (!LuauName(name))
+            continue;
+        ++listed;
+        auto doc = docs.find(Lower(name) + "#" + std::to_string(id));
+        if (doc != docs.end()) {
+            fields += "    --- " + doc->second + "\n";
+            ++documented;
+        }
+        fields += "    " + name + ": PropertyName,\n";
     }
-    std::sort(list.begin(), list.end());
-    list.erase(std::unique(list.begin(), list.end()), list.end());
-    if (list.empty())
+    if (!listed)
         return;
-    std::string line = marker;
-    for (size_t i = 0; i < list.size(); ++i)
-        line += (i ? " | \"" : "\"") + list[i] + "\"";
-    std::string updated = text.substr(0, at) + line + (end == std::string::npos ? "" : text.substr(end));
+    fields += "}";
+    std::string updated = text;
+    ReplaceDeclaration(updated, "export type PropertyIds = ", fields);
     if (updated == text)
         return;
     h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
@@ -766,7 +938,16 @@ void WriteNameTypes()
     DWORD wrote = 0;
     WriteFile(h, updated.data(), DWORD(updated.size()), &wrote, nullptr);
     CloseHandle(h);
-    Log("tuning: wrote the game's %zu property names into types\\ribosome.d.luau", list.size());
+    Log("tuning: wrote %zu property names (%zu described) into types\\ribosome.d.luau", listed, documented);
+}
+
+// tuning.property.<name>: the name itself, so a mod writes tuning.set(tuning.property.egg_hatch_time, 90) and an
+// editor completes the name and shows what it does. Not checked here: Luau looks up tuning.property.x once, as the
+// script loads, before the game's names are read; get and set say when the game has no such property.
+int PropertyIndex(lua_State* L)
+{
+    lua_pushstring(L, luaL_checkstring(L, 2));
+    return 1;
 }
 
 }  // namespace
@@ -783,20 +964,25 @@ void TuningFrame(lua_State* L)
     if (!g_mainThread) {
         g_mainThread = GetCurrentThreadId();
     }
+    // The game's definitions are read once its resources can be (at most ten seconds or so of frames after the
+    // properties exist); changes asked for by name wait for them, so a name gets its defined id.
+    static int tries = 0;
+    if (!g_named && Manager() && AppList() && (LoadDefinitions() || ++tries > 600)) {
+        g_named = true;
+        WriteNameTypes();
+    }
     LockInit();
     EnterCriticalSection(&g_lock);
     std::vector<Pending> pending;
     std::vector<std::string> forget;
-    if (Manager()) {
+    if (g_named) {
         pending.swap(g_pending);
         forget.swap(g_forget);
     }
     LeaveCriticalSection(&g_lock);
-    static bool named = false;
-    if (!named && Manager() && AppList()) {
-        named = true;
-        WriteNameTypes();
-    }
+    for (Pending& p : pending)
+        if (p.byName)
+            ResolveName(p.label, p.id);
     for (Pending& p : pending) {
         void* list = GetList(p.list);
         lua_getref(L, p.ref);
@@ -856,6 +1042,12 @@ void RegisterTuning(lua_State* L)
     lua_setfield(L, -2, "list");
     lua_pushcfunction(L, TuningNames, "names");
     lua_setfield(L, -2, "names");
+    lua_newtable(L);
+    lua_newtable(L);
+    lua_pushcfunction(L, PropertyIndex, "__index");
+    lua_setfield(L, -2, "__index");
+    lua_setmetatable(L, -2);
+    lua_setfield(L, -2, "property");
     lua_setglobal(L, "tuning");
 }
 

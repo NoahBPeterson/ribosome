@@ -77,7 +77,8 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`tuning.set`** `(name: PropertyName | number, value: TuningValue, list: string?) -> (boolean, string?)`: Change a property's value, in the list now in memory (the game's .prop files aren't touched): true, or false and why not. The value must fit the property's type (its current value's, else the one the game declares). Arrays and text can't be set yet. Values the game reads each time it uses them change at once; values it copies when something is made (a creature, a city, a stage) reach only what it makes afterwards, so a mod sets its values in its first lines: they're made at the first frame, before the main menu and any save. The change isn't saved: a mod makes it again each time the game starts. Turning the mod off in the Mods tab, or `reset`, puts back the value from before its first change.
 - **`tuning.reset`** `(name: PropertyName | number, list: string?) -> ()`: The value from before the first change by any mod, again.
 - **`tuning.list`** `(list: string?) -> ({ [string]: TuningValue }?, string?)`: Every value of a list ("app" or "GROUP!INSTANCE"), by name ("0x..." for ids the game has no name for). For a list other than the app's, only its own entries (not its parents'). nil and why when there's no such list.
-- **`tuning.names`** `() -> { string }`: Every property name the game registered, sorted.
+- **`tuning.names`** `() -> { string }`: Every property name the game registered or defines, sorted.
+- **`tuning.property`** `PropertyIds`: The game's property names as fields, for completion and for what each does: tuning.property.egg_hatch_time is "egg_hatch_time".
 
 ### `console`
 
@@ -236,9 +237,15 @@ The game events scripts can handle with ribosome.on. "combat.beforeHit" and "com
 
 ### `PropertyName`
 
-The name of one of the game's properties. Ribosome fills in the names this copy of the game registered (in the copy of this file in ribosome\types\, the first time the game starts), so an editor completes them.
+The name of one of the game's properties (any case). tuning.property completes them.
 
 `string`
+
+### `PropertyIds`
+
+tuning.property's fields: one per property name this copy of the game defines, filled in by Ribosome (in the copy of this file in ribosome\types\, the first time the game starts). Where the game's code clearly shows what a property does, its field says so (hover over it in the editor).
+
+`{ [string]: PropertyName }`
 
 ### `TuningValue`
 

@@ -11,6 +11,7 @@ section as its release notes, and refuses to publish a tag that has none.
 
 **For modders**
 - **Tuning:** `tuning.get`, `set`, `reset` and `list` read and change the game's numbers in its property lists (the app properties, or any `.prop` list as `"GROUP!INSTANCE"`) while it runs, with no package. A mod's changes are undone when it's turned off. Changes made in a mod's first lines are applied before the main menu. `ribosome.key(name)` gives the id the game hashes a name to, and `ribosome.nameOf(id)` the name the game has for an id.
+- **Property names:** tuning and `ribosome.nameOf` now know the names of all the game's properties (over 4,000), read from the game's own definitions; before, only the 63 it registers worked, and other names gave wrong ids. `tuning.property.` completes them in an editor, and for 347 of them shows what they do, where the game's code clearly shows it.
 - **Console:** `console.run(line)` runs a line of the game's cheat console, as typed there.
 - **Messages:** `messages.on(id, handler)` runs a handler each time the game sends a message (its own events), and `messages.send(id)` sends one.
 - **Deaths:** `ribosome.on("combat.death", handler)` runs after a hit that leaves its target incapacitated.

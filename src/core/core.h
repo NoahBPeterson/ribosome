@@ -145,6 +145,9 @@ std::string ScriptMod(lua_State* L);
 struct PackageKey {
     uint32_t instance, type, group;
 };
+// One resource's bytes from a package file on disk, decompressed (packages.cpp); false and why when it can't be.
+bool ReadPackageFile(const std::wstring& path, uint32_t group, uint32_t instance, uint32_t type,
+                     std::vector<uint8_t>& out, std::string& error);
 // The keys in a DBPF 2.0 or 3.0 package's index (packages.cpp); none when it can't be read.
 std::vector<PackageKey> PackageKeys(const std::wstring& path);
 // Pushes a Combatant handle (holding one reference), or nil for nullptr. Game thread, inside an event.
