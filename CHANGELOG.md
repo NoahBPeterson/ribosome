@@ -7,7 +7,7 @@ section as its release notes, and refuses to publish a tag that has none.
 ## Unreleased
 
 **Graphics**
-- Sharp on a Mac's Retina screen: with CrossOver's High Resolution Mode on for the bottle, the game is drawn with every pixel of the screen and its menus stay their usual size. Before, macOS stretched a picture of half the width and height to fill the window, which made everything soft, anti-aliasing most of all. It turns itself on in a window when the bottle is in High Resolution Mode; `[graphics] hidpi=0` turns it off. Full screen is unchanged.
+- Sharp on high-resolution screens: the game is drawn with every pixel of the screen and its menus stay their usual size. Before, the system stretched a picture of half the width and height to fill the window, which made everything soft, anti-aliasing most of all. It turns itself on in a window on a Mac's Retina screen when CrossOver's High Resolution Mode is on for the bottle, and on Windows (or Wine) when the display is set to 200% or 300%; `[graphics] hidpi=0` turns it off. Other scales such as 150%, and full screen, are unchanged. Windows itself is untested: the Windows way was tried under CrossOver with the desktop at 192 DPI.
 - The small red square at the top of the screen no longer stays there once the computer has been on for 25 days. It is meant to show for two seconds after Ctrl+Shift+A.
 
 **Flora editor**

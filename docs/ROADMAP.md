@@ -70,8 +70,12 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       scene's scale is rounded up to a multiple of the screen's (3x on a 2x screen is 4x), and the resolve makes a
       copy at whichever size the target reading it has. Seen in Galactic Adventures and Spore on a MacBook's
       Retina screen: galaxy screen, menus, plant editor with clicks and drags, 4x with SMAA at the same frame
-      rate. Not done: full screen, Windows at 200% (needs the process declared DPI-aware before its window
-      exists), the mode chosen on the Image quality tab
+      rate. Windows at 200% or 300%: `version.dll` wraps the game's CreateWindowEx imports and declares the
+      process DPI-aware just before its first window when the display's DPI (AppliedDPI, or Wine's LogPixels) is
+      a whole multiple of 96; the core then takes the scale from the real DPI. Seen under CrossOver with the
+      desktop at 192 DPI (Wine stretches unaware programs as Windows does): same result, clicks and drags work.
+      Not done: tested on Windows itself, 150% and 175% (no whole-pixel scale), full screen, the mode chosen
+      on the Image quality tab
 - [x] Base Spore (`SporeBin`): played into the cell stage (Steam, CrossOver) with 4x supersampling, SMAA and
       sharpening 3 switched on in the game, 2026-11-28
 

@@ -14,8 +14,12 @@
 // is set when the bottle starts (set for SporeApp.exe alone, the game's window gets real pixels but the screen it is
 // told about stays in points). Without it a window pixel is a screen point and there is nothing to gain.
 //
-// Setting: ribosome.ini [graphics] hidpi: absent (automatic: on under Wine when the Mac driver's RetinaMode is on
-// and the game plays in a window), 0 (off) or 2 (twice). Read at the start. Only the windowed game is scaled: in full
+// On Windows, and under Wine with a desktop above 96 DPI, a program that isn't DPI-aware is stretched the same way.
+// version.dll declares the game DPI-aware before its first window when the DPI is 192 or 288 (src/proxy); the scale is
+// then the real DPI / 96.
+//
+// Setting: ribosome.ini [graphics] hidpi: absent (automatic: on in a window when the game is DPI-aware at 200% or
+// 300%, or under Wine when the Mac driver's RetinaMode is on), 0 (off) or 2 (twice). Read at the start. Only the windowed game is scaled: in full
 // screen the game picks one of the display's modes itself.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -313,9 +317,31 @@ int DisplayScale() { return g_scale; }
 
 void StartHiDpi()
 {
+    {
+        using DpiFn = UINT(WINAPI*)();
+        auto forSystem = reinterpret_cast<DpiFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem"));
+        HDC dc = GetDC(nullptr);
+        wchar_t path[MAX_PATH];
+        DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+        std::wstring dir(path, n);
+        HMODULE proxy = GetModuleHandleW((dir.substr(0, dir.find_last_of(L"\\/") + 1) + L"version.dll").c_str());
+        using StateFn = LONG (*)();
+        auto state = proxy ? reinterpret_cast<StateFn>(GetProcAddress(proxy, "ribosome_dpi")) : nullptr;
+        Log("hidpi: system DPI %u, screen DPI %d, process DPI-aware %d; version.dll: %ld", forSystem ? forSystem() : 0,
+            GetDeviceCaps(dc, LOGPIXELSX), IsProcessDPIAware(), state ? state() : -3L);
+        ReleaseDC(nullptr, dc);
+    }
+    // DPI-aware (version.dll declared it before the game's first window: Windows at 200% or 300%, or a Wine desktop
+    // at 192 DPI): the screen's real DPI says the scale. Otherwise Wine's Mac driver in RetinaMode is 2x.
+    using DpiFn = UINT(WINAPI*)();
+    auto forSystem = reinterpret_cast<DpiFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem"));
     int want = IniInt(L"graphics", L"hidpi", -1);
-    if (want < 0)
-        want = WineRetina() && !FullScreen() ? 2 : 0;
+    if (FullScreen())
+        want = 0;  // full screen picks one of the display's own modes: DPI-aware, it is sharp as it is
+    else if (want != 0 && IsProcessDPIAware() && forSystem && forSystem() >= 192)
+        want = int(forSystem() / 96);
+    else if (want < 0)
+        want = WineRetina() ? 2 : 0;
     if (want < 2)
         return;
     g_scale = want > 4 ? 4 : want;

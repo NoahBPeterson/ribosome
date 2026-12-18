@@ -110,8 +110,8 @@ void WriteDefaultIni()
         "borderless=0\r\n"
         "; Borderless window size: screen (fills the screen) or window (stays the size it is).\r\n"
         "borderless_fill=screen\r\n"
-        "; High-resolution screens, in a window: hidpi=2 draws every pixel of a Mac's Retina screen with the menus at\r\n"
-        "; their usual size, hidpi=0 never does. Without the line: on when CrossOver's High Resolution Mode is on.\r\n"
+        "; High-resolution screens, in a window: every pixel of the screen drawn, the menus at their usual size. Without\r\n"
+        "; this line it is on at 200% or 300% display scale and in CrossOver's High Resolution Mode; hidpi=0 turns it off.\r\n"
         "; Debug keys for developers: 1 turns on Ctrl+Shift+A (cycle anti-aliasing), Ctrl+Shift+D (measure it),\r\n"
         "; Ctrl+Shift+X (the game's own picture, to compare) and Ctrl+Shift+W (wireframe).\r\n"
         "hotkeys=0\r\n";

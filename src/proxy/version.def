@@ -17,3 +17,4 @@ EXPORTS
     VerQueryValueA=Proxy_VerQueryValueA
     VerQueryValueW=Proxy_VerQueryValueW
     ribosome_registry_padded
+    ribosome_dpi

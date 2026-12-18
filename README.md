@@ -80,7 +80,7 @@ game) and in `ribosome.ini`'s `[graphics]` section. Each one has a setting that 
 | Creation textures (`creation_textures`) | the size of a baked creation's painted skin: 256 to 2048 | 256 |
 | Creation skin (`creation_skin`) | how fine a baked creation's body mesh is | Spore's |
 | Screen mode, on the Graphics tab (`borderless`) | adds Borderless to Full Screen and Windowed | Full Screen or Windowed |
-| High-resolution screens (`hidpi`) | in a window on a Mac's Retina screen: every screen pixel drawn, the menus at their usual size (see "Running under Wine") | off unless CrossOver's High Resolution Mode is on |
+| High-resolution screens (`hidpi`) | in a window on a screen at 200% or 300% (Windows display scale, or a Mac's Retina screen, see "Running under Wine"): every screen pixel drawn, the menus at their usual size | the system stretches the game |
 
 With `[graphics] hotkeys=1`, debug keys for modders: Ctrl+Shift+W shows the creatures as wireframe (to see how
 fine their skin is), Ctrl+Shift+X the game's own picture, Ctrl+Shift+A cycles anti-aliasing and Ctrl+Shift+D

@@ -10,6 +10,12 @@
 // the rest whatever the stack held. When that tail holds a quote, the game's quote stripping cuts the drive
 // letter off DataDir and the game stops with "Could not find the Data directory, we cannot run. [1004]".
 // On Windows the stack there happens to be harmless; under Wine and CrossOver most launches die this way.
+//
+// The other: high-resolution screens. A program that doesn't declare itself DPI-aware is told the screen is 96 DPI
+// and its window is stretched by the system (Windows at 200%, Wine with a 192 DPI desktop), which blurs it. Ribosome
+// can draw the game at the real resolution (src/core/hidpi.cpp), but the declaration must come before the game's
+// first window: the game's CreateWindowEx imports go through a wrapper that makes it, when the screen's DPI is a
+// whole multiple of 96 of at least 192 and ribosome.ini [graphics] hidpi isn't 0, and only once.
 // So DllMain points the game's import of RegQueryValueExW at RegQueryValueExW_Padded, which after a
 // successful string read zeroes the rest of the buffer the caller offered (never beyond it): the extra
 // characters are then nulls, as Windows leaves them.
@@ -60,21 +66,21 @@ LONG WINAPI RegQueryValueExW_Padded(HKEY key, LPCWSTR name, LPDWORD reserved, LP
     return r;
 }
 
-// Points the game executable's import of advapi32!RegQueryValueExW at the wrapper. The imports are bound
-// before any DLL's DllMain runs, so this is in place before the game's own code starts.
-void PadRegistryStrings()
+// Points the game executable's import dll!name at fn; returns the original, or nullptr. The imports are bound before
+// any DLL's DllMain runs, so this is in place before the game's own code starts.
+void* PatchImport(const char* dll, const char* name, void* fn)
 {
     BYTE* base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
     IMAGE_DOS_HEADER* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     if (!base || dos->e_magic != IMAGE_DOS_SIGNATURE)
-        return;
+        return nullptr;
     IMAGE_NT_HEADERS* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (!dir.VirtualAddress)
-        return;
+        return nullptr;
     for (IMAGE_IMPORT_DESCRIPTOR* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
          d->Name; ++d) {
-        if (lstrcmpiA(reinterpret_cast<const char*>(base + d->Name), "advapi32.dll") != 0 || !d->OriginalFirstThunk)
+        if (lstrcmpiA(reinterpret_cast<const char*>(base + d->Name), dll) != 0 || !d->OriginalFirstThunk)
             continue;
         IMAGE_THUNK_DATA* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->OriginalFirstThunk);
         IMAGE_THUNK_DATA* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->FirstThunk);
@@ -82,17 +88,105 @@ void PadRegistryStrings()
             if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal))
                 continue;
             IMAGE_IMPORT_BY_NAME* n = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
-            if (lstrcmpA(reinterpret_cast<const char*>(n->Name), "RegQueryValueExW") != 0)
+            if (lstrcmpA(reinterpret_cast<const char*>(n->Name), name) != 0)
                 continue;
             DWORD old;
             if (!VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, PAGE_READWRITE, &old))
-                return;
-            g_regQuery = reinterpret_cast<RegQueryValueExWFn>(slots->u1.Function);
-            slots->u1.Function = reinterpret_cast<ULONG_PTR>(&RegQueryValueExW_Padded);
+                return nullptr;
+            void* was = reinterpret_cast<void*>(slots->u1.Function);
+            slots->u1.Function = reinterpret_cast<ULONG_PTR>(fn);
             VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, old, &old);
-            return;
+            return was;
         }
     }
+    return nullptr;
+}
+
+void PadRegistryStrings()
+{
+    g_regQuery = reinterpret_cast<RegQueryValueExWFn>(
+        PatchImport("advapi32.dll", "RegQueryValueExW", reinterpret_cast<void*>(&RegQueryValueExW_Padded)));
+}
+
+// ---- DPI awareness, just before the game's first window ----
+// The screen's DPI as the system is set (an unaware process is told 96 by every DPI function, so the settings are
+// read): Windows 10 and 11 keep it in WindowMetrics\AppliedDPI, Wine in LogPixels.
+DWORD ScreenDpi()
+{
+    const struct {
+        const wchar_t* key;
+        const wchar_t* value;
+    } places[] = {{L"Control Panel\\Desktop\\WindowMetrics", L"AppliedDPI"}, {L"Control Panel\\Desktop", L"LogPixels"}};
+    for (const auto& p : places) {
+        HKEY k;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, p.key, 0, KEY_READ, &k) != ERROR_SUCCESS)
+            continue;
+        DWORD v = 0, size = sizeof v, type = 0;
+        LONG r = RegQueryValueExW(k, p.value, nullptr, &type, reinterpret_cast<BYTE*>(&v), &size);
+        RegCloseKey(k);
+        if (r == ERROR_SUCCESS && type == REG_DWORD && v)
+            return v;
+    }
+    return 96;
+}
+
+volatile LONG g_dpiDone = 0;
+// What happened, for the core's log (ribosome_dpi): -1 no window yet, -2 the game's CreateWindowEx imports weren't
+// found, 0 hidpi=0, otherwise the screen's DPI, negative-free; +100000 when the process was declared DPI-aware.
+volatile LONG g_dpiState = -1;
+
+void BecomeDpiAware()
+{
+    if (InterlockedExchange(&g_dpiDone, 1))
+        return;
+    wchar_t ini[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, ini, MAX_PATH);
+    while (n > 0 && ini[n - 1] != L'\\' && ini[n - 1] != L'/')
+        --n;
+    ini[n] = 0;
+    if (n + 22 >= MAX_PATH)
+        return;
+    lstrcatW(ini, L"ribosome\\ribosome.ini");
+    if (GetPrivateProfileIntW(L"graphics", L"hidpi", -1, ini) == 0) {
+        g_dpiState = 0;
+        return;
+    }
+    DWORD dpi = ScreenDpi();
+    g_dpiState = LONG(dpi);
+    if (dpi < 192 || dpi % 96 != 0)
+        return;  // 100%, or a scale the game can't be drawn at in whole pixels: the system's stretching stays
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    typedef BOOL(WINAPI * AwareFn)();
+    AwareFn aware = user32 ? reinterpret_cast<AwareFn>(GetProcAddress(user32, "SetProcessDPIAware")) : nullptr;
+    if (aware && aware())
+        g_dpiState = LONG(dpi) + 100000;
+}
+
+typedef HWND(WINAPI* CreateWindowExWFn)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+typedef HWND(WINAPI* CreateWindowExAFn)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+CreateWindowExWFn g_createW = nullptr;
+CreateWindowExAFn g_createA = nullptr;
+
+HWND WINAPI CreateW(DWORD ex, LPCWSTR cls, LPCWSTR name, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu,
+                    HINSTANCE inst, LPVOID param)
+{
+    BecomeDpiAware();
+    return g_createW(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
+}
+
+HWND WINAPI CreateA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu,
+                    HINSTANCE inst, LPVOID param)
+{
+    BecomeDpiAware();
+    return g_createA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
+}
+
+void WatchFirstWindow()
+{
+    g_createW = reinterpret_cast<CreateWindowExWFn>(PatchImport("user32.dll", "CreateWindowExW", reinterpret_cast<void*>(&CreateW)));
+    g_createA = reinterpret_cast<CreateWindowExAFn>(PatchImport("user32.dll", "CreateWindowExA", reinterpret_cast<void*>(&CreateA)));
+    if (!g_createW && !g_createA)
+        g_dpiState = -2;
 }
 
 DWORD WINAPI StartCore(void*)
@@ -124,6 +218,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(self);
         PadRegistryStrings();
+        WatchFirstWindow();
         HANDLE t = CreateThread(nullptr, 0, StartCore, nullptr, 0, nullptr);
         if (t)
             CloseHandle(t);
@@ -132,6 +227,8 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
 }
 
 // For the core's log: -1 when the game's RegQueryValueExW import wasn't found, else the string reads padded.
+extern "C" __declspec(dllexport) LONG ribosome_dpi() { return g_dpiState; }
+
 extern "C" __declspec(dllexport) LONG ribosome_registry_padded()
 {
     return g_regQuery ? InterlockedCompareExchange(&g_padded, 0, 0) : -1;
