@@ -63,6 +63,15 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] SMAA 1x (high preset), from the reference shaders (`third_party/smaa`, MIT). `antialiasing=0/1/2` (off,
       FXAA, SMAA); with the debug keys on (`hotkeys=1`), Ctrl+Shift+A cycles them
 - [x] Sharpening with FSR 1's RCAS filter, after anti-aliasing: off, low, medium, high (`sharpening=0..3`)
+- [x] High-resolution screens (2026-12-17, `src/core/hidpi.cpp`): in CrossOver's High Resolution Mode the window
+      and backbuffer get twice the game's pixels while the game is told its own sizes (its window, screen and
+      mouse imports and messages halved, what it sets doubled), and supersampling treats the larger backbuffer as
+      one more enlarged target, so the menus, drawn by vertex shaders in the game's pixels, keep their size. The
+      scene's scale is rounded up to a multiple of the screen's (3x on a 2x screen is 4x), and the resolve makes a
+      copy at whichever size the target reading it has. Seen in Galactic Adventures and Spore on a MacBook's
+      Retina screen: galaxy screen, menus, plant editor with clicks and drags, 4x with SMAA at the same frame
+      rate. Not done: full screen, Windows at 200% (needs the process declared DPI-aware before its window
+      exists), the mode chosen on the Image quality tab
 - [x] Base Spore (`SporeBin`): played into the cell stage (Steam, CrossOver) with 4x supersampling, SMAA and
       sharpening 3 switched on in the game, 2026-11-28
 

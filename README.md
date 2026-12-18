@@ -80,6 +80,7 @@ game) and in `ribosome.ini`'s `[graphics]` section. Each one has a setting that 
 | Creation textures (`creation_textures`) | the size of a baked creation's painted skin: 256 to 2048 | 256 |
 | Creation skin (`creation_skin`) | how fine a baked creation's body mesh is | Spore's |
 | Screen mode, on the Graphics tab (`borderless`) | adds Borderless to Full Screen and Windowed | Full Screen or Windowed |
+| High-resolution screens (`hidpi`) | in a window on a Mac's Retina screen: every screen pixel drawn, the menus at their usual size (see "Running under Wine") | off unless CrossOver's High Resolution Mode is on |
 
 With `[graphics] hotkeys=1`, debug keys for modders: Ctrl+Shift+W shows the creatures as wireframe (to see how
 fine their skin is), Ctrl+Shift+X the game's own picture, Ctrl+Shift+A cycles anti-aliasing and Ctrl+Shift+D
@@ -145,6 +146,14 @@ Wine prefers its own built-in `version.dll`. Tell it to load the one in the game
 `wine --bottle <bottle> reg add 'HKCU\Software\Wine\AppDefaults\SporeApp.exe\DllOverrides' /v version /d native,builtin /f`.
 
 The Steam executables need the Steam client running and signed in in the same bottle or prefix.
+
+On a Mac's Retina screen, Wine gives the game a window of half the screen's pixels and macOS stretches it, so
+the game looks soft. Turn on CrossOver's High Resolution Mode for the bottle (the bottle's settings, or
+`wine --bottle <bottle> reg add 'HKCU\Software\Wine\Mac Driver' /v RetinaMode /d y /f`) and restart the bottle
+(quit Steam and every program in it): the desktop's size is set when the bottle starts. Ribosome then draws the
+windowed game at the screen's full resolution with its menus at their usual size (`[graphics] hidpi`, on by itself
+in High Resolution Mode; `hidpi=0` turns it off). Without Ribosome, High Resolution Mode makes Spore's window half
+its size. Full screen is not changed.
 
 Under Wine, unmodded Spore often stops at start with "Could not find the Data directory, we cannot run.
 [1004]": the game reads its registry strings with a length bug that Windows happens to survive. Ribosome fixes

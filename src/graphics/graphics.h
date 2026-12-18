@@ -21,6 +21,8 @@ bool PlainView();
 // Supersampling: its device hooks, its Render scale choice and its screenshots. During ribosome_plugin_init;
 // false when it could not register them.
 bool StartSupersampling();
+// A viewport in real pixels, past supersampling's scaling (for this plugin's own full-screen passes).
+void SetViewportExactly(struct IDirect3DDevice9* dev, const struct _D3DVIEWPORT9& vp);
 
 // Creation textures (bake.cpp): the size of the textures the game bakes creations into. During
 // ribosome_plugin_init; false when its hook could not be placed.

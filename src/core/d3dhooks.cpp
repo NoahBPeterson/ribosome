@@ -99,6 +99,8 @@ size_t g_events = 0;
 IDirect3DSurface9 *g_bb = nullptr, *g_ds0 = nullptr;  // identity only (not owned)
 IDirect3DSurface9 *g_curRT = nullptr, *g_curDS = nullptr;
 std::map<std::tuple<int, void*, void*>, int> g_draws;  // (layer, RT, DS) -> draw calls
+// (layer, how the vertices are placed) -> draw calls: "shader", "fixed" or "screen" (pre-transformed, in pixels)
+std::map<std::pair<int, std::string>, int> g_drawKinds;
 std::set<std::tuple<int, DWORD, void*>> g_sampled;     // (layer, stage, texture) already reported
 unsigned g_presents = 0;
 
@@ -194,6 +196,7 @@ void StartTrace(IDirect3DDevice9* dev)
     g_out.clear();
     g_events = 0;
     g_draws.clear();
+    g_drawKinds.clear();
     g_sampled.clear();
     g_texSets = 0;
     IDirect3DSurface9* s = nullptr;
@@ -242,6 +245,12 @@ void EndTrace()
                  Label(static_cast<IDirect3DSurface9*>(std::get<2>(k))).c_str());
         s += b;
     }
+    s += "\ndraw calls by layer and how their vertices are placed:\n";
+    for (const auto& [k, n] : g_drawKinds) {
+        char b[160];
+        snprintf(b, sizeof b, "  L%-3d %5d draws  %s\n", k.first, n, k.second.c_str());
+        s += b;
+    }
     FILE* f = _wfopen((HomeDir() + L"trace.txt").c_str(), L"wb");
     if (f) {
         fwrite(s.data(), 1, s.size(), f);
@@ -258,6 +267,8 @@ struct Lock {
 // ---- hooks ----
 #define H(ret, name, ...) ret STDMETHODCALLTYPE name(IDirect3DDevice9* dev, __VA_ARGS__)
 #define REAL(slot, ret, ...) Real<ret(STDMETHODCALLTYPE*)(IDirect3DDevice9*, __VA_ARGS__)>(slot)
+
+unsigned g_bbScale = 1;  // the real backbuffer is this many times the game's (hidpi.cpp, set at each Reset)
 
 void ReadBackbufferSize(IDirect3DDevice9* dev)
 {
@@ -287,6 +298,18 @@ void ReadAutoDepth(IDirect3DDevice9* dev)
 H(HRESULT, HReset, D3DPRESENT_PARAMETERS* pp)
 {
     RunPluginReset(dev, true);
+    // high-resolution screens (hidpi.cpp): the window has DisplayScale() times the game's pixels, and so does the
+    // backbuffer; the game's own parameters keep its size
+    D3DPRESENT_PARAMETERS scaled;
+    if (pp && pp->Windowed && DisplayScale() > 1 && pp->BackBufferWidth && pp->BackBufferHeight) {
+        scaled = *pp;
+        scaled.BackBufferWidth *= DisplayScale();
+        scaled.BackBufferHeight *= DisplayScale();
+        Log("hidpi: Reset at %ux%u, for the game's %ux%u", scaled.BackBufferWidth, scaled.BackBufferHeight,
+            pp->BackBufferWidth, pp->BackBufferHeight);
+        pp = &scaled;
+    }
+    g_bbScale = pp == &scaled ? DisplayScale() : 1;
     HRESULT hr = REAL(kReset, HRESULT, D3DPRESENT_PARAMETERS*)(dev, pp);
     {
         Lock l;
@@ -624,17 +647,44 @@ H(HRESULT, HSetTexture, DWORD stage, IDirect3DBaseTexture9* t)
     return REAL(kSetTexture, HRESULT, DWORD, IDirect3DBaseTexture9*)(dev, stage, t);
 }
 
-void CountDraw()
+// How a draw's vertices reach the screen: through a vertex shader, the fixed-function transform, or already in
+// screen pixels (D3DFVF_XYZRHW, or a declaration with POSITIONT), which the viewport doesn't scale.
+std::string DrawKind(IDirect3DDevice9* dev)
+{
+    IDirect3DVertexShader9* vs = nullptr;
+    bool shader = SUCCEEDED(dev->GetVertexShader(&vs)) && vs;
+    if (vs)
+        vs->Release();
+    bool screen = false;
+    DWORD fvf = 0;
+    IDirect3DVertexDeclaration9* decl = nullptr;
+    if (SUCCEEDED(dev->GetVertexDeclaration(&decl)) && decl) {
+        D3DVERTEXELEMENT9 e[MAXD3DDECLLENGTH + 1];
+        UINT n = MAXD3DDECLLENGTH + 1;
+        if (SUCCEEDED(decl->GetDeclaration(e, &n)))
+            for (UINT i = 0; i < n && e[i].Stream != 0xFF; ++i)
+                screen = screen || e[i].Usage == D3DDECLUSAGE_POSITIONT;
+        decl->Release();
+    } else if (SUCCEEDED(dev->GetFVF(&fvf))) {
+        screen = (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW;
+    }
+    if (screen)
+        return "screen";
+    return shader ? "shader" : "fixed";
+}
+
+void CountDraw(IDirect3DDevice9* dev)
 {
     if (!g_tracing)
         return;
     Lock l;
     ++g_draws[{Layer(), g_curRT, g_curDS}];
+    ++g_drawKinds[{Layer(), DrawKind(dev)}];
 }
 
 H(HRESULT, HDrawPrimitive, D3DPRIMITIVETYPE t, UINT a, UINT b)
 {
-    CountDraw();
+    CountDraw(dev);
     return REAL(kDrawPrimitive, HRESULT, D3DPRIMITIVETYPE, UINT, UINT)(dev, t, a, b);
 }
 
@@ -718,7 +768,7 @@ struct PlantPictureCut {  // the state for one draw; put back after it
 
 H(HRESULT, HDrawIndexedPrimitive, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc)
 {
-    CountDraw();
+    CountDraw(dev);
     CaptureBones(nv);
     PlantPictureCut cut(dev);
     return REAL(kDrawIndexedPrimitive, HRESULT, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT)(dev, t, bv, mi, nv, si, pc);
@@ -726,14 +776,14 @@ H(HRESULT, HDrawIndexedPrimitive, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, 
 
 H(HRESULT, HDrawPrimitiveUP, D3DPRIMITIVETYPE t, UINT pc, const void* v, UINT stride)
 {
-    CountDraw();
+    CountDraw(dev);
     return REAL(kDrawPrimitiveUP, HRESULT, D3DPRIMITIVETYPE, UINT, const void*, UINT)(dev, t, pc, v, stride);
 }
 
 H(HRESULT, HDrawIndexedPrimitiveUP, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT pc, const void* idx, D3DFORMAT f,
   const void* v, UINT stride)
 {
-    CountDraw();
+    CountDraw(dev);
     return REAL(kDrawIndexedPrimitiveUP, HRESULT, D3DPRIMITIVETYPE, UINT, UINT, UINT, const void*, D3DFORMAT, const void*,
                 UINT)(dev, t, mi, nv, pc, idx, f, v, stride);
 }
@@ -863,8 +913,8 @@ bool ChainDeviceMethod(void* device, int slot, void* detour, void** original)
 
 bool BackbufferSize(unsigned& width, unsigned& height)
 {
-    width = g_bbW;
-    height = g_bbH;
+    width = g_bbW / g_bbScale;  // the game's size: on a high-resolution screen the real one is larger
+    height = g_bbH / g_bbScale;
     return g_bbW != 0;
 }
 

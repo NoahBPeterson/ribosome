@@ -268,6 +268,11 @@ bool LogHasSince(uint64_t first, const char* text);  // a line numbered >= first
 void RequestScreenshot(const std::wstring& path);
 int ShotsSaved();
 
+// High-resolution screens (hidpi.cpp): with [graphics] hidpi=2 the window and backbuffer have twice the game's
+// pixels and the game is told its own sizes. StartHiDpi after StartDrive (its cursor answers chain to the drive's).
+void StartHiDpi();
+int DisplayScale();  // 1, or how many real pixels a game pixel is across
+
 // An integer from <home>\ribosome.ini, any section.
 int IniInt(const wchar_t* section, const wchar_t* key, int fallback);
 

@@ -6,6 +6,10 @@ section as its release notes, and refuses to publish a tag that has none.
 
 ## Unreleased
 
+**Graphics**
+- Sharp on a Mac's Retina screen: with CrossOver's High Resolution Mode on for the bottle, the game is drawn with every pixel of the screen and its menus stay their usual size. Before, macOS stretched a picture of half the width and height to fill the window, which made everything soft, anti-aliasing most of all. It turns itself on in a window when the bottle is in High Resolution Mode; `[graphics] hidpi=0` turns it off. Full screen is unchanged.
+- The small red square at the top of the screen no longer stays there once the computer has been on for 25 days. It is meant to show for two seconds after Ctrl+Shift+A.
+
 **Flora editor**
 - Plants can have branches: drag the ball at the end of a stalk to bend it any way, and what grows from it follows. Before, every stalk stood straight up, so one added to another only made it taller. Drop several stalks on one end and pull them apart for a fork.
 - The balls that bend a plant's limbs always show while building, at one size on the screen however thin the limb is, and the mouse finds a ball before anything drawn over it. Before, a thin limb's ball was a speck, and a limb hidden inside another couldn't be reached.

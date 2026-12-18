@@ -415,7 +415,7 @@ void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer, int method, int 
 {
     g_state->Capture();
     D3DVIEWPORT9 vp = {0, 0, g_width, g_height, 0.0f, 1.0f};
-    dev->SetViewport(&vp);
+    SetViewportExactly(dev, vp);  // real pixels: on a high-resolution screen supersampling would scale it again
     dev->SetVertexDeclaration(g_decl);
     dev->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
     dev->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
@@ -451,7 +451,8 @@ void Draw(IDirect3DDevice9* dev, IDirect3DSurface9* backbuffer, int method, int 
 DWORD g_indicatorUntil = 0;
 void DrawIndicator(IDirect3DDevice9* dev, UINT width)
 {
-    if ((LONG)(g_indicatorUntil - GetTickCount()) <= 0)
+    // never asked for, or its two seconds are up (0 - now looks like the future after 24.8 days of uptime)
+    if (!g_indicatorUntil || (LONG)(g_indicatorUntil - GetTickCount()) <= 0)
         return;
     static const D3DCOLOR colors[kAACount] = {D3DCOLOR_XRGB(230, 0, 0), D3DCOLOR_XRGB(240, 200, 0),
                                               D3DCOLOR_XRGB(0, 220, 0)};
@@ -463,7 +464,7 @@ void DrawIndicator(IDirect3DDevice9* dev, UINT width)
     D3DSURFACE_DESC d;
     if (SUCCEEDED(dev->GetRenderTarget(0, &rt)) && SUCCEEDED(rt->GetDesc(&d))) {
         D3DVIEWPORT9 full = {0, 0, d.Width, d.Height, 0.0f, 1.0f};
-        dev->SetViewport(&full);
+        SetViewportExactly(dev, full);
         dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
         D3DRECT r = {(LONG)width / 2 - 10, 8, (LONG)width / 2 + 10, 28};
         dev->Clear(1, &r, D3DCLEAR_TARGET, colors[g_method], 1.0f, 0);
