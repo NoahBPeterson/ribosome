@@ -11,6 +11,14 @@ section as its release notes, and refuses to publish a tag that has none.
 
 **For modders**
 - **Tuning:** `tuning.get`, `set`, `reset` and `list` read and change the game's numbers in its property lists (the app properties, or any `.prop` list as `"GROUP!INSTANCE"`) while it runs, with no package. A mod's changes are undone when it's turned off. Changes made in a mod's first lines are applied before the main menu. `ribosome.key(name)` gives the id the game hashes a name to, and `ribosome.nameOf(id)` the name the game has for an id.
+- **Console:** `console.run(line)` runs a line of the game's cheat console, as typed there.
+- **Messages:** `messages.on(id, handler)` runs a handler each time the game sends a message (its own events), and `messages.send(id)` sends one.
+- **Deaths:** `ribosome.on("combat.death", handler)` runs after a hit that leaves its target incapacitated.
+- **Pause and time:** `game.pause()` holds a pause for the mod until `game.resume()`, whatever the player clicks; `game.paused()`. `game.dayLength()` and `game.setDayLength(seconds)`.
+- **Creatures:** `creature:moveTo(position, speed, stop)` walks or runs a creature to a point, `creature:push(vector)` pushes it, `creature:playAnimation(id)` and `interruptAnimation(id)` play animations, `creature.animation` and `creature.idle` say what it's doing, and `combatant.invulnerable` makes hits do no harm.
+- **Sounds:** `audio.play(name, position)` plays one of the game's sounds, `audio.stop`, `audio.stopAll`, and the game's volumes and mute (`audio.volume`, `setVolume`, `muted`, `mute`; a mod's changes are undone when it's turned off).
+- **Planets:** `planet.heightAt`, `radiusAt`, `waterDepth`, `seaLevel` and `surface` say where the ground and the sea are, and `planet.weather(on)` turns the weather on or off.
+- **Empires:** `space.money`, `setMoney` and `addMoney` for any empire, `space.relationship`, `atWar`, `allied`, `makePeace` and `makeAlliance`; `civ.money()` and `civ.spend(amount)` in the civilization stage.
 - `tools/crash/read_crash.py` reads a crash minidump, the game's own or Ribosome's, and names the call stack from the decompilation. It also works for crashes without Ribosome installed.
 - `docs/research/`: what the decompiled game code shows mods could read, change or react to, area by area (every stage, animation, editors, planets, interface, engine, audio, cheats), with each function's address in Spore and Galactic Adventures and a ranked list of the script APIs to build next. Read from the code, not yet tried in the game.
 

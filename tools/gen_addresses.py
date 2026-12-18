@@ -13,7 +13,7 @@ Sources, in spore-decomp:
   symbols/slices/*.txt          more of those names: the rows a slice's migration named "from the dev publics"
                                 (a callee of a function rebuilt byte-exact, whose call the debug database names)
 And, from this repository, tools/names.tsv: names Ribosome places on functions spore-decomp has no name for yet,
-each with its evidence (source "ribosome").
+or a wrong one, each with its evidence (source "ribosome").
   work/ga_map.json              base Spore -> Galactic Adventures address map (the maintainer's local file)
 
 Names: the developers' name when the debug database places one on the address, otherwise the readable form of
@@ -159,12 +159,12 @@ def main():
         sym, status = matched.get(va, (None, None))
         decl = readable.get(sym, "") if sym else ""
         name, source = None, None
-        if va in pdb:
+        if va in own:  # first: also where the debug database's name is wrong (identical code folded together)
+            name, source = own[va], "ribosome"
+        elif va in pdb:
             name, source = pdb[va]["name"], "pdb"
         elif va in dev:
             name, source = dev[va], "pdb"
-        elif va in own:
-            name, source = own[va], "ribosome"
         if sym:
             n = split_decl(decl)[0] if decl else sym
             if not name and not PLACEHOLDER.search(n) and not n.startswith("?"):

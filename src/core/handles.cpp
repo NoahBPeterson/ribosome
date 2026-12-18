@@ -51,6 +51,9 @@ constexpr const char* kCreature = "Creature";
 constexpr uintptr_t kCreatureVtblGA = 0x0146a080;    // SP::cCreatureAnimal, Galactic Adventures (link-time)
 constexpr uintptr_t kCreatureVtblSpore = 0x0146a0e0;  // the same, Spore (2024 Steam and GOG)
 constexpr uintptr_t kSpatial = 0xc0, kPosition = 0x4, kOrientation = 0x10;
+// cCombatant +0x80: TakeHit (0x00bfcdd0) returns before any damage while it's set (the debug database's
+// SetInvulnerability, not in the shipped game, writes it)
+constexpr uintptr_t kInvulnerable = 0x80;
 uintptr_t g_creatureVtbl = 0;  // live; 0 where unknown (an older build)
 // Vehicles (SP::cVehicle, cVehicle::cVehicle): the combatant at +0x508, the vtable 0x01474c08 in Spore and
 // 0x01474b90 in Galactic Adventures (the constructors' first vtable store).
@@ -186,8 +189,12 @@ int Index(lua_State* L)
         int v = 0;
         ReadMem(reinterpret_cast<uintptr_t>(h->object) + kDamageState, &v, sizeof v);
         lua_pushinteger(L, v);
+    } else if (strcmp(key, "invulnerable") == 0) {
+        uint8_t v = 0;
+        ReadMem(reinterpret_cast<uintptr_t>(h->object) + kInvulnerable, &v, sizeof v);
+        lua_pushboolean(L, v != 0);
     } else {
-        luaL_error(L, "a Combatant has no field '%s' (it has health, state, kind, position, orientation, creature, isPlayer and destroyed)", key);
+        luaL_error(L, "a Combatant has no field '%s' (it has health, state, invulnerable, kind, position, orientation, creature, isPlayer and destroyed)", key);
     }
     return 1;
 }
@@ -196,6 +203,12 @@ int NewIndex(lua_State* L)
 {
     Handle* h = Check(L, 1);
     const char* key = luaL_checkstring(L, 2);
+    if (strcmp(key, "invulnerable") == 0) {
+        luaL_checktype(L, 3, LUA_TBOOLEAN);
+        if (!Destroyed(h->object))
+            *reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(h->object) + kInvulnerable) = lua_toboolean(L, 3) ? 1 : 0;
+        return 0;
+    }
     if (strcmp(key, "health") != 0)
         luaL_error(L, "a Combatant's '%s' can't be set", key);
     float v = (float)luaL_checknumber(L, 3);
@@ -244,6 +257,81 @@ void PushCreature(lua_State* L, void* combatant)
     lua_setmetatable(L, -2);
 }
 
+// Creature actions (SP::cSPCreatureBase, thiscall on the creature; read in the shipped code):
+//   PlayAnimation(id, bool stopCurrent, int slot) -> handle, 0 when missing or already playing; game code passes (id, 1, -1)
+//   InterruptAnimation(id, int slot, char pause): plays it at once, cutting the current one; game code passes (id, -1, 0)
+//   GetCurrentAnimationGUID() -> id; IsIdling() -> bool
+//   MoveToPointAtSpeed(int speed, const Vec3* pos, float stop, float near): speed 0 still, 1 sneaking, 2 walking,
+//     3 running; the creature stops `stop` from the point (game code passes about half its own size and that + 0.2)
+//   SP::cLocomotiveObject::AddImpulse (0x00c446d0, on the creature's +0xc0): (const Vec3*, bool): queues an impulse
+//     the creature's movement takes (tried 2026-12-18 in the creature stage: 200 along the up direction, flag 0, moved
+//     the player's creature 22 units in 0.4 s, mostly along the ground; with flag 1, 2 units). cGonzagoPhysics::
+//     ApplyImpulse (0x00b452f0) moves a creature by nothing: its movement sets where it is.
+uintptr_t Game(const char* name, uint32_t size = 0)
+{
+    uintptr_t a = size ? FindFunctionOfSize(name, size) : FindFunction(name);
+    return a && VerifyFunction(name, a, true) ? Live(a) : 0;
+}
+
+uintptr_t LiveCreature(lua_State* L, const char* fn)
+{
+    Handle* h = static_cast<Handle*>(luaL_checkudata(L, 1, kCreature));
+    if (!OnGameThread())
+        luaL_error(L, "%s: not in a mod's first lines (the game is still starting): call it from a task or a handler", fn);
+    if (Destroyed(h->object))
+        return 0;
+    return reinterpret_cast<uintptr_t>(h->object) - kAvatarCombatant;
+}
+
+int CreaturePlay(lua_State* L, bool interrupt)
+{
+    uintptr_t c = LiveCreature(L, interrupt ? "interruptAnimation" : "playAnimation");
+    uint32_t id = uint32_t(int64_t(luaL_checknumber(L, 2)));
+    static uintptr_t play = Game("SP::cSPCreatureBase::PlayAnimation"),
+                     cut = Game("SP::cSPCreatureBase::InterruptAnimation");
+    bool ok = false;
+    if (c && !interrupt && play)
+        ok = reinterpret_cast<int(__fastcall*)(uintptr_t, void*, uint32_t, bool, int)>(play)(c, nullptr, id, true, -1) != 0;
+    else if (c && interrupt && cut)
+        ok = reinterpret_cast<uint32_t(__fastcall*)(uintptr_t, void*, uint32_t, int, char)>(cut)(c, nullptr, id, -1, 0) != 0;
+    lua_pushboolean(L, ok);
+    return 1;
+}
+int CreaturePlayAnimation(lua_State* L) { return CreaturePlay(L, false); }
+int CreatureInterruptAnimation(lua_State* L) { return CreaturePlay(L, true); }
+
+int CreatureMoveTo(lua_State* L)
+{
+    uintptr_t c = LiveCreature(L, "moveTo");
+    const float* p = luaL_checkvector(L, 2);
+    static const char* const speeds[] = {"still", "sneak", "walk", "run", nullptr};
+    int speed = luaL_checkoption(L, 3, "walk", speeds);
+    double stop = luaL_optnumber(L, 4, 1.0);
+    if (!(stop >= 0))
+        luaL_error(L, "moveTo: the distance to stop at is 0 or more");
+    static uintptr_t move = Game("SP::cSPCreatureBase::MoveToPointAtSpeed");
+    float v[3] = {p[0], p[1], p[2]};
+    bool ok = c && move;
+    if (ok)
+        reinterpret_cast<void(__fastcall*)(uintptr_t, void*, int, const float*, float, float)>(move)(
+            c, nullptr, speed, v, float(stop), float(stop) + 0.2f);
+    lua_pushboolean(L, ok);
+    return 1;
+}
+
+int CreaturePush(lua_State* L)
+{
+    uintptr_t c = LiveCreature(L, "push");
+    const float* p = luaL_checkvector(L, 2);
+    static uintptr_t add = Game("SP::cLocomotiveObject::AddImpulse");
+    float v[3] = {p[0], p[1], p[2]};
+    bool ok = c && add;
+    if (ok)
+        reinterpret_cast<void(__fastcall*)(uintptr_t, void*, const float*, bool)>(add)(c + kSpatial, nullptr, v, false);
+    lua_pushboolean(L, ok);
+    return 1;
+}
+
 int CreatureIndex(lua_State* L)
 {
     Handle* h = static_cast<Handle*>(luaL_checkudata(L, 1, kCreature));
@@ -256,8 +344,31 @@ int CreatureIndex(lua_State* L)
         lua_pushboolean(L, player && player == reinterpret_cast<uintptr_t>(h->object));
     } else if (strcmp(key, "combatant") == 0) {
         PushCombatant(L, h->object);
+    } else if (strcmp(key, "playAnimation") == 0) {
+        lua_pushcfunction(L, CreaturePlayAnimation, "playAnimation");
+    } else if (strcmp(key, "interruptAnimation") == 0) {
+        lua_pushcfunction(L, CreatureInterruptAnimation, "interruptAnimation");
+    } else if (strcmp(key, "moveTo") == 0) {
+        lua_pushcfunction(L, CreatureMoveTo, "moveTo");
+    } else if (strcmp(key, "push") == 0) {
+        lua_pushcfunction(L, CreaturePush, "push");
     } else if (destroyed) {
         lua_pushnil(L);
+    } else if (strcmp(key, "animation") == 0 || strcmp(key, "idle") == 0) {
+        if (!OnGameThread())
+            luaL_error(L, "a Creature's %s: not in a mod's first lines: call it from a task or a handler", key);
+        uintptr_t c = reinterpret_cast<uintptr_t>(h->object) - kAvatarCombatant;
+        static uintptr_t current = Game("SP::cSPCreatureBase::GetCurrentAnimationGUID"),
+                         idling = Game("SP::cSPCreatureBase::IsIdling");
+        if (key[0] == 'a') {
+            uint32_t id = current ? reinterpret_cast<uint32_t(__fastcall*)(uintptr_t, void*)>(current)(c, nullptr) : 0;
+            if (id)
+                lua_pushnumber(L, id);
+            else
+                lua_pushnil(L);
+        } else {
+            lua_pushboolean(L, idling && reinterpret_cast<bool(__fastcall*)(uintptr_t, void*)>(idling)(c, nullptr));
+        }
     } else if (strcmp(key, "position") == 0) {
         float p[3] = {};
         ReadMem(reinterpret_cast<uintptr_t>(h->object) - kAvatarCombatant + kSpatial + kPosition, p, sizeof p);
@@ -272,8 +383,8 @@ int CreatureIndex(lua_State* L)
             lua_setfield(L, -2, names[i]);
         }
     } else {
-        luaL_error(L, "a Creature has no field '%s' (it has position, orientation, combatant, isPlayer and destroyed)",
-                   key);
+        luaL_error(L, "a Creature has no field '%s' (it has position, orientation, combatant, animation, idle, isPlayer, "
+                   "destroyed, playAnimation, interruptAnimation, moveTo and push)", key);
     }
     return 1;
 }

@@ -133,6 +133,12 @@ void ForgetPopulate(const std::string& folder);
 void RegisterTuning(lua_State* L);  // ribosome.key, ribosome.nameOf, tuning (tuning.cpp)
 void TuningFrame(lua_State* L);     // each frame, holding the VM: changes asked for before now
 void ForgetTuning(const std::string& folder);  // a mod turned off: its changes are undone
+bool OnGameThread();  // the game's main thread (known from the first frame on)
+void RegisterWorld(lua_State* L);  // console, messages, game.pause..., audio, planet, space, civ (world.cpp)
+void WorldFrame();                 // each frame, holding the VM: queued messages, mods turned off
+void ForgetWorld(const std::string& folder);
+bool ScriptsRunningHere();  // this thread holds the script VM (a script's call is under way)
+int AddScriptHandler(lua_State* L, const std::string& event, int fnIndex);  // a handler of a named event: its Connection
 // The running script's mod (its folder name), from the Lua stack (script.cpp).
 std::string ScriptMod(lua_State* L);
 // A key in a package's index.

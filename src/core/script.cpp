@@ -107,7 +107,7 @@ int AddHandler(lua_State* L, const std::string& event, int fnIndex)
     return 1;
 }
 
-const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit"};
+const char* const kEvents[] = {"combat.beforeHit", "combat.afterHit", "combat.death"};
 // editor.on(name, handler): registered as "editor.<name>" (editor.cpp raises them)
 const char* const kEditorEvents[] = {"enter", "leave", "partFromPalette"};
 
@@ -1220,6 +1220,7 @@ void Unload(const std::string& folder)
     g_rank.erase(folder);
     ForgetPopulate(folder);
     ForgetTuning(folder);
+    ForgetWorld(folder);
     Log("mods: %s turned off; its handlers, tasks and hotkeys are gone", folder.c_str());
 }
 
@@ -1337,6 +1338,7 @@ void RunScripts(const GameBuild& build)
     RegisterCreations(L);
     RegisterPlanets(L);
     RegisterTuning(L);
+    RegisterWorld(L);
     lua_newtable(L);
     lua_pushcfunction(L, TaskWait, "wait");
     lua_setfield(L, -2, "wait");
@@ -1403,6 +1405,7 @@ void RunScheduler()
         return;
     EnterCriticalSection(&g_vm);
     TuningFrame(g_L);  // first: changes asked for at startup are made before the tasks run
+    WorldFrame();
     if (g_tasks.empty() && g_hotkeys.empty() && g_stores.empty()) {
         LeaveCriticalSection(&g_vm);
         return;
@@ -1426,6 +1429,16 @@ void RunScheduler()
             Resume(T, t.thread, t.nargs, kBudgetMs);
     }
     LeaveCriticalSection(&g_vm);
+}
+
+bool ScriptsRunningHere()
+{
+    return g_L && reinterpret_cast<DWORD>(g_vm.OwningThread) == GetCurrentThreadId();
+}
+
+int AddScriptHandler(lua_State* L, const std::string& event, int fnIndex)
+{
+    return AddHandler(L, event, fnIndex);
 }
 
 bool HasHandlers(const char* event)

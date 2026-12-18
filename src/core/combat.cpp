@@ -14,6 +14,7 @@
 //       -- hit.cancel (set it to true and the hit doesn't happen)
 //   end)
 //   ribosome.on("combat.afterHit", function(hit) ... end)   -- the same fields, after the hit; changes are ignored
+//   ribosome.on("combat.death", function(hit) ... end)      -- after the hit that left the target incapacitated
 //
 // Fields, from the shipped code (the decompilation's cCombatant header has them at other offsets):
 //   cCombatant +0x34 damage state (GetDamageState returns it; TakeHit sets 2), +0x38 health (TakeHit
@@ -103,9 +104,13 @@ void __fastcall TakeHit(void* self, void* edx, float amount, unsigned arg2, int 
             });
     if (cancel)
         return;
+    int stateBefore = Field<int>(self, kDamageState, 0);
     g_takeHit(self, edx, amount, arg2, type, dir, attacker);
     if (HasHandlers("combat.afterHit"))
         EmitEvent("combat.afterHit", [&](lua_State* L) { FillHit(L, self, amount, type, attacker); }, nullptr);
+    // The hit that leaves it incapacitated: TakeHit then also sends message 0x01622184 (damage state changed)
+    if (stateBefore != 2 && Field<int>(self, kDamageState, 0) == 2 && HasHandlers("combat.death"))
+        EmitEvent("combat.death", [&](lua_State* L) { FillHit(L, self, amount, type, attacker); }, nullptr);
 }
 
 DWORD WINAPI Install(void*)
@@ -114,9 +119,9 @@ DWORD WINAPI Install(void*)
     // it: a handler added later (from a task, say) installs the hook then.
     for (int i = 0; i < 600 && !Renderer(); ++i)
         Sleep(1000);
-    if (!HasHandlers("combat.beforeHit") && !HasHandlers("combat.afterHit")) {
+    if (!HasHandlers("combat.beforeHit") && !HasHandlers("combat.afterHit") && !HasHandlers("combat.death")) {
         Log("combat: no script handles combat events yet; TakeHit left alone until one does");
-        while (!HasHandlers("combat.beforeHit") && !HasHandlers("combat.afterHit"))
+        while (!HasHandlers("combat.beforeHit") && !HasHandlers("combat.afterHit") && !HasHandlers("combat.death"))
             Sleep(250);
     }
     HookFunction("ribosome (combat events)", "SP::cCombatant::TakeHit", nullptr, reinterpret_cast<void*>(&TakeHit),

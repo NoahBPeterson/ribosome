@@ -1,4 +1,4 @@
-# Names Ribosome places on Spore functions that spore-decomp has no name for yet, read by tools/gen_addresses.py
+# Names Ribosome places on Spore functions that spore-decomp has no name for yet (or a wrong one), read by tools/gen_addresses.py
 # (source "ribosome" in data/functions.tsv). Each row: the retail address, a name, and the evidence for it.
 # Drop a row once spore-decomp names the function.
 # spore	name	evidence
@@ -11,3 +11,15 @@
 00563370	SP::cSPObjectTemplateDB::GetGroupSaveArea	the save area of a creation group: thiscall (ret 4) looking the group up in seven (0x015e4444, filled on the first call: creatures, buildings, vehicles, UFOs, adventures, cells, city music) and returning the save-area id beside it (0x013f4b10: 0x011ac199, 0x011ac19a, 0x011ac19b, 0x90368ea2, 0x86ca01c9, 0x90368ea3, 0x0500efc6, as SP::CreateDefaultSaveAreas 0x006b37d0 registers them) or 0; its one caller, SP::cSPObjectTemplateDB::BanAsset (0x005634e0), passes the key's group, gives up on 0 and otherwise deletes the creation's records from that area
 00641410	SP::cSPAssetDataOTDB::IsEditable	slot 24 (+0x60) of the Sporepedia asset data vtable 0x013ff648, whose slot 7 spore-decomp names SP::cSPAssetDataOTDB::GetThumbnailBackdrop (0x00641500): thiscall, no arguments; returns false when slot 9 (+0x24, the creation subtype) is 0xbcd73e89, 0xb8669ec9 or 0x37148141 (the small, medium and large plant types) or 0x04f684a4, otherwise the byte at +0x26, which SetParameter (0x00642530) fills from asset parameter 0x067b82d8; the Sporepedia shows its Edit button grey for a creation it returns false for (a plant, seen 2026-12-15)
 00401090	SP::EditorSpeciesManager	returns the editor species manager singleton (mov eax, [0x015d0c24]); the plant species manager's lookup (0x00b90410) calls it and then SP::cSPEditorSpeciesManager::GetPlantProfile (0x004df440) on the result at 0x00b9044b
+00b3d2c0	SP::GameRelationshipManager	the relationship manager for the current game mode (tribe and civ: 0x010212f0's; space and the galaxy screen: one the star manager holds; 0 otherwise); every caller of SP::cRelationshipManager::GetRelationship (0x00d00a10) gets its object here (s00c62880.cpp, s00cdab10.cpp, s00fd9de0.cpp). The debug database's SP::RelationshipManager (0x00b3d4f0) returns the mission log
+00c31a60	SP::cEmpire::SetEmpireMoney	thiscall (int), ret 4: clamps to 0..99,999,999 and stores at +0xd0, the int SP::cEmpire::GetEmpireMoney (0x00c30cb0) returns
+00bef6d0	SP::cCivilization::GetMoney	thiscall float(): +0x98, plus +0x4ac and +0x4b0 unless the unlimited byte at +0x89 is set
+00bef710	SP::cCivilization::SpendMoney	thiscall (float), ret 4: subtracts from +0x98; below 0, folds in +0x4ac and +0x4b0 (unless unlimited, +0x89)
+00fc3f00	SP::cWeatherManager::SetWeatherOn	thiscall (bool), ret 4: [+0x0c]'s vtable slot 3 with 0 (on) or 2 (off); the weather manager is the terrain sphere's +0x210 (created by 0x00fa0f90)
+00b32250	SP::cGameTimeManager::DecPauseGate	thiscall int(id), ret 4: the gate's count - 1 (operator[] on the gate map at +0x4c, so an unknown id is added), then UpdatePauseState; the twin of IncPauseGate (0x00b32220). The debug database's name for this address (SP::StateManager) belongs to identical code folded onto it
+00b32280	SP::cGameTimeManager::TogglePauseGate	thiscall bool(id), ret 4: count 0 becomes 1, 1 becomes 0; called by cSPUIGlobalUIRootWinProc::on_play_pause_toggle (0x00e01270) with 0x04bf38a8 ("user toggle")
+00b320d0	SP::cGameTimeManager::GetPauseGateCount	thiscall int(id), ret 4: the gate's count, 0 for an id not registered (find, no insert)
+00b32190	SP::cGameTimeManager::RegisterPauseGate	thiscall (id, bits, const char* name), ret 0xc: appends a gate unless the id exists; RegisterDefaultPauseGates (0x00b323f0) registers the game's ten
+00b32110	SP::cGameTimeManager::ClearPauseGates	thiscall (): every gate's count to 0
+00bc2830	SP::cTimeOfDay::SetDayLength	thiscall (float), ret 4: stores the day's length at +0x24 and the day-phase thresholds (0.208, 0.297, 0.708, 0.792 of it); the space cheat's "day" option calls it when there's an active planet and the length is 0 or more
+00bc30b0	SP::cTimeOfDay::Instance	cdecl: the time of day, made on first use (0x28 bytes, global 0x0168aa6c)

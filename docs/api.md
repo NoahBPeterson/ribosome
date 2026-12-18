@@ -23,6 +23,11 @@ description of the API (editors and `ribosome-check` read the same file). Don't 
 - **`game.on`** `((event: "modeChanged", handler: (e: ModeChange) -> ()) -> Connection) & ((event: "stageChanged", handler: (e: StageChange) -> ()) -> Connection)`: Call `handler` after each switch of app mode, or each change of stage. Returns its Connection.
 - **`game.player`** `() -> Combatant?`: The player's creature's combatant, or nil when there is none.
 - **`game.objects`** `(kind: ("creature" | "vehicle" | "other")?) -> { GameObject }`: Every object in the game now that has a place in the world (creatures, vehicles, buildings, ...), or only those of one kind. Empty outside a game.
+- **`game.pause`** `() -> boolean`: Pause the game for this mod: it stays paused while any mod holds a pause, whatever the player clicks, until each pause is released with resume. Mods count their own pauses; turning a mod off releases its pauses. True when it held one.
+- **`game.resume`** `() -> ()`: Release one of this mod's pauses.
+- **`game.paused`** `() -> boolean`: True while the game is paused (by the player, a cinematic, a dialog or a mod).
+- **`game.dayLength`** `() -> number?`: The length of a day on the planet now, in seconds (the game's default is 960), or nil.
+- **`game.setDayLength`** `(seconds: number) -> boolean`: Make days on the planet this many seconds long: true, or false with no planet. Not saved, and the game sets its own length again when a planet loads.
 
 ### `task`
 
@@ -74,6 +79,52 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`tuning.list`** `(list: string?) -> ({ [string]: TuningValue }?, string?)`: Every value of a list ("app" or "GROUP!INSTANCE"), by name ("0x..." for ids the game has no name for). For a list other than the app's, only its own entries (not its parents'). nil and why when there's no such list.
 - **`tuning.names`** `() -> { string }`: Every property name the game registered, sorted.
 
+### `console`
+
+- **`console.run`** `(line: string) -> boolean`: Run a line in the game's cheat console, as typed there (Ctrl+Shift+C): "levels -unlock", "addDNA". True when it ran; false for a command the game doesn't have or a line it couldn't parse (the console shows why). Logged in ribosome.log.
+
+### `messages`
+
+- **`messages.on`** `(id: number, handler: (message: GameMessage) -> ()) -> Connection`: Call `handler` each time the game sends the message with this id (the game's messages are its own events: a key press, a mission's change, a creature's death). Message ids are hashes of names: ribosome.key. A message a script's own call sends is handled at the next frame. Returns its Connection.
+- **`messages.send`** `(id: number) -> ()`: Send a message with no data, to the game and to scripts. Only for messages that carry none: a game handler that expects data may crash.
+
+### `audio`
+
+- **`audio.play`** `(name: string, position: vector?) -> number?`: Play one of the game's sounds by name; at a position on the planet (3D), or everywhere (2D). Returns its id (for stop), or nil when the game's sound functions weren't found. A name the game doesn't have plays nothing.
+- **`audio.stop`** `(id: number) -> ()`: Stop a sound play started.
+- **`audio.stopAll`** `() -> ()`: Stop every sound this mod started.
+- **`audio.volume`** `(group: "master" | "effects" | "music" | "voices") -> number?`: A volume of the game's settings, 0 to 1: "master", "effects", "music" or "voices".
+- **`audio.setVolume`** `(group: "master" | "effects" | "music" | "voices", volume: number) -> boolean`: Set a volume, 0 to 1. This is the player's setting (the game saves it): turning the mod off puts back the player's own. True when set.
+- **`audio.muted`** `() -> boolean`: True while the game's sound is muted.
+- **`audio.mute`** `(on: boolean) -> boolean`: Mute or unmute the game's sound (the player's setting; turning the mod off puts it back). True when done.
+
+### `planet`
+
+- **`planet.loaded`** `() -> boolean`: True while a planet is loaded (creature, tribe, civilization stages, and on a planet in space).
+- **`planet.radiusAt`** `(position: vector) -> number?`: The distance from the planet's centre to the ground below (or above) a position, or nil with no planet. Positions are vectors from the planet's centre, as Creature.position.
+- **`planet.heightAt`** `(position: vector) -> number?`: The ground's height above sea level at a position (below sea level: negative), or nil.
+- **`planet.waterDepth`** `(position: vector) -> number?`: How deep the water is at a position (0 on land), or nil.
+- **`planet.seaLevel`** `() -> number?`: The distance from the planet's centre to sea level, or nil.
+- **`planet.surface`** `(direction: vector) -> vector?`: The point on the ground in a direction from the planet's centre (any length), or nil: to put something on the ground.
+- **`planet.weather`** `(on: boolean) -> boolean`: Turn the planet's weather (rain, snow, clouds) on or off. True when done.
+
+### `space`
+
+- **`space.playerEmpire`** `() -> number?`: The id of the player's empire, or nil.
+- **`space.money`** `(empire: number?) -> number?`: An empire's money (by id; none: the player's), or nil.
+- **`space.setMoney`** `(amount: number, empire: number?) -> boolean`: Set an empire's money (0 to 99,999,999). True when done.
+- **`space.addMoney`** `(amount: number, empire: number?) -> boolean`: Add to an empire's money (negative: take away; it stays from 0 to 99,999,999). True when done.
+- **`space.relationship`** `(a: number, b: number) -> number?`: How empire a feels about empire b, -10 to 10, or nil (the game has no relationships outside its tribe, civilization and space stages).
+- **`space.atWar`** `(a: number, b: number) -> boolean?`: True when the two empires are at war (nil: no relationships here).
+- **`space.allied`** `(a: number, b: number) -> boolean?`: True when the two empires are allies (nil: no relationships here).
+- **`space.makePeace`** `(a: number, b: number) -> boolean`: End a war between two empires; it does nothing when they aren't at war. True when the game was asked.
+- **`space.makeAlliance`** `(a: number, b: number) -> boolean`: Make two empires allies (and end any war between them). True when the game was asked.
+
+### `civ`
+
+- **`civ.money`** `() -> number?`: The player's money in the civilization stage, or nil.
+- **`civ.spend`** `(amount: number) -> boolean`: Spend the player's money in the civilization stage (negative: add). True when done.
+
 ### `creations`
 
 - **`creations.list`** `() -> { number }`: The id of every creation (creature, building, vehicle, ...) the game has a baked model of: one it has shown since its cache (GraphicsCache.package) was last cleared, or one that ships baked.
@@ -112,6 +163,7 @@ A combatant: the part of a creature (vehicle, building, ...) that fights. A hand
 
 - **`health`** `number?`: Current health. Can be set.
 - **`state`** `number?`: 0 undamaged, 1 major damage, 2 incapacitated.
+- **`invulnerable`** `boolean`: True while hits do it no harm: the game skips a hit before any damage (combat.beforeHit still runs). Can be set. Vehicles, buildings and UFOs take hits their own way, and may not honour it.
 - **`isPlayer`** `boolean`: True when this is the player's creature.
 - **`destroyed`** `boolean`: True once the game has removed the object.
 - **`kind`** `"creature" | "vehicle" | "other"`: What it belongs to: "creature", "vehicle", or "other" (a building, a ship, ...).
@@ -128,6 +180,12 @@ A creature. A handle keeps it in memory while a script holds it; when the game r
 - **`combatant`** `Combatant`: Its combatant: health and damage state.
 - **`isPlayer`** `boolean`: True when this is the player's creature.
 - **`destroyed`** `boolean`: True once the game has removed it.
+- **`animation`** `number?`: The id of the animation it plays now, or nil.
+- **`idle`** `boolean`: True while its animation is an idle one.
+- **`playAnimation()`** `(id: number) -> boolean`: Play an animation (its id; ribosome.key of its name) after the current one: true when it started, false when the game has no such animation or it already plays.
+- **`interruptAnimation()`** `(id: number) -> boolean`: Play an animation at once, cutting the current one short. True when it started.
+- **`moveTo()`** `(position: vector, speed: ("still" | "sneak" | "walk" | "run")?, stop: number?) -> boolean`: Walk (or run, ...) to a point, as the game moves creatures: "still", "sneak", "walk" (the default) or "run". It stops `stop` from the point (1 when not given). The player's own input can take over the player's creature.
+- **`push()`** `(impulse: vector) -> boolean`: Push it: the vector is added to its movement (a push of 200 moves a creature about 20 along the ground; it stays on the ground). For knockback.
 
 ### `GameObject`
 
@@ -172,9 +230,9 @@ The editor events. "enter": after an editor opens. "leave": before it closes. "p
 
 ### `RibosomeEvent`
 
-The game events scripts can handle with ribosome.on.
+The game events scripts can handle with ribosome.on. "combat.beforeHit" and "combat.afterHit": each hit, before and after it lands. "combat.death": after a hit that leaves its target incapacitated (state 2): the creature dies, the building or vehicle is destroyed. The same fields as the hit's; changes are ignored. Vehicles, buildings and UFOs take hits their own way, and don't raise these events yet.
 
-`"combat.beforeHit" | "combat.afterHit"`
+`"combat.beforeHit" | "combat.afterHit" | "combat.death"`
 
 ### `PropertyName`
 
@@ -201,6 +259,12 @@ A change of stage, for game.on("stageChanged").
 
 - **`stage`** `string?`: The new stage, or nil when the player left the game (to the galaxy screen).
 - **`previous`** `string?`: The stage before it, or nil when there was no game.
+
+### `GameMessage`
+
+A message the game sent: its id.
+
+- **`id`** `number`
 
 ### `SettingChange`
 

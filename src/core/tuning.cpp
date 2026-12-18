@@ -102,10 +102,6 @@ void* AppList()
     return list;
 }
 
-bool OnGameThread()
-{
-    return g_mainThread && GetCurrentThreadId() == g_mainThread;
-}
 
 uint32_t Fnv(const char* s, size_t n)
 {
@@ -774,6 +770,11 @@ void WriteNameTypes()
 }
 
 }  // namespace
+
+bool OnGameThread()
+{
+    return g_mainThread && GetCurrentThreadId() == g_mainThread;
+}
 
 // Each frame, on the game's thread, before the scripts' tasks: makes the changes asked for before now and undoes
 // those of mods turned off.

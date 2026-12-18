@@ -166,6 +166,9 @@ declare extern type Combatant with
     health: number?
     --- 0 undamaged, 1 major damage, 2 incapacitated.
     state: number?
+    --- True while hits do it no harm: the game skips a hit before any damage (combat.beforeHit still runs). Can be
+    --- set. Vehicles, buildings and UFOs take hits their own way, and may not honour it.
+    invulnerable: boolean
     --- True when this is the player's creature.
     isPlayer: boolean
     --- True once the game has removed the object.
@@ -193,6 +196,21 @@ declare extern type Creature with
     isPlayer: boolean
     --- True once the game has removed it.
     destroyed: boolean
+    --- The id of the animation it plays now, or nil.
+    animation: number?
+    --- True while its animation is an idle one.
+    idle: boolean
+    --- Play an animation (its id; ribosome.key of its name) after the current one: true when it started, false when
+    --- the game has no such animation or it already plays.
+    function playAnimation(self, id: number): boolean
+    --- Play an animation at once, cutting the current one short. True when it started.
+    function interruptAnimation(self, id: number): boolean
+    --- Walk (or run, ...) to a point, as the game moves creatures: "still", "sneak", "walk" (the default) or "run".
+    --- It stops `stop` from the point (1 when not given). The player's own input can take over the player's creature.
+    function moveTo(self, position: vector, speed: ("still" | "sneak" | "walk" | "run")?, stop: number?): boolean
+    --- Push it: the vector is added to its movement (a push of 200 moves a creature about 20 along the ground; it
+    --- stays on the ground). For knockback.
+    function push(self, impulse: vector): boolean
 end
 
 --- Any object in the game, from game.objects(). A handle keeps it in memory while a script holds it; when the
@@ -251,8 +269,11 @@ export type EditorEvent = {
 --- from the palette, before it is paid for.
 export type EditorEventName = "enter" | "leave" | "partFromPalette"
 
---- The game events scripts can handle with ribosome.on.
-export type RibosomeEvent = "combat.beforeHit" | "combat.afterHit"
+--- The game events scripts can handle with ribosome.on. "combat.beforeHit" and "combat.afterHit": each hit, before
+--- and after it lands. "combat.death": after a hit that leaves its target incapacitated (state 2): the creature
+--- dies, the building or vehicle is destroyed. The same fields as the hit's; changes are ignored. Vehicles, buildings
+--- and UFOs take hits their own way, and don't raise these events yet.
+export type RibosomeEvent = "combat.beforeHit" | "combat.afterHit" | "combat.death"
 
 declare ribosome: {
     --- Ribosome's version, e.g. "0.1.0".
@@ -380,6 +401,108 @@ declare game: {
     --- Every object in the game now that has a place in the world (creatures, vehicles, buildings, ...), or only
     --- those of one kind. Empty outside a game.
     objects: (kind: ("creature" | "vehicle" | "other")?) -> { GameObject },
+    --- Pause the game for this mod: it stays paused while any mod holds a pause, whatever the player clicks, until
+    --- each pause is released with resume. Mods count their own pauses; turning a mod off releases its pauses.
+    --- True when it held one.
+    pause: () -> boolean,
+    --- Release one of this mod's pauses.
+    resume: () -> (),
+    --- True while the game is paused (by the player, a cinematic, a dialog or a mod).
+    paused: () -> boolean,
+    --- The length of a day on the planet now, in seconds (the game's default is 960), or nil.
+    dayLength: () -> number?,
+    --- Make days on the planet this many seconds long: true, or false with no planet. Not saved, and the game sets
+    --- its own length again when a planet loads.
+    setDayLength: (seconds: number) -> boolean,
+}
+
+declare console: {
+    --- Run a line in the game's cheat console, as typed there (Ctrl+Shift+C): "levels -unlock", "addDNA". True
+    --- when it ran; false for a command the game doesn't have or a line it couldn't parse (the console shows why).
+    --- Logged in ribosome.log.
+    run: (line: string) -> boolean,
+}
+
+--- A message the game sent: its id.
+export type GameMessage = {
+    id: number,
+}
+
+declare messages: {
+    --- Call `handler` each time the game sends the message with this id (the game's messages are its own events:
+    --- a key press, a mission's change, a creature's death). Message ids are hashes of names: ribosome.key. A
+    --- message a script's own call sends is handled at the next frame. Returns its Connection.
+    on: (id: number, handler: (message: GameMessage) -> ()) -> Connection,
+    --- Send a message with no data, to the game and to scripts. Only for messages that carry none: a game
+    --- handler that expects data may crash.
+    send: (id: number) -> (),
+}
+
+declare audio: {
+    --- Play one of the game's sounds by name; at a position on the planet (3D), or everywhere (2D). Returns its id
+    --- (for stop), or nil when the game's sound functions weren't found. A name the game doesn't have plays nothing.
+    play: (name: string, position: vector?) -> number?,
+    --- Stop a sound play started.
+    stop: (id: number) -> (),
+    --- Stop every sound this mod started.
+    stopAll: () -> (),
+    --- A volume of the game's settings, 0 to 1: "master", "effects", "music" or "voices".
+    volume: (group: "master" | "effects" | "music" | "voices") -> number?,
+    --- Set a volume, 0 to 1. This is the player's setting (the game saves it): turning the mod off puts back the
+    --- player's own. True when set.
+    setVolume: (group: "master" | "effects" | "music" | "voices", volume: number) -> boolean,
+    --- True while the game's sound is muted.
+    muted: () -> boolean,
+    --- Mute or unmute the game's sound (the player's setting; turning the mod off puts it back). True when done.
+    mute: (on: boolean) -> boolean,
+}
+
+declare planet: {
+    --- True while a planet is loaded (creature, tribe, civilization stages, and on a planet in space).
+    loaded: () -> boolean,
+    --- The distance from the planet's centre to the ground below (or above) a position, or nil with no planet.
+    --- Positions are vectors from the planet's centre, as Creature.position.
+    radiusAt: (position: vector) -> number?,
+    --- The ground's height above sea level at a position (below sea level: negative), or nil.
+    heightAt: (position: vector) -> number?,
+    --- How deep the water is at a position (0 on land), or nil.
+    waterDepth: (position: vector) -> number?,
+    --- The distance from the planet's centre to sea level, or nil.
+    seaLevel: () -> number?,
+    --- The point on the ground in a direction from the planet's centre (any length), or nil: to put something on
+    --- the ground.
+    surface: (direction: vector) -> vector?,
+    --- Turn the planet's weather (rain, snow, clouds) on or off. True when done.
+    weather: (on: boolean) -> boolean,
+}
+
+declare space: {
+    --- The id of the player's empire, or nil.
+    playerEmpire: () -> number?,
+    --- An empire's money (by id; none: the player's), or nil.
+    money: (empire: number?) -> number?,
+    --- Set an empire's money (0 to 99,999,999). True when done.
+    setMoney: (amount: number, empire: number?) -> boolean,
+    --- Add to an empire's money (negative: take away; it stays from 0 to 99,999,999). True when done.
+    addMoney: (amount: number, empire: number?) -> boolean,
+    --- How empire a feels about empire b, -10 to 10, or nil (the game has no relationships outside its tribe,
+    --- civilization and space stages).
+    relationship: (a: number, b: number) -> number?,
+    --- True when the two empires are at war (nil: no relationships here).
+    atWar: (a: number, b: number) -> boolean?,
+    --- True when the two empires are allies (nil: no relationships here).
+    allied: (a: number, b: number) -> boolean?,
+    --- End a war between two empires; it does nothing when they aren't at war. True when the game was asked.
+    makePeace: (a: number, b: number) -> boolean,
+    --- Make two empires allies (and end any war between them). True when the game was asked.
+    makeAlliance: (a: number, b: number) -> boolean,
+}
+
+declare civ: {
+    --- The player's money in the civilization stage, or nil.
+    money: () -> number?,
+    --- Spend the player's money in the civilization stage (negative: add). True when done.
+    spend: (amount: number) -> boolean,
 }
 
 declare ui: {
