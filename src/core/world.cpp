@@ -50,6 +50,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -427,6 +428,53 @@ void StopEffect(void* e)
     Slot<void(__fastcall*)(void*, void*)>(e, fx::kRelease)(e, nullptr);
 }
 
+// An effect's float parameters (cIVisualEffect::SetFloatParams, slot 17), by the names scripts use.
+namespace fxparam {
+constexpr int kSetFloatParams = 0x44 / 4;
+struct Name {
+    const char* name;
+    int id;  // cIVisualEffect::tFloatParamType
+};
+constexpr Name kNames[] = {{"emit", 0}, {"size", 1}, {"life", 2}, {"rate", 3}, {"alpha", 4}};
+constexpr int kCount = sizeof kNames / sizeof kNames[0];
+struct Values {
+    float v[kCount] = {};
+    bool set[kCount] = {};
+    bool any() const
+    {
+        for (bool b : set)
+            if (b)
+                return true;
+        return false;
+    }
+};
+// The table at index (fields emit, size, life, rate, alpha; each 0 to 100).
+Values Check(lua_State* L, int index)
+{
+    luaL_checktype(L, index, LUA_TTABLE);
+    Values out;
+    for (int i = 0; i < kCount; ++i) {
+        lua_getfield(L, index, kNames[i].name);
+        if (!lua_isnil(L, -1)) {
+            double v = luaL_checknumber(L, -1);
+            if (!(v >= 0 && v <= 100))
+                luaL_error(L, "effect parameter %s: from 0 to 100", kNames[i].name);
+            out.v[i] = float(v);
+            out.set[i] = true;
+        }
+        lua_pop(L, 1);
+    }
+    return out;
+}
+void Apply(void* e, const Values& p)
+{
+    for (int i = 0; i < kCount; ++i)
+        if (p.set[i])
+            Slot<bool(__fastcall*)(void*, void*, int, const float*, int)>(e, kSetFloatParams)(e, nullptr, kNames[i].id,
+                                                                                              &p.v[i], 1);
+}
+}  // namespace fxparam
+
 int EffectsPlay(lua_State* L)
 {
     uint32_t id = lua_type(L, 1) == LUA_TSTRING ? Hash(lua_tostring(L, 1))
@@ -477,6 +525,22 @@ int EffectsPlay(lua_State* L)
     }
     mine.push_back(e);
     lua_pushnumber(L, double(reinterpret_cast<uintptr_t>(e)));
+    return 1;
+}
+
+// effects.params(handle, {emit, size, life, rate, alpha}): only the mod's own effects
+int EffectsParams(lua_State* L)
+{
+    uintptr_t h = uintptr_t(int64_t(luaL_checknumber(L, 1)));
+    fxparam::Values p = fxparam::Check(L, 2);
+    NeedGameThread(L, "effects.params");
+    for (void* e : g_effectsOf[ScriptMod(L)])
+        if (reinterpret_cast<uintptr_t>(e) == h) {
+            fxparam::Apply(e, p);
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    lua_pushboolean(L, 0);
     return 1;
 }
 
@@ -733,6 +797,204 @@ int PlanetWeather(lua_State* L)
     return 1;
 }
 
+// The weather manager's effects (SP::cWeatherManager, read in UpdateTerrainPhase 0x00fc3f30, UpdateEffects
+// 0x00fc5f80, UpdateStormPhase 0x00fc6950 and UpdateMapsOnTick 0x00fc7430; the same in both games). Each kind
+// has the id now in use and one per temperature phase, which UpdateTerrainPhase copies to the one in use whenever
+// the temperature changes: so a change goes to all of them. The ids come from the weather property list
+// (0x0243ad2b!0x12e95823) when a planet loads, except the warm ambient, which is built in.
+namespace weather {
+struct Kind {
+    const char* name;
+    uint32_t current;     // the id in use
+    uint32_t phases[5];   // per temperature phase (0 where the kind has fewer)
+    uint32_t running;     // the effect started from it, restarted on a change (0: none)
+};
+constexpr Kind kKinds[] = {
+    // always on around the camera: ice, cold, warm, hot, lava
+    {"ambient", 0x44, {0x60, 0x64, 0x68, 0x6c, 0x70}, 0x28},
+    // around the camera while it's inside a storm (the rain): cold, warm, hot
+    {"inStorm", 0x50, {0x54, 0x58, 0x5c}, 0x2c},
+    // the storms that roam the planet: cold, warm, hot
+    {"storm", 0x74, {0x78, 0x7c, 0x80}, 0},
+    // the storm planet.storm and the game's rain event start: cold, warm, hot
+    {"localStorm", 0x84, {0x88, 0x8c, 0x90}, 0},
+};
+constexpr uint32_t kFirst = 0x44, kLast = 0x94;  // the span saved to put back
+struct Saved {
+    uintptr_t manager = 0;
+    std::string mod;
+    uint32_t values[(kLast - kFirst) / 4] = {};
+};
+Saved g_saved;
+
+uint32_t& At(uintptr_t manager, uint32_t offset)
+{
+    return *reinterpret_cast<uint32_t*>(manager + offset);
+}
+
+// Stop the effect started from a kind, so the manager starts the new id in its place.
+void Restart(uintptr_t manager, const Kind& k)
+{
+    if (!k.running)
+        return;
+    void* e = reinterpret_cast<void*>(At(manager, k.running));
+    if (!e)
+        return;
+    At(manager, k.running) = 0;
+    StopEffect(e);
+}
+
+// A mod's parameters for the effect started from a kind (ambient, inStorm): applied each frame the effect is there,
+// so they hold when the manager starts it again.
+struct Held {
+    fxparam::Values values;
+    std::string mod;
+    void* appliedTo = nullptr;  // the effect they were last given to: once per effect the game starts
+};
+std::map<int, Held> g_params;  // by index in kKinds
+
+// The effects' app flag the manager turns on while the camera is inside a storm (UpdateStormPhase: [+0xd8] slot
+// 0x98 with (0x16, 1), and (0x16, 0) on leaving; Swarm's -appFlag): effects draw their in-storm parts with it.
+constexpr uint32_t kFlagsObject = 0xd8;
+constexpr int kSetAppFlag = 0x98 / 4;
+constexpr int kInStormFlag = 0x16;
+std::string g_stormyMod;  // the mod holding the in-storm look on everywhere ("" none)
+
+void SetInStormFlag(uintptr_t manager, bool on)
+{
+    void* flags = reinterpret_cast<void*>(At(manager, kFlagsObject));
+    if (flags)
+        Slot<void(__fastcall*)(void*, void*, int, int)>(flags, kSetAppFlag)(flags, nullptr, kInStormFlag, on);
+}
+
+void ApplyParams()
+{
+    if (!g_stormyMod.empty()) {
+        void* planet = Planet();
+        if (uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0)
+            SetInStormFlag(manager, true);
+    }
+    if (g_params.empty())
+        return;
+    void* planet = Planet();
+    uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0;
+    if (!manager)
+        return;
+    for (auto& [index, held] : g_params) {
+        void* e = reinterpret_cast<void*>(At(manager, kKinds[index].running));
+        if (e && e != held.appliedTo) {
+            fxparam::Apply(e, held.values);
+            held.appliedTo = e;
+        }
+    }
+}
+
+void PutBack()
+{
+    void* planet = Planet();
+    uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0;
+    if (g_saved.manager && manager == g_saved.manager) {
+        std::memcpy(reinterpret_cast<void*>(manager + kFirst), g_saved.values, sizeof g_saved.values);
+        for (const Kind& k : kKinds)
+            Restart(manager, k);
+    }
+    g_saved = {};
+}
+}  // namespace weather
+
+// planet.weatherParams(kind, {emit, size, life, rate, alpha} or nil): the look of the weather's ambient or in-storm
+// effect, held until changed, cleared (nil) or the mod is turned off; given to each effect the game starts there.
+int PlanetWeatherParams(lua_State* L)
+{
+    const char* kind = luaL_checkstring(L, 1);
+    int index = -1;
+    for (int i = 0; i < int(std::size(weather::kKinds)); ++i)
+        if (std::strcmp(weather::kKinds[i].name, kind) == 0 && weather::kKinds[i].running)
+            index = i;
+    if (index < 0)
+        luaL_error(L, "planet.weatherParams: the kind is \"ambient\" or \"inStorm\"");
+    NeedGameThread(L, "planet.weatherParams");
+    if (lua_isnoneornil(L, 2)) {
+        weather::g_params.erase(index);
+        return 0;
+    }
+    fxparam::Values p = fxparam::Check(L, 2);
+    weather::g_params[index] = {p, ScriptMod(L)};
+    return 0;
+}
+
+// planet.stormy(on): hold the in-storm look on everywhere (true), or give it back to the game (false).
+int PlanetStormy(lua_State* L)
+{
+    bool on = lua_toboolean(L, 1) != 0;
+    NeedGameThread(L, "planet.stormy");
+    std::string mod = ScriptMod(L);
+    if (on)
+        weather::g_stormyMod = mod;
+    else if (weather::g_stormyMod == mod) {
+        weather::g_stormyMod.clear();
+        void* planet = Planet();
+        if (uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0)
+            weather::SetInStormFlag(manager, false);
+    }
+    return 0;
+}
+
+// planet.weatherEffects(): the ids in use; planet.weatherEffects({kind = id, ...}): use those from now on.
+int PlanetWeatherEffects(lua_State* L)
+{
+    bool set = !lua_isnoneornil(L, 1);
+    if (set)
+        luaL_checktype(L, 1, LUA_TTABLE);
+    NeedGameThread(L, "planet.weatherEffects");
+    void* planet = Planet();
+    uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0;
+    if (!manager) {
+        lua_pushnil(L);
+        lua_pushstring(L, "no planet is loaded");
+        return 2;
+    }
+    if (set) {
+        for (const weather::Kind& k : weather::kKinds) {
+            lua_getfield(L, 1, k.name);
+            if (!lua_isnil(L, -1)) {
+                uint32_t id = lua_type(L, -1) == LUA_TSTRING ? Hash(lua_tostring(L, -1))
+                                                             : uint32_t(int64_t(luaL_checknumber(L, -1)));
+                if (weather::g_saved.manager != manager) {
+                    weather::PutBack();
+                    weather::g_saved.manager = manager;
+                    weather::g_saved.mod = ScriptMod(L);
+                    std::memcpy(weather::g_saved.values, reinterpret_cast<void*>(manager + weather::kFirst),
+                                sizeof weather::g_saved.values);
+                }
+                weather::At(manager, k.current) = id;
+                for (uint32_t phase : k.phases)
+                    if (phase)
+                        weather::At(manager, phase) = id;
+                weather::Restart(manager, k);
+            }
+            lua_pop(L, 1);
+        }
+    }
+    // { ambient = id, ..., phases = { ambient = {ice, cold, warm, hot, lava}, inStorm = {cold, warm, hot}, ... } }
+    lua_createtable(L, 0, 5);
+    lua_createtable(L, 0, 4);
+    for (const weather::Kind& k : weather::kKinds) {
+        lua_pushnumber(L, weather::At(manager, k.current));
+        lua_setfield(L, -3, k.name);
+        lua_createtable(L, 5, 0);
+        int n = 0;
+        for (uint32_t phase : k.phases)
+            if (phase) {
+                lua_pushnumber(L, weather::At(manager, phase));
+                lua_rawseti(L, -2, ++n);
+            }
+        lua_setfield(L, -2, k.name);
+    }
+    lua_setfield(L, -2, "phases");
+    return 1;
+}
+
 // --- empires ---------------------------------------------------------------------------------------------------
 
 constexpr uintptr_t kEmpireId = 0x84, kEmpireMoney = 0xd0;
@@ -985,6 +1247,7 @@ void WorldFrame()
         for (uint32_t id : queued)
             Emit(id);
     }
+    weather::ApplyParams();
     std::vector<std::string> forget;
     forget.swap(g_forget);
     for (const std::string& mod : forget) {
@@ -992,6 +1255,12 @@ void WorldFrame()
         for (int i = h == g_holds.end() ? 0 : h->second; i > 0; --i)
             ChangePause(mod, false);
         g_holds.erase(mod);
+        if (weather::g_saved.manager && weather::g_saved.mod == mod)
+            weather::PutBack();
+        if (weather::g_stormyMod == mod)
+            weather::g_stormyMod.clear();
+        for (auto it = weather::g_params.begin(); it != weather::g_params.end();)
+            it = it->second.mod == mod ? weather::g_params.erase(it) : std::next(it);
         auto fx = g_effectsOf.find(mod);
         if (fx != g_effectsOf.end()) {
             for (void* e : fx->second)
@@ -1048,7 +1317,10 @@ void RegisterWorld(lua_State* L)
     lua_newtable(L);
     SetFields(L, {{"loaded", PlanetLoaded}, {"radiusAt", PlanetRadiusAt}, {"heightAt", PlanetHeightAt},
                   {"waterDepth", PlanetWaterDepth}, {"seaLevel", PlanetSeaLevel}, {"surface", PlanetSurface},
-                  {"weather", PlanetWeather}, {"storm", PlanetStorm}});
+                  {"weather", PlanetWeather}, {"storm", PlanetStorm},
+                  {"weatherEffects", PlanetWeatherEffects},
+                  {"weatherParams", PlanetWeatherParams},
+                  {"stormy", PlanetStormy}});
     lua_setglobal(L, "planet");
     lua_newtable(L);
     SetFields(L, {{"playerEmpire", SpacePlayerEmpire}, {"empires", SpaceEmpires}, {"money", SpaceMoney}, {"setMoney", SpaceSetMoney},
@@ -1060,7 +1332,7 @@ void RegisterWorld(lua_State* L)
     SetFields(L, {{"money", CivMoney}, {"spend", CivSpend}});
     lua_setglobal(L, "civ");
     lua_newtable(L);
-    SetFields(L, {{"play", EffectsPlay}, {"stop", EffectsStop}});
+    SetFields(L, {{"play", EffectsPlay}, {"stop", EffectsStop}, {"params", EffectsParams}});
     lua_setglobal(L, "effects");
 }
 

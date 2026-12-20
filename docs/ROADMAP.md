@@ -213,6 +213,14 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       mode: but only when the registry names the expansion (`SPORE_EP1`, see install.md). Seen 2026-12-20 in
       Galactic Adventures' creature stage: rainfall around the player 3 s and 20 s after the call; snowfall
       started, not judged on screen; a made-up id is refused
+- [x] Weather's effects (2026-12-20): `planet.weatherEffects` reads and sets the weather manager's effect ids (the
+      always-on ambient, the in-storm loop box, roaming and local storms; the id in use and each temperature's),
+      restarting the ambient and in-storm ones; `planet.weatherParams` holds float parameters (emit, size, life,
+      rate, alpha: SetFloatParams, slot 17) on them; `planet.stormy` holds app flag 0x16 (in a storm) on. Seen in
+      Galactic Adventures' creature stage on a warm planet: the cold in-storm snow as ambient and in-storm effect,
+      3x emit, 1.5x size, flag held, five cold storms: snow falling and landing 22 s and 52 s in. Emit 8 with rate 8
+      closed the game at once (no report). The planet had no roaming storms (their id 0); setting one is
+      untested on screen
 - [x] Empires: `space.empires()` (every empire's id, from the star manager's map at +0x150), `space.money`,
       `setMoney`, `addMoney`; `space.relationship`, `atWar`, `allied`, `makeAlliance`, `makeWar`, `makePeace`. Seen
       in a new space-stage game (2026-12-20): 2,120 empires; with one of them, alliance (allied), war (at war, the

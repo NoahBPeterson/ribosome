@@ -464,6 +464,23 @@ declare audio: {
     mute: (on: boolean) -> boolean,
 }
 
+--- An effect's look, each a scale from 0 to 100 (1 as the effect is made): `emit` strength (how many particles),
+--- particle `size`, particle `life`, emit `rate`, `alpha` (opacity).
+type EffectParams = { emit: number?, size: number?, life: number?, rate: number?, alpha: number? }
+type WeatherEffects = {
+    ambient: (number | string)?,
+    inStorm: (number | string)?,
+    storm: (number | string)?,
+    localStorm: (number | string)?,
+}
+type WeatherEffectIds = {
+    ambient: number,
+    inStorm: number,
+    storm: number,
+    localStorm: number,
+    phases: { ambient: { number }, inStorm: { number }, storm: { number }, localStorm: { number } },
+}
+
 declare planet: {
     --- True while a planet is loaded (creature, tribe, civilization stages, and on a planet in space).
     loaded: () -> boolean,
@@ -486,6 +503,20 @@ declare planet: {
     --- given; the game's own rain storms last 90): the storm the game's random rain event brings. False and why when
     --- there's none: the game shows storms only with Effects set to High, on planets with an atmosphere.
     storm: (position: vector, seconds: number?) -> (boolean, string?),
+    --- The weather's effects: with no argument, the ids in use. With a table, use those effects from now on, on
+    --- this planet: `ambient` (always on around the camera), `inStorm` (around the camera inside a storm: the
+    --- rain), `storm` (the storms that roam the planet), `localStorm` (the one `storm` and the rain event start); an
+    --- id or a name. Each goes to every temperature the planet can have. The ambient and in-storm effects restart
+    --- at once; storms already going keep theirs. Put back when the mod is turned off. `phases` lists, for each
+    --- kind, its id per temperature: ambient ice, cold, warm, hot, lava; the others cold, warm, hot.
+    weatherEffects: (effects: WeatherEffects?) -> (WeatherEffectIds?, string?),
+    --- How the weather's ambient or in-storm effect looks, held until changed, cleared (nil) or the mod is turned
+    --- off, also when the game starts the effect again: `emit` how many particles, `size`, `life`, `rate` and `alpha`
+    --- (each a scale, 1 as the effect is made; the game sets `alpha` to the planet's atmosphere, 0 to 1).
+    weatherParams: (kind: "ambient" | "inStorm", params: EffectParams?) -> (),
+    --- Hold the weather's in-storm look on everywhere (true), as if the camera were inside a storm, or give it
+    --- back to the game (false). The game's effects draw their storm parts (rain, snow) only while it's on.
+    stormy: (on: boolean) -> (),
 }
 
 declare space: {
@@ -523,6 +554,8 @@ declare effects: {
     play: (effect: number | string, position: vector?, scale: number?) -> (number?, string?),
     --- Stop an effect this mod started. True when it was one.
     stop: (handle: number) -> boolean,
+    --- Change how one of the mod's effects looks (see `EffectParams`): true, or false when it isn't one of them.
+    params: (handle: number, params: EffectParams) -> boolean,
 }
 
 declare civ: {

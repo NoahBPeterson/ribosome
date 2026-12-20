@@ -109,6 +109,9 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`planet.surface`** `(direction: vector) -> vector?`: The point on the ground in a direction from the planet's centre (any length), or nil: to put something on the ground.
 - **`planet.weather`** `(on: boolean) -> boolean`: Stop the planet's weather effects (false): a storm stops at once. True lets them run again; it doesn't bring back a storm already stopped. True when done.
 - **`planet.storm`** `(position: vector, seconds: number?) -> (boolean, string?)`: Start a thunderstorm at a point on the planet (a creature's position, say) for that many seconds (90 when not given; the game's own rain storms last 90): the storm the game's random rain event brings. False and why when there's none: the game shows storms only with Effects set to High, on planets with an atmosphere.
+- **`planet.weatherEffects`** `(effects: WeatherEffects?) -> (WeatherEffectIds?, string?)`: The weather's effects: with no argument, the ids in use. With a table, use those effects from now on, on this planet: `ambient` (always on around the camera), `inStorm` (around the camera inside a storm: the rain), `storm` (the storms that roam the planet), `localStorm` (the one `storm` and the rain event start); an id or a name. Each goes to every temperature the planet can have. The ambient and in-storm effects restart at once; storms already going keep theirs. Put back when the mod is turned off. `phases` lists, for each kind, its id per temperature: ambient ice, cold, warm, hot, lava; the others cold, warm, hot.
+- **`planet.weatherParams`** `(kind: "ambient" | "inStorm", params: EffectParams?) -> ()`: How the weather's ambient or in-storm effect looks, held until changed, cleared (nil) or the mod is turned off, also when the game starts the effect again: `emit` how many particles, `size`, `life`, `rate` and `alpha` (each a scale, 1 as the effect is made; the game sets `alpha` to the planet's atmosphere, 0 to 1).
+- **`planet.stormy`** `(on: boolean) -> ()`: Hold the weather's in-storm look on everywhere (true), as if the camera were inside a storm, or give it back to the game (false). The game's effects draw their storm parts (rain, snow) only while it's on.
 
 ### `space`
 
@@ -143,6 +146,7 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 
 - **`effects.play`** `(effect: number | string, position: vector?, scale: number?) -> (number?, string?)`: Play one of the game's visual effects (its id, or its name, hashed as the game does), at a point on the planet (up away from its centre) or, without one, where the effect itself places it; scale 1 when not given. A handle for effects.stop, or nil and why when the game has no such effect. A mod's effects stop when it's turned off.
 - **`effects.stop`** `(handle: number) -> boolean`: Stop an effect this mod started. True when it was one.
+- **`effects.params`** `(handle: number, params: EffectParams) -> boolean`: Change how one of the mod's effects looks (see `EffectParams`): true, or false when it isn't one of them.
 
 ### `planets`
 
