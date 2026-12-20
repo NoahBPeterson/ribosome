@@ -43,6 +43,9 @@
 // second) is read, deleted and run, step by step as drive.txt is; a failed step there is logged ("drive: request
 // FAILED ...") and doesn't end the game. A game started once can so be steered for the rest of its run.
 //
+// While a drive runs, the game opens nothing outside itself: a click that lands on one of its links (Register,
+// spore.com pages) would start the machine's web browser, so ShellExecuteW is refused and logged.
+//
 // Each step is logged ("drive: 3/9 click 0.5 0.62"). A wait that runs out logs "drive: FAILED ...", saves the
 // screen as <home>\drive\failed.png and ends the game; the last line is "drive: done" or "drive: FAILED ...", which tools/drive.sh waits for. Input goes through
 // SendInput, as if from the mouse and keyboard, so the game must be the foreground window in the signed-in
@@ -757,8 +760,8 @@ HWND WINAPI DriveActiveWindow()
     return g_inputWindow ? g_inputWindow : GameWindow();
 }
 
-// Replace the exe's import of user32!name with fn; returns the original, or nullptr if it doesn't import it.
-void* PatchUser32Import(const char* name, void* fn)
+// Replace the exe's import of dll!name with fn; returns the original, or nullptr if it doesn't import it.
+void* PatchImport(const char* dll, const char* name, void* fn)
 {
     auto* base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
     auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
@@ -766,7 +769,7 @@ void* PatchUser32Import(const char* name, void* fn)
     if (!dir.VirtualAddress)
         return nullptr;
     for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); d->Name; ++d) {
-        if (lstrcmpiA(reinterpret_cast<const char*>(base + d->Name), "user32.dll") != 0 || !d->OriginalFirstThunk)
+        if (lstrcmpiA(reinterpret_cast<const char*>(base + d->Name), dll) != 0 || !d->OriginalFirstThunk)
             continue;
         auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->OriginalFirstThunk);
         auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->FirstThunk);
@@ -786,6 +789,24 @@ void* PatchUser32Import(const char* name, void* fn)
         }
     }
     return nullptr;
+}
+
+void* PatchUser32Import(const char* name, void* fn)
+{
+    return PatchImport("user32.dll", name, fn);
+}
+
+// A drive clicks buttons by their place and ID, and a click that lands somewhere unexpected can hit one of the
+// game's links (Register, the Sporepedia's pages on spore.com), which open a web browser on the machine. While a
+// drive runs, the game opens nothing outside itself: ShellExecuteW is refused and logged.
+HINSTANCE WINAPI DriveShellExecuteW(HWND, LPCWSTR, LPCWSTR file, LPCWSTR params, LPCWSTR, INT)
+{
+    char what[512];
+    WideCharToMultiByte(CP_UTF8, 0, file ? file : L"", -1, what, sizeof what, nullptr, nullptr);
+    char args[256];
+    WideCharToMultiByte(CP_UTF8, 0, params ? params : L"", -1, args, sizeof args, nullptr, nullptr);
+    Log("drive: refused to open \"%s\"%s%s: a drive opens nothing outside the game", what, *args ? " " : "", args);
+    return reinterpret_cast<HINSTANCE>(5);  // SE_ERR_ACCESSDENIED
 }
 
 void PatchWineInput()
@@ -850,6 +871,8 @@ void StartDrive(const GameBuild& build)
     if (play)
         steps->erase(steps->begin());
     Log("drive: %u steps from drive.txt%s", unsigned(steps->size()), play ? "; someone plays" : "");
+    if (!PatchImport("shell32.dll", "ShellExecuteW", reinterpret_cast<void*>(DriveShellExecuteW)))
+        Log("drive: the game doesn't import ShellExecuteW; links it opens aren't blocked");
     if (OnWine()) {
         if (play) {
             // the real keys stay, and the drive's count as held too; the mouse is the player's

@@ -486,6 +486,8 @@ declare planet: {
 declare space: {
     --- The id of the player's empire, or nil.
     playerEmpire: () -> number?,
+    --- Every empire's id (the player's too), from the game's own list; empty outside a game with empires.
+    empires: () -> { number },
     --- An empire's money (by id; none: the player's), or nil.
     money: (empire: number?) -> number?,
     --- Set an empire's money (0 to 99,999,999). True when done.
@@ -503,6 +505,9 @@ declare space: {
     makePeace: (a: number, b: number) -> boolean,
     --- Make two empires allies (and end any war between them). True when the game was asked.
     makeAlliance: (a: number, b: number) -> boolean,
+    --- Start a war between two empires (ending any alliance); it does nothing when they're already at war. True
+    --- when the game was asked.
+    makeWar: (a: number, b: number) -> boolean,
 }
 
 declare civ: {

@@ -183,6 +183,31 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       values reach `settings.get` and `settings.on("changed", fn)`. Seen in the game (2026-11-27): an option change
       reached "Never die" at once, Hotkey test turned off, Editor test turned on and its handler ran before Order
       test's (load order kept for a mod loaded later)
+- [x] Tuning: `tuning.get`, `set`, `reset`, `list` on the app properties or any `.prop` list
+      (`"GROUP!INSTANCE"`), undone when the mod is turned off; changes in a mod's first lines apply before the main
+      menu. Names from the game's own definition files (4,263, read from `Data\PatchData.package` on disk), so
+      names map to the right ids; `tuning.property.` completes them in an editor, with descriptions for 347 from
+      `data/property-docs.tsv`. `ribosome.key` and `ribosome.nameOf`. Seen in Spore and Galactic Adventures
+      (2026-12-19)
+- [x] Console and messages: `console.run(line)`, `messages.on(id, fn)`, `messages.send(id)`
+- [x] Pause and time: `game.pause`, `resume`, `paused`, `dayLength`, `setDayLength`
+- [x] Creature control: `creature:moveTo`, `push`, `playAnimation`, `interruptAnimation`, `animation`, `idle`;
+      `combatant.invulnerable`
+- [x] Civilization money: `civ.money`, `civ.spend` (2026-12-20: 3000, spend 25, then 2975)
+- [x] Volumes and mute: `audio.volume`, `setVolume`, `muted`, `mute`, `stopAll`
+- [x] Planet queries: `planet.heightAt`, `radiusAt`, `waterDepth`, `seaLevel`, `surface`
+- [~] Deaths: `ribosome.on("combat.death", fn)`. Not yet seen in the game: a test drive couldn't start a fight
+      (2026-12-20; clicking a creature and the bite key did nothing in the creature stage's opening)
+- [~] Sounds: `audio.play(name, position)`, `audio.stop`. The game starts the sound (an id back) and stops it;
+      not yet heard, since test drives run with `-noAudio`
+- [~] Weather: `planet.weather(on)`. On a creature-stage planet without rain, the specks blowing across the sky
+      mostly went with the weather off and came back with it on; not yet seen on a planet with rain or storms
+- [x] Empires: `space.empires()` (every empire's id, from the star manager's map at +0x150), `space.money`,
+      `setMoney`, `addMoney`; `space.relationship`, `atWar`, `allied`, `makeAlliance`, `makeWar`, `makePeace`. Seen
+      in a new space-stage game (2026-12-20): 2,120 empires; with one of them, alliance (allied), war (at war, the
+      alliance ended, relationship -5) and peace (no longer at war). Between two AI empires, `makeWar` set their
+      relationship to -5 but `atWar` still said false: how the game keeps wars between AI empires isn't known yet
+- [ ] "Won't work without Ribosome" mark on saves made with mods that change them
 - [~] Conflict handling between mods (issue #1): ordering and claims done (milestone 2); shared services and a
       patch registry wait for native plugins
 
@@ -249,6 +274,9 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       isn't public)
 - [x] Generated script API documentation: `docs/api.md`, from `types/ribosome.d.luau` by `tools/gen_api_docs.py`
       (CI fails when it is out of date)
+- [x] Drives open nothing outside the game: while one runs, the game's `ShellExecuteW` is refused and logged, so a
+      click that lands on a link (Register, spore.com pages) can't start the machine's web browser (2026-12-20,
+      after a drive opened spore.com)
 - [ ] Example mods
 
 ## Milestone 6: ports of existing mods
@@ -339,12 +367,19 @@ with a ranked list of APIs to build next.
 | `task` | `wait`, `spawn`, `delay`; a CPU budget per call | done |
 | `input` | `input.bind("Ctrl+Shift+H", fn)`: hotkeys the player can rebind in the Mods tab | done |
 | `ui` | `ui.message`: a notice for the player | done; more of the interface planned |
-| `editor` | `editor.on("enter" \| "leave" \| "partFromPalette")` | done; more editor events planned |
+| `editor` | `editor.on("enter" \| "leave" \| "partFromPalette")`, `editor.open`, buttons | done; editor rules, costs and part events next |
 | `settings` | the mod's options from the Mods tab, `settings.on("changed")` | done |
 | `storage` | per-mod saved data: `storage.get` / `storage.set` | done |
 | `plugins` | functions native plugins add for scripts | done |
 | `planets` | `planets.populate`: the plants and creatures planets get in the creature stage; `planets.mine()` | done |
-| more of the game | pause and game time, creatures' parts and abilities, tribes, cities, space | planned; generated bindings after 0.1 |
+| `tuning` | the game's property lists by name or id, with names and descriptions in an editor | done |
+| `console`, `messages` | cheat console lines; the game's messages, received and sent | done |
+| `game` (time) | `pause`, `resume`, `paused`, `dayLength`, `setDayLength` | done |
+| `audio` | `play`, `stop`, `stopAll`, volumes and mute | done; sounds not yet heard |
+| `planet` | ground, sea and surface queries; `weather` | done; weather not yet seen |
+| `space`, `civ` | the list of empires, their money, relationships, war, peace and alliances; civilization money | done; wars between AI empires not read yet |
+| `creations` | the player's creations: list, export, bake | done |
+| more of the game | missions, game options, Cell stage, cameras, lighting, UFO, packs; tribes and cities | planned ([research](research/README.md) ranks them) |
 
 ## Work this needs from the decompilation
 

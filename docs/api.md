@@ -112,6 +112,7 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 ### `space`
 
 - **`space.playerEmpire`** `() -> number?`: The id of the player's empire, or nil.
+- **`space.empires`** `() -> { number }`: Every empire's id (the player's too), from the game's own list; empty outside a game with empires.
 - **`space.money`** `(empire: number?) -> number?`: An empire's money (by id; none: the player's), or nil.
 - **`space.setMoney`** `(amount: number, empire: number?) -> boolean`: Set an empire's money (0 to 99,999,999). True when done.
 - **`space.addMoney`** `(amount: number, empire: number?) -> boolean`: Add to an empire's money (negative: take away; it stays from 0 to 99,999,999). True when done.
@@ -120,6 +121,7 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`space.allied`** `(a: number, b: number) -> boolean?`: True when the two empires are allies (nil: no relationships here).
 - **`space.makePeace`** `(a: number, b: number) -> boolean`: End a war between two empires; it does nothing when they aren't at war. True when the game was asked.
 - **`space.makeAlliance`** `(a: number, b: number) -> boolean`: Make two empires allies (and end any war between them). True when the game was asked.
+- **`space.makeWar`** `(a: number, b: number) -> boolean`: Start a war between two empires (ending any alliance); it does nothing when they're already at war. True when the game was asked.
 
 ### `civ`
 

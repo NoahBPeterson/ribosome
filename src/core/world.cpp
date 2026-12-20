@@ -10,7 +10,8 @@
 //   planet.loaded() / planet.radiusAt(pos) / planet.heightAt(pos) / planet.waterDepth(pos) / planet.seaLevel()
 //   planet.surface(dir) / planet.weather(on)
 //   space.playerEmpire() / space.money(id?) / space.setMoney(n, id?) / space.addMoney(n, id?)
-//   space.relationship(a, b) / space.atWar(a, b) / space.allied(a, b) / space.makePeace(a, b) / space.makeAlliance(a, b)
+//   space.empires()
+//   space.relationship(a, b) / space.atWar(a, b) / space.allied(a, b) / space.makePeace(a, b) / space.makeAlliance(a, b) / space.makeWar(a, b)
 //   civ.money() / civ.spend(amount)
 //
 // Read from the shipped code (Spore addresses; Galactic Adventures' come from data/functions.tsv by name):
@@ -37,7 +38,7 @@
 //     id at +0x84 and money (an int, 0 to 99,999,999) at +0xd0; DeltaEmpireMoney and SetEmpireMoney clamp it.
 //     SP::GameRelationshipManager() (0x00b3d2c0): the relationship manager of the current game, or 0;
 //     GetRelationship(idA, idB, 0) (a float, -10 to 10), IsAtWar and IsAllied (empire pointers), StartPeace (only
-//     between empires at war) and StartAlliance.
+//     between empires at war), StartAlliance and StartWar (empire pointers, the second 0 for the player).
 //   The player's city game: SP::NounManager()'s GetPlayerCivilization(); cCivilization::GetMoney (a float) and
 //     SpendMoney(float).
 // Nothing here is cached between calls but the functions' addresses: each call asks for the game's objects again.
@@ -571,7 +572,7 @@ int PlanetWeather(lua_State* L)
 
 constexpr uintptr_t kEmpireId = 0x84, kEmpireMoney = 0xd0;
 uintptr_t g_playerEmpire = 0, g_starManager = 0, g_empireById = 0, g_deltaMoney = 0, g_setMoney = 0,
-          g_relationships = 0, g_getRelationship = 0, g_atWar = 0, g_allied = 0, g_peace = 0, g_alliance = 0;
+          g_relationships = 0, g_getRelationship = 0, g_atWar = 0, g_allied = 0, g_peace = 0, g_alliance = 0, g_war = 0;
 
 void* PlayerEmpire()
 {
@@ -598,6 +599,49 @@ int SpacePlayerEmpire(lua_State* L)
         lua_pushnumber(L, id);
     else
         lua_pushnil(L);
+    return 1;
+}
+
+// Every empire's id, from the star manager's map of them: an eastl::map<uint32_t, AutoRefCount<cEmpire>> at +0x150,
+// its anchor node at +0x154 (root at +0x15c, size at +0x164); a node's key at +0x10 and empire at +0x14. The same
+// offsets are in GetEmpireByID's shipped code in both games (lea ecx, [esi+0x150]; add esi, 0x154; [eax+0x14]), and
+// using that function's address (checked by its fingerprint) ties them to the build. Each empire's own id (+0x84)
+// must match its key.
+int SpaceEmpires(lua_State* L)
+{
+    NeedGameThread(L, "space.empires");
+    lua_newtable(L);
+    void* stars = Singleton(g_starManager, "SP::StarManager");
+    if (!stars || !Get<void*(__fastcall*)(void*, void*, uint32_t)>(g_empireById, "SP::cStarManager::GetEmpireByID"))
+        return 1;
+    uintptr_t base = reinterpret_cast<uintptr_t>(stars), anchor = base + 0x154, root = 0;
+    uint32_t size = 0;
+    if (!ReadMem(anchor + 8, &root, 4) || !ReadMem(anchor + 0x10, &size, 4) || size > 100000)
+        return 1;
+    std::vector<uintptr_t> stack;
+    int n = 0;
+    uintptr_t node = root;
+    for (uint32_t steps = 0; (node && node != anchor) || !stack.empty(); ++steps) {
+        if (steps > 2 * size + 2)  // a damaged tree: stop rather than loop
+            break;
+        if (node && node != anchor) {
+            stack.push_back(node);
+            if (!ReadMem(node + 4, &node, 4))  // left
+                break;
+            continue;
+        }
+        node = stack.back();
+        stack.pop_back();
+        uint32_t key = 0, id = 0;
+        uintptr_t empire = 0;
+        if (ReadMem(node + 0x10, &key, 4) && ReadMem(node + 0x14, &empire, 4) && empire &&
+            ReadMem(empire + kEmpireId, &id, 4) && id == key) {
+            lua_pushnumber(L, key);
+            lua_rawseti(L, -2, ++n);
+        }
+        if (!ReadMem(node, &node, 4))  // right
+            break;
+    }
     return 1;
 }
 
@@ -693,6 +737,12 @@ int SpaceMake(lua_State* L, const char* fn, uintptr_t& cache, const char* name)
 int SpaceMakePeace(lua_State* L)
 {
     return SpaceMake(L, "space.makePeace", g_peace, "SP::cRelationshipManager::StartPeace");
+}
+
+// StartWar(a, b): does nothing when they're already at war; a war with the player tells the player
+int SpaceMakeWar(lua_State* L)
+{
+    return SpaceMake(L, "space.makeWar", g_war, "SP::cRelationshipManager::StartWar");
 }
 
 int SpaceMakeAlliance(lua_State* L)
@@ -830,9 +880,10 @@ void RegisterWorld(lua_State* L)
                   {"weather", PlanetWeather}});
     lua_setglobal(L, "planet");
     lua_newtable(L);
-    SetFields(L, {{"playerEmpire", SpacePlayerEmpire}, {"money", SpaceMoney}, {"setMoney", SpaceSetMoney},
+    SetFields(L, {{"playerEmpire", SpacePlayerEmpire}, {"empires", SpaceEmpires}, {"money", SpaceMoney}, {"setMoney", SpaceSetMoney},
                   {"addMoney", SpaceAddMoney}, {"relationship", SpaceRelationship}, {"atWar", SpaceAtWar},
-                  {"allied", SpaceAllied}, {"makePeace", SpaceMakePeace}, {"makeAlliance", SpaceMakeAlliance}});
+                  {"allied", SpaceAllied}, {"makePeace", SpaceMakePeace}, {"makeAlliance", SpaceMakeAlliance},
+                  {"makeWar", SpaceMakeWar}});
     lua_setglobal(L, "space");
     lua_newtable(L);
     SetFields(L, {{"money", CivMoney}, {"spend", CivSpend}});
