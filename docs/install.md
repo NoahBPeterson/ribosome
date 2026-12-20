@@ -52,5 +52,19 @@ usual size. Without Ribosome, High Resolution Mode makes Spore's window half its
 game reads its registry strings with a length bug that Windows happens to survive. Ribosome fixes it as it loads,
 so with Ribosome installed the error is gone.
 
+**Galactic Adventures without its adventures.** If the Create menu has no Create Adventure and the galaxy has no
+Captain Outfitter, the game runs without the expansion's data: Steam didn't write the expansion's registry key
+in the bottle or prefix (seen under CrossOver, which had only `SPORE`). Add it as Steam's
+`EP1InstallScript.vdf` would, with `DataDir` pointing at the game's `DataEP1` folder:
+
+```
+wine --bottle <bottle> reg add 'HKLM\SOFTWARE\Electronic Arts\SPORE_EP1' /v AddOnID /t REG_DWORD /d 2 /f /reg:32
+wine --bottle <bottle> reg add 'HKLM\SOFTWARE\Electronic Arts\SPORE_EP1' /v PackID /t REG_DWORD /d 0x07a7f786 /f /reg:32
+wine --bottle <bottle> reg add 'HKLM\SOFTWARE\Electronic Arts\SPORE_EP1' /v DataDir /d 'C:\Program Files (x86)\Steam\steamapps\common\spore 24720\DataEP1\\' /f /reg:32
+```
+
+(The last `\\` keeps the closing quote from being escaped.) Without it, scripts can't play the expansion's effects
+either: `effects.play` says the game has no rainfall.
+
 Tested: Spore and Galactic Adventures (Steam) under CrossOver 26.3 on macOS, Galactic Adventures (GOG) on
 Windows 11, and Spore (GOG) under Wine 11.16 on macOS.

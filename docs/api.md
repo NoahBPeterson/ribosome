@@ -139,6 +139,11 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`creations.baking`** `(id: number) -> (boolean, string?)`: True until the bake that bake(id) queued has written a new model (at most 120 s); then false, and why when no new model came.
 - **`creations.bakeEditing`** `() -> (number?, string?)`: Bake what the editor shows now, unsaved edits included, as a temporary copy (the player's creation isn't touched): the copy's id (wait until baking(id) is false, then export it), or nil and why not.
 
+### `effects`
+
+- **`effects.play`** `(effect: number | string, position: vector?, scale: number?) -> (number?, string?)`: Play one of the game's visual effects (its id, or its name, hashed as the game does), at a point on the planet (up away from its centre) or, without one, where the effect itself places it; scale 1 when not given. A handle for effects.stop, or nil and why when the game has no such effect. A mod's effects stop when it's turned off.
+- **`effects.stop`** `(handle: number) -> boolean`: Stop an effect this mod started. True when it was one.
+
 ### `planets`
 
 - **`planets.populate`** `(choice: { plants: ("mine" | { number })?, creatures: ("mine" | { number })?, fruit: ("needed" | "any")? }?) -> ()`: Choose the plants and creatures the game puts on planets it sets up for the creature stage from now on. `plants` and `creatures`: "mine" (the player's own creations, from their EditorSaves.package; Sporepedia downloads aren't theirs), a list of creation ids, or nil for the game's own choice. Only the game's picks that one of them fits are changed: each plant the game picks of a size (small, medium, large) the chosen plants have becomes one of them, and each creature role (diet, size, ...) a chosen creature fits gets that creature. A planet already set up keeps its species. The last call wins; nil (or no argument) is the game's choice again, as is turning the calling mod off. Example: planets.populate({ plants = "mine" }). `fruit`: "needed" (the default) leaves out small and medium plants creatures can't eat from (fewer than 3 fruit; on a small plant, fewer than 3 within reach; or one underground; the rules of `editor.checkPlantFruit`); "any" takes them too.

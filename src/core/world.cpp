@@ -394,6 +394,109 @@ int AudioStopAll(lua_State* L)
     return 0;
 }
 
+// --- effects -----------------------------------------------------------------------------------------------------
+// SP::EffectsManager() (cdecl): its slot 0x2c creates an effect by id, (id, 0, IVisualEffect** out) -> bool, as the
+// placed-effect loader does (0x00f0d8b0). It finds only effects in the directories loaded at startup: Galactic
+// Adventures' (rain, snow, ash, aurora, fog and more) only when the registry names the expansion (see docs/install).
+// An effect: +0x04 release, +0x08 start(0), +0x0c stop(0), +0x10 running,
+// +0x14 set transform. The transform (0x38 bytes): flags
+// (2: rotation set, 4: position set), a change count, position, scale, a 3x3 rotation.
+struct EffectTransform {
+    uint16_t flags, changes;
+    float pos[3];
+    float scale;
+    float rot[9];
+};
+namespace fx {
+// SP::EffectsManager's vtable: Create (slot 0x2c)
+constexpr int kCreate = 0x2c / 4;
+// an effect's vtable: Release (0x04), Start (0x08), Stop (0x0c), SetTransform (0x14, as CPlaceableEffect places
+// its effect: Spore 0x00f0dedc)
+constexpr int kRelease = 0x04 / 4, kStart = 0x08 / 4, kStop = 0x0c / 4, kSetTransform = 0x14 / 4;
+// EffectTransform::flags
+constexpr uint16_t kRotationSet = 2, kPositionSet = 4;
+// the most effects one mod keeps; past it, its oldest stops
+constexpr size_t kMaxPerMod = 256;
+}  // namespace fx
+uintptr_t g_effects = 0;
+std::map<std::string, std::vector<void*>> g_effectsOf;  // the effects each mod started (one reference each)
+
+void StopEffect(void* e)
+{
+    Slot<void(__fastcall*)(void*, void*, int)>(e, fx::kStop)(e, nullptr, 0);
+    Slot<void(__fastcall*)(void*, void*)>(e, fx::kRelease)(e, nullptr);
+}
+
+int EffectsPlay(lua_State* L)
+{
+    uint32_t id = lua_type(L, 1) == LUA_TSTRING ? Hash(lua_tostring(L, 1))
+                                                : uint32_t(int64_t(luaL_checknumber(L, 1)));
+    bool placed = !lua_isnoneornil(L, 2);
+    Vec3 p = placed ? CheckVec(L, 2) : Vec3{0, 0, 0};
+    double scale = luaL_optnumber(L, 3, 1);
+    NeedGameThread(L, "effects.play");
+    void* manager = Singleton(g_effects, "SP::EffectsManager");
+    void* e = nullptr;
+    if (!manager || !Slot<bool(__fastcall*)(void*, void*, uint32_t, uint32_t, void**)>(manager, fx::kCreate)(manager, nullptr,
+                                                                                                      id, 0, &e) ||
+        !e) {
+        lua_pushnil(L);
+        lua_pushfstring(L, "the game has no effect 0x%08x", id);
+        return 2;
+    }
+    EffectTransform t = {};
+    t.scale = float(scale);
+    t.rot[0] = t.rot[4] = t.rot[8] = 1;
+    if (placed) {
+        t.flags = fx::kPositionSet | fx::kRotationSet;
+        t.changes = 1;
+        t.pos[0] = p.x, t.pos[1] = p.y, t.pos[2] = p.z;
+        // up (the effect's z) away from the planet's centre; x and y any two directions square to it
+        float n = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+        if (n > 0) {
+            float u[3] = {p.x / n, p.y / n, p.z / n};
+            float a[3] = {std::fabs(u[0]) < 0.9f ? 1.f : 0.f, std::fabs(u[0]) < 0.9f ? 0.f : 1.f, 0};
+            float x[3] = {a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]};
+            float xn = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+            for (float& c : x)
+                c /= xn;
+            float y[3] = {u[1] * x[2] - u[2] * x[1], u[2] * x[0] - u[0] * x[2], u[0] * x[1] - u[1] * x[0]};
+            for (int i = 0; i < 3; ++i) {  // columns: the effect's x, y and z axes
+                t.rot[i * 3 + 0] = x[i];
+                t.rot[i * 3 + 1] = y[i];
+                t.rot[i * 3 + 2] = u[i];
+            }
+        }
+        Slot<void(__fastcall*)(void*, void*, const EffectTransform*)>(e, fx::kSetTransform)(e, nullptr, &t);
+    }
+    Slot<bool(__fastcall*)(void*, void*, int)>(e, fx::kStart)(e, nullptr, 0);
+    std::vector<void*>& mine = g_effectsOf[ScriptMod(L)];
+    if (mine.size() >= fx::kMaxPerMod) {
+        StopEffect(mine.front());
+        mine.erase(mine.begin());
+    }
+    mine.push_back(e);
+    lua_pushnumber(L, double(reinterpret_cast<uintptr_t>(e)));
+    return 1;
+}
+
+// effects.stop(handle): only the mod's own effects
+int EffectsStop(lua_State* L)
+{
+    uintptr_t h = uintptr_t(int64_t(luaL_checknumber(L, 1)));
+    NeedGameThread(L, "effects.stop");
+    std::vector<void*>& mine = g_effectsOf[ScriptMod(L)];
+    for (auto it = mine.begin(); it != mine.end(); ++it)
+        if (reinterpret_cast<uintptr_t>(*it) == h) {
+            StopEffect(*it);
+            mine.erase(it);
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
 int AudioVolume(lua_State* L)
 {
     uint32_t key = VolumeKey(L, 1);
@@ -889,6 +992,12 @@ void WorldFrame()
         for (int i = h == g_holds.end() ? 0 : h->second; i > 0; --i)
             ChangePause(mod, false);
         g_holds.erase(mod);
+        auto fx = g_effectsOf.find(mod);
+        if (fx != g_effectsOf.end()) {
+            for (void* e : fx->second)
+                StopEffect(e);
+            g_effectsOf.erase(fx);
+        }
         auto s = g_sounds.find(mod);
         if (s != g_sounds.end()) {
             for (uint32_t id : s->second)
@@ -950,6 +1059,9 @@ void RegisterWorld(lua_State* L)
     lua_newtable(L);
     SetFields(L, {{"money", CivMoney}, {"spend", CivSpend}});
     lua_setglobal(L, "civ");
+    lua_newtable(L);
+    SetFields(L, {{"play", EffectsPlay}, {"stop", EffectsStop}});
+    lua_setglobal(L, "effects");
 }
 
 }  // namespace ribosome

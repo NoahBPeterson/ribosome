@@ -206,9 +206,13 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       on planets with an atmosphere (the weather manager's storm count, +0x160). Seen 2026-12-20: rain around the
       player 12 s and 24 s after the call. `planet.weather(false)` stopped it at once; `planet.weather(true)` lets
       the weather's effects run again but brought no rain back (SetWeatherOn only switches the effects world)
-- [ ] Galactic Adventures' placed weather (rainfall, snowfall, ash storm, aurora, dust devils, lightning, fog,
-      rainbow): effects with known ids, only in Galactic Adventures' data; an `effects.play(id, position)` would
-      start them, and any other effect
+- [x] Effects: `effects.play(id, position, scale)` starts any of the game's effects by id or name, at a point with
+      up away from the planet's centre (EffectsManager slot 0x2c; SetTransform 0x14, as CPlaceableEffect places
+      its own), and `effects.stop`. Galactic Adventures' placed weather (rainfall, snowfall, ash storm, aurora,
+      dust devils, lightning, fog, rainbow) is in its effect directory, which the game loads at startup in every
+      mode: but only when the registry names the expansion (`SPORE_EP1`, see install.md). Seen 2026-12-20 in
+      Galactic Adventures' creature stage: rainfall around the player 3 s and 20 s after the call; snowfall
+      started, not judged on screen; a made-up id is refused
 - [x] Empires: `space.empires()` (every empire's id, from the star manager's map at +0x150), `space.money`,
       `setMoney`, `addMoney`; `space.relationship`, `atWar`, `allied`, `makeAlliance`, `makeWar`, `makePeace`. Seen
       in a new space-stage game (2026-12-20): 2,120 empires; with one of them, alliance (allied), war (at war, the

@@ -515,6 +515,16 @@ declare space: {
     makeWar: (a: number, b: number) -> boolean,
 }
 
+declare effects: {
+    --- Play one of the game's visual effects (its id, or its name, hashed as the game does), at a point on the
+    --- planet (up away from its centre) or, without one, where the effect itself places it; scale 1 when not given.
+    --- A handle for effects.stop, or nil and why when the game has no such effect. A mod's effects stop when it's
+    --- turned off.
+    play: (effect: number | string, position: vector?, scale: number?) -> (number?, string?),
+    --- Stop an effect this mod started. True when it was one.
+    stop: (handle: number) -> boolean,
+}
+
 declare civ: {
     --- The player's money in the civilization stage, or nil.
     money: () -> number?,
