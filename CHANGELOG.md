@@ -9,6 +9,7 @@ section as its release notes, and refuses to publish a tag that has none.
 **For players**
 - **Crash reports:** when the game crashes, `ribosome/crashes/` gets a report naming the game function that crashed and the calls that led there. It also lists the installed mods, plugins and other DLLs, and the last lines of `ribosome.log`. A minidump beside it holds the memory the game was working on. It has no computer or user names. The report is written the moment the crash happens, so it also covers crashes the game swallows and survives. See `docs/crashes.md`.
 - **Galactic Adventures under CrossOver:** `docs/install.md` says how to add the registry key Steam sometimes doesn't write, without which the game runs without its adventures and their effects.
+- **Frame rate:** Spore holds itself to about 30 frames a second. Image quality's new Frame rate limit lifts that: 60, 120, 144, 240 or Unlimited. `[graphics] fps=1` shows the frame rate in the top-left corner (Ctrl+Shift+F with the debug keys on).
 
 **For modders**
 - **Tuning:** `tuning.get`, `set`, `reset` and `list` read and change the game's numbers in its property lists (the app properties, or any `.prop` list as `"GROUP!INSTANCE"`) while it runs, with no package. A mod's changes are undone when it's turned off. Changes made in a mod's first lines are applied before the main menu. `ribosome.key(name)` gives the id the game hashes a name to, and `ribosome.nameOf(id)` the name the game has for an id.

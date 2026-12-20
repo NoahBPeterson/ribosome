@@ -633,6 +633,8 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
     a->add_choice(a->plugin, &aa);
     a->add_choice(a->plugin, &sh);
     StartBakeSize();
+    if (!StartFpsCounter())
+        Log("frame rate counter not available: its render layer could not be added");
     graphics_start_borderless(a);
     Log("anti-aliasing %s, sharpening %d of %d (ribosome.ini); layer %u", kMethodNames[g_method], g_sharpen,
         kSharpenLevels - 1, kLayerNumber);

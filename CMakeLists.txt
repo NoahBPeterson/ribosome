@@ -51,7 +51,7 @@ target_link_libraries(ribosome_core PRIVATE Luau.VM Luau.Compiler Luau.Ast minho
 
 # graphics.dll: supersampling, anti-aliasing, sharpening and the borderless window, a native plugin that ships with Ribosome (src/graphics/)
 add_library(graphics SHARED src/graphics/graphics.cpp src/graphics/supersample.cpp src/graphics/bake.cpp src/graphics/borderless.c
-            src/graphics/wireframe.cpp)
+            src/graphics/wireframe.cpp src/graphics/fps.cpp)
 set_target_properties(graphics PROPERTIES PREFIX "")
 target_include_directories(graphics PRIVATE include)
 target_link_libraries(graphics PRIVATE user32 gdi32)

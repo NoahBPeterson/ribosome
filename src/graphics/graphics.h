@@ -32,6 +32,10 @@ bool StartBakeSize();
 // [graphics] hotkeys=1; false when they could not be added.
 bool StartWireframe();
 
+// The frame rate counter (fps.cpp): its render layer after the UI and its key. During ribosome_plugin_init; false
+// when its layer could not be added.
+bool StartFpsCounter();
+
 }  // namespace graphics
 
 // A word graphics.dll shows the player, in the game's language: `key` from lang\<locale>\graphics.txt (through

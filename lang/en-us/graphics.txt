@@ -16,3 +16,6 @@ creation_skin.spore = Spore's
 creation_skin.2x = 2x finer
 creation_skin.4x = 4x finer
 creation_skin.finest = Finest
+frame_limit = Frame rate limit
+frame_limit.game = Spore's
+frame_limit.unlimited = Unlimited
