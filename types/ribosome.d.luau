@@ -517,6 +517,9 @@ declare planet: {
     --- Hold the weather's in-storm look on everywhere (true), as if the camera were inside a storm, or give it
     --- back to the game (false). The game's effects draw their storm parts (rain, snow) only while it's on.
     stormy: (on: boolean) -> (),
+    --- Make the weather's effects look as on an ice, cold, warm, hot or lava planet (they draw different parts for
+    --- each), held until nil gives the planet its own back or the mod is turned off.
+    climate: (name: ("ice" | "cold" | "warm" | "hot" | "lava")?) -> (),
 }
 
 declare space: {
@@ -556,6 +559,9 @@ declare effects: {
     stop: (handle: number) -> boolean,
     --- Change how one of the mod's effects looks (see `EffectParams`): true, or false when it isn't one of them.
     params: (handle: number, params: EffectParams) -> boolean,
+    --- Move one of the mod's effects to a point (up away from the planet's centre), scaled: true, or false when
+    --- it isn't one of them.
+    move: (handle: number, position: vector, scale: number?) -> boolean,
 }
 
 declare civ: {

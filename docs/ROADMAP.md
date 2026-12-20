@@ -220,7 +220,10 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
       Galactic Adventures' creature stage on a warm planet: the cold in-storm snow as ambient and in-storm effect,
       3x emit, 1.5x size, flag held, five cold storms: snow falling and landing 22 s and 52 s in. Emit 8 with rate 8
       closed the game at once (no report). The planet had no roaming storms (their id 0); setting one is
-      untested on screen
+      untested on screen. `planet.climate` holds the temperature app flags (0x17 ice to 0x1b lava) and on release
+      clears the manager's last-seen temperature (+0xec) so it works its own out again; `effects.move` re-places a
+      mod's effect. Galactic Adventures' snowfall and snowflurry following the player: played by hand
+      2026-12-20, "it works". The game's own weather snow stays light even with the ice climate
 - [x] Empires: `space.empires()` (every empire's id, from the star manager's map at +0x150), `space.money`,
       `setMoney`, `addMoney`; `space.relationship`, `atWar`, `allied`, `makeAlliance`, `makeWar`, `makePeace`. Seen
       in a new space-stage game (2026-12-20): 2,120 empires; with one of them, alliance (allied), war (at war, the

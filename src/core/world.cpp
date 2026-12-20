@@ -475,6 +475,34 @@ void Apply(void* e, const Values& p)
 }
 }  // namespace fxparam
 
+// Put an effect at a point, scaled, with up (its z) away from the planet's centre.
+void PlaceEffect(void* e, Vec3 p, double scale)
+{
+    EffectTransform t = {};
+    t.scale = float(scale);
+    t.rot[0] = t.rot[4] = t.rot[8] = 1;
+    t.flags = fx::kPositionSet | fx::kRotationSet;
+    t.changes = 1;
+    t.pos[0] = p.x, t.pos[1] = p.y, t.pos[2] = p.z;
+    // up (the effect's z) away from the planet's centre; x and y any two directions square to it
+    float n = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    if (n > 0) {
+        float u[3] = {p.x / n, p.y / n, p.z / n};
+        float a[3] = {std::fabs(u[0]) < 0.9f ? 1.f : 0.f, std::fabs(u[0]) < 0.9f ? 0.f : 1.f, 0};
+        float x[3] = {a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]};
+        float xn = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+        for (float& c : x)
+            c /= xn;
+        float y[3] = {u[1] * x[2] - u[2] * x[1], u[2] * x[0] - u[0] * x[2], u[0] * x[1] - u[1] * x[0]};
+        for (int i = 0; i < 3; ++i) {  // columns: the effect's x, y and z axes
+            t.rot[i * 3 + 0] = x[i];
+            t.rot[i * 3 + 1] = y[i];
+            t.rot[i * 3 + 2] = u[i];
+        }
+    }
+    Slot<void(__fastcall*)(void*, void*, const EffectTransform*)>(e, fx::kSetTransform)(e, nullptr, &t);
+}
+
 int EffectsPlay(lua_State* L)
 {
     uint32_t id = lua_type(L, 1) == LUA_TSTRING ? Hash(lua_tostring(L, 1))
@@ -492,31 +520,8 @@ int EffectsPlay(lua_State* L)
         lua_pushfstring(L, "the game has no effect 0x%08x", id);
         return 2;
     }
-    EffectTransform t = {};
-    t.scale = float(scale);
-    t.rot[0] = t.rot[4] = t.rot[8] = 1;
-    if (placed) {
-        t.flags = fx::kPositionSet | fx::kRotationSet;
-        t.changes = 1;
-        t.pos[0] = p.x, t.pos[1] = p.y, t.pos[2] = p.z;
-        // up (the effect's z) away from the planet's centre; x and y any two directions square to it
-        float n = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
-        if (n > 0) {
-            float u[3] = {p.x / n, p.y / n, p.z / n};
-            float a[3] = {std::fabs(u[0]) < 0.9f ? 1.f : 0.f, std::fabs(u[0]) < 0.9f ? 0.f : 1.f, 0};
-            float x[3] = {a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]};
-            float xn = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
-            for (float& c : x)
-                c /= xn;
-            float y[3] = {u[1] * x[2] - u[2] * x[1], u[2] * x[0] - u[0] * x[2], u[0] * x[1] - u[1] * x[0]};
-            for (int i = 0; i < 3; ++i) {  // columns: the effect's x, y and z axes
-                t.rot[i * 3 + 0] = x[i];
-                t.rot[i * 3 + 1] = y[i];
-                t.rot[i * 3 + 2] = u[i];
-            }
-        }
-        Slot<void(__fastcall*)(void*, void*, const EffectTransform*)>(e, fx::kSetTransform)(e, nullptr, &t);
-    }
+    if (placed)
+        PlaceEffect(e, p, scale);
     Slot<bool(__fastcall*)(void*, void*, int)>(e, fx::kStart)(e, nullptr, 0);
     std::vector<void*>& mine = g_effectsOf[ScriptMod(L)];
     if (mine.size() >= fx::kMaxPerMod) {
@@ -537,6 +542,23 @@ int EffectsParams(lua_State* L)
     for (void* e : g_effectsOf[ScriptMod(L)])
         if (reinterpret_cast<uintptr_t>(e) == h) {
             fxparam::Apply(e, p);
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+// effects.move(handle, position, scale): only the mod's own effects
+int EffectsMove(lua_State* L)
+{
+    uintptr_t h = uintptr_t(int64_t(luaL_checknumber(L, 1)));
+    Vec3 p = CheckVec(L, 2);
+    double scale = luaL_optnumber(L, 3, 1);
+    NeedGameThread(L, "effects.move");
+    for (void* e : g_effectsOf[ScriptMod(L)])
+        if (reinterpret_cast<uintptr_t>(e) == h) {
+            PlaceEffect(e, p, scale);
             lua_pushboolean(L, 1);
             return 1;
         }
@@ -867,8 +889,41 @@ void SetInStormFlag(uintptr_t manager, bool on)
         Slot<void(__fastcall*)(void*, void*, int, int)>(flags, kSetAppFlag)(flags, nullptr, kInStormFlag, on);
 }
 
+// The temperature flags the manager sets in UpdateTerrainPhase (ice 0x17, cold 0x18, warm 0x19, hot 0x1a, lava 0x1b):
+// effects draw their ice, cold, ... parts by them. A climate a mod holds is set every frame; letting go makes the
+// manager work its own out again on the next tick, by forgetting the temperature it last saw (+0xec).
+constexpr const char* kClimates[] = {"ice", "cold", "warm", "hot", "lava"};
+constexpr int kFirstClimateFlag = 0x17;
+constexpr uint32_t kSeenTemperature = 0xec;
+int g_climate = -1;  // index in kClimates, -1: the planet's own
+std::string g_climateMod;
+
+void SetFlag(uintptr_t manager, int flag, bool on)
+{
+    void* flags = reinterpret_cast<void*>(At(manager, kFlagsObject));
+    if (flags)
+        Slot<void(__fastcall*)(void*, void*, int, int)>(flags, kSetAppFlag)(flags, nullptr, flag, on);
+}
+
+void ReleaseClimate()
+{
+    if (g_climate < 0)
+        return;
+    g_climate = -1;
+    g_climateMod.clear();
+    void* planet = Planet();
+    if (uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0)
+        *reinterpret_cast<float*>(manager + kSeenTemperature) = -1;  // no real temperature: recomputed next tick
+}
+
 void ApplyParams()
 {
+    if (g_climate >= 0) {
+        void* planet = Planet();
+        if (uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0)
+            for (int i = 0; i < int(std::size(kClimates)); ++i)
+                SetFlag(manager, kFirstClimateFlag + i, i == g_climate);
+    }
     if (!g_stormyMod.empty()) {
         void* planet = Planet();
         if (uintptr_t manager = planet ? reinterpret_cast<uintptr_t>(WeatherManager(planet)) : 0)
@@ -920,6 +975,29 @@ int PlanetWeatherParams(lua_State* L)
     }
     fxparam::Values p = fxparam::Check(L, 2);
     weather::g_params[index] = {p, ScriptMod(L)};
+    return 0;
+}
+
+// planet.climate(name or nil): the weather's effects look as on an ice, cold, warm, hot or lava planet; nil: the
+// planet's own again.
+int PlanetClimate(lua_State* L)
+{
+    int index = -1;
+    if (!lua_isnoneornil(L, 1)) {
+        const char* name = luaL_checkstring(L, 1);
+        for (int i = 0; i < int(std::size(weather::kClimates)); ++i)
+            if (std::strcmp(name, weather::kClimates[i]) == 0)
+                index = i;
+        if (index < 0)
+            luaL_error(L, "planet.climate: \"ice\", \"cold\", \"warm\", \"hot\", \"lava\" or nil");
+    }
+    NeedGameThread(L, "planet.climate");
+    std::string mod = ScriptMod(L);
+    if (index >= 0) {
+        weather::g_climate = index;
+        weather::g_climateMod = mod;
+    } else if (weather::g_climateMod == mod)
+        weather::ReleaseClimate();
     return 0;
 }
 
@@ -1259,6 +1337,8 @@ void WorldFrame()
             weather::PutBack();
         if (weather::g_stormyMod == mod)
             weather::g_stormyMod.clear();
+        if (weather::g_climateMod == mod)
+            weather::ReleaseClimate();
         for (auto it = weather::g_params.begin(); it != weather::g_params.end();)
             it = it->second.mod == mod ? weather::g_params.erase(it) : std::next(it);
         auto fx = g_effectsOf.find(mod);
@@ -1320,7 +1400,7 @@ void RegisterWorld(lua_State* L)
                   {"weather", PlanetWeather}, {"storm", PlanetStorm},
                   {"weatherEffects", PlanetWeatherEffects},
                   {"weatherParams", PlanetWeatherParams},
-                  {"stormy", PlanetStormy}});
+                  {"stormy", PlanetStormy}, {"climate", PlanetClimate}});
     lua_setglobal(L, "planet");
     lua_newtable(L);
     SetFields(L, {{"playerEmpire", SpacePlayerEmpire}, {"empires", SpaceEmpires}, {"money", SpaceMoney}, {"setMoney", SpaceSetMoney},
@@ -1332,7 +1412,7 @@ void RegisterWorld(lua_State* L)
     SetFields(L, {{"money", CivMoney}, {"spend", CivSpend}});
     lua_setglobal(L, "civ");
     lua_newtable(L);
-    SetFields(L, {{"play", EffectsPlay}, {"stop", EffectsStop}, {"params", EffectsParams}});
+    SetFields(L, {{"play", EffectsPlay}, {"stop", EffectsStop}, {"params", EffectsParams}, {"move", EffectsMove}});
     lua_setglobal(L, "effects");
 }
 
