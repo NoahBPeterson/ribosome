@@ -32,7 +32,8 @@
 //   SP::PlanetModel() 0x00b3d350: cPlanetModel; GetIsPlanetLoaded, GetRadiusAt(const Vec3*) (centre to ground),
 //     GetWaterHeight() (centre to sea level), GetWaterDepth(const Vec3*, bool clamp), DirectionToSurfacePosition
 //     (Vec3* out, const Vec3* dir). Its terrain sphere at +0x20 holds the weather manager at +0x210
-//     (SP::cWeatherManager::SetWeatherOn(bool)). GetWaterDepth reads the planet before its own check: it's called
+//     (SP::cWeatherManager::SetWeatherOn(bool), which only switches the weather effects world: off stops a storm,
+//     on doesn't start one). GetWaterDepth reads the planet before its own check: it's called
 //     only with a planet loaded and its sphere interface (+0x24) there.
 //   Empires: SP::cSPLivingUniverse::GetPlayerEmpire() (cdecl), SP::StarManager()'s GetEmpireByID(id); an empire's
 //     id at +0x84 and money (an int, 0 to 99,999,999) at +0xd0; DeltaEmpireMoney and SetEmpireMoney clamp it.
@@ -457,7 +458,7 @@ int AudioMute(lua_State* L)
 // --- planet ----------------------------------------------------------------------------------------------------
 
 uintptr_t g_planetModel = 0, g_loaded = 0, g_radiusAt = 0, g_waterHeight = 0, g_waterDepth = 0, g_surface = 0,
-          g_weatherOn = 0;
+          g_weatherOn = 0, g_rainEvent = 0, g_storm = 0;
 
 // The planet model with a planet loaded, or nullptr.
 void* Planet()
@@ -550,6 +551,67 @@ int PlanetSurface(lua_State* L)
     Vec3 out{};
     f(planet, nullptr, &out, &d);
     lua_pushvector(L, out.x, out.y, out.z);
+    return 1;
+}
+
+// The weather manager, as the game's rain event finds it: the planet model's terrain (+0x24), its slot 5
+// (mov eax, [ecx+0x210]).
+void* WeatherManager(void* planet)
+{
+    uintptr_t terrain = 0;
+    if (!ReadMem(reinterpret_cast<uintptr_t>(planet) + 0x24, &terrain, 4) || !terrain)
+        return nullptr;
+    return Slot<void*(__fastcall*)(void*, void*)>(reinterpret_cast<void*>(terrain), 5)(reinterpret_cast<void*>(terrain),
+                                                                                       nullptr);
+}
+
+// The weather manager's local thunderstorm (the dev build's cWeatherManager::StartLocalThunderStorm(cSPVector3,
+// float)). It isn't in the function table: its only caller, the random rain event's TriggerEvent, calls it at +0xa2
+// in both games (Spore 0x00fc6f00, Galactic Adventures 0x00fc6ec0), so it's read from that call once TriggerEvent's
+// fingerprint has been checked. __thiscall: the position's three floats and the length by value.
+using StormFn = void(__fastcall*)(void*, void*, float, float, float, float);
+StormFn StormFunction()
+{
+    if (!g_storm) {
+        uintptr_t event = Fn("SP::cRainStormEvent::TriggerEvent");
+        uint8_t op = 0;
+        int32_t rel = 0;
+        if (event && ReadMem(event + 0xa2, &op, 1) && op == 0xe8 && ReadMem(event + 0xa3, &rel, 4))
+            g_storm = event + 0xa7 + rel;
+        else
+            Log("planet.storm: the rain event's call to the storm isn't where it should be; storms are off");
+    }
+    return reinterpret_cast<StormFn>(g_storm);
+}
+
+// The storm starts only where the game allows storms: its count of them (+0x160) is 0 unless the effects setting is
+// High (weather level 2) and the planet has an atmosphere.
+int PlanetStorm(lua_State* L)
+{
+    Vec3 p = CheckVec(L, 1);
+    double seconds = luaL_optnumber(L, 2, 90);
+    if (!(seconds > 0) || seconds > 3600)
+        luaL_error(L, "planet.storm: seconds from 0 to 3600");
+    NeedGameThread(L, "planet.storm");
+    void* planet = Planet();
+    void* weather = planet ? WeatherManager(planet) : nullptr;
+    StormFn start = StormFunction();
+    int allowed = 0;
+    const char* why = nullptr;
+    if (!planet)
+        why = "no planet is loaded";
+    else if (!weather || !start)
+        why = "the game's storms can't be reached in this build";
+    else if (!ReadMem(reinterpret_cast<uintptr_t>(weather) + 0x160, &allowed, 4) || allowed <= 0)
+        why = "this planet has no storms: the game shows them only with Effects set to High, on planets with an "
+              "atmosphere";
+    if (why) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, why);
+        return 2;
+    }
+    start(weather, nullptr, p.x, p.y, p.z, float(seconds));
+    lua_pushboolean(L, 1);
     return 1;
 }
 
@@ -877,7 +939,7 @@ void RegisterWorld(lua_State* L)
     lua_newtable(L);
     SetFields(L, {{"loaded", PlanetLoaded}, {"radiusAt", PlanetRadiusAt}, {"heightAt", PlanetHeightAt},
                   {"waterDepth", PlanetWaterDepth}, {"seaLevel", PlanetSeaLevel}, {"surface", PlanetSurface},
-                  {"weather", PlanetWeather}});
+                  {"weather", PlanetWeather}, {"storm", PlanetStorm}});
     lua_setglobal(L, "planet");
     lua_newtable(L);
     SetFields(L, {{"playerEmpire", SpacePlayerEmpire}, {"empires", SpaceEmpires}, {"money", SpaceMoney}, {"setMoney", SpaceSetMoney},

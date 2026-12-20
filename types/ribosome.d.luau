@@ -479,8 +479,13 @@ declare planet: {
     --- The point on the ground in a direction from the planet's centre (any length), or nil: to put something on
     --- the ground.
     surface: (direction: vector) -> vector?,
-    --- Turn the planet's weather (rain, snow, clouds) on or off. True when done.
+    --- Stop the planet's weather effects (false): a storm stops at once. True lets them run again; it doesn't bring
+    --- back a storm already stopped. True when done.
     weather: (on: boolean) -> boolean,
+    --- Start a thunderstorm at a point on the planet (a creature's position, say) for that many seconds (90 when not
+    --- given; the game's own rain storms last 90): the storm the game's random rain event brings. False and why when
+    --- there's none: the game shows storms only with Effects set to High, on planets with an atmosphere.
+    storm: (position: vector, seconds: number?) -> (boolean, string?),
 }
 
 declare space: {

@@ -196,12 +196,19 @@ Direct3D 9 hooks the rest of Ribosome will reuse.
 - [x] Civilization money: `civ.money`, `civ.spend` (2026-12-20: 3000, spend 25, then 2975)
 - [x] Volumes and mute: `audio.volume`, `setVolume`, `muted`, `mute`, `stopAll`
 - [x] Planet queries: `planet.heightAt`, `radiusAt`, `waterDepth`, `seaLevel`, `surface`
-- [~] Deaths: `ribosome.on("combat.death", fn)`. Not yet seen in the game: a test drive couldn't start a fight
-      (2026-12-20; clicking a creature and the bite key did nothing in the creature stage's opening)
-- [~] Sounds: `audio.play(name, position)`, `audio.stop`. The game starts the sound (an id back) and stops it;
-      not yet heard, since test drives run with `-noAudio`
-- [~] Weather: `planet.weather(on)`. On a creature-stage planet without rain, the specks blowing across the sky
-      mostly went with the weather off and came back with it on; not yet seen on a planet with rain or storms
+- [x] Deaths: `ribosome.on("combat.death", fn)`. Seen 2026-12-20: the player's creature, killed by another
+      creature, took 20 hits of 0.5 from 9.5 health; the last left it incapacitated (state 2) and the event ran
+- [x] Sounds: `audio.play(name, position)`, `audio.stop`. Heard 2026-12-20: `ui_mission_complete` (as the game
+      plays it), and cut short by `audio.stop` after 0.4 s. A name is only hashed, so any name gives an id; the
+      game plays nothing for one it doesn't have
+- [x] Storms: `planet.storm(position, seconds)`, the thunderstorm of the game's random rain event (its
+      StartLocalThunderStorm, read from the event's call at +0xa2, the same in both games). Only with Effects on High,
+      on planets with an atmosphere (the weather manager's storm count, +0x160). Seen 2026-12-20: rain around the
+      player 12 s and 24 s after the call. `planet.weather(false)` stopped it at once; `planet.weather(true)` lets
+      the weather's effects run again but brought no rain back (SetWeatherOn only switches the effects world)
+- [ ] Galactic Adventures' placed weather (rainfall, snowfall, ash storm, aurora, dust devils, lightning, fog,
+      rainbow): effects with known ids, only in Galactic Adventures' data; an `effects.play(id, position)` would
+      start them, and any other effect
 - [x] Empires: `space.empires()` (every empire's id, from the star manager's map at +0x150), `space.money`,
       `setMoney`, `addMoney`; `space.relationship`, `atWar`, `allied`, `makeAlliance`, `makeWar`, `makePeace`. Seen
       in a new space-stage game (2026-12-20): 2,120 empires; with one of them, alliance (allied), war (at war, the
@@ -375,8 +382,8 @@ with a ranked list of APIs to build next.
 | `tuning` | the game's property lists by name or id, with names and descriptions in an editor | done |
 | `console`, `messages` | cheat console lines; the game's messages, received and sent | done |
 | `game` (time) | `pause`, `resume`, `paused`, `dayLength`, `setDayLength` | done |
-| `audio` | `play`, `stop`, `stopAll`, volumes and mute | done; sounds not yet heard |
-| `planet` | ground, sea and surface queries; `weather` | done; weather not yet seen |
+| `audio` | `play`, `stop`, `stopAll`, volumes and mute | done |
+| `planet` | ground, sea and surface queries; storms, and switching the weather's effects off | done |
 | `space`, `civ` | the list of empires, their money, relationships, war, peace and alliances; civilization money | done; wars between AI empires not read yet |
 | `creations` | the player's creations: list, export, bake | done |
 | more of the game | missions, game options, Cell stage, cameras, lighting, UFO, packs; tribes and cities | planned ([research](research/README.md) ranks them) |

@@ -107,7 +107,8 @@ Functions native plugins add (include/ribosome_plugin.h): plugins["<plugin>"].<n
 - **`planet.waterDepth`** `(position: vector) -> number?`: How deep the water is at a position (0 on land), or nil.
 - **`planet.seaLevel`** `() -> number?`: The distance from the planet's centre to sea level, or nil.
 - **`planet.surface`** `(direction: vector) -> vector?`: The point on the ground in a direction from the planet's centre (any length), or nil: to put something on the ground.
-- **`planet.weather`** `(on: boolean) -> boolean`: Turn the planet's weather (rain, snow, clouds) on or off. True when done.
+- **`planet.weather`** `(on: boolean) -> boolean`: Stop the planet's weather effects (false): a storm stops at once. True lets them run again; it doesn't bring back a storm already stopped. True when done.
+- **`planet.storm`** `(position: vector, seconds: number?) -> (boolean, string?)`: Start a thunderstorm at a point on the planet (a creature's position, say) for that many seconds (90 when not given; the game's own rain storms last 90): the storm the game's random rain event brings. False and why when there's none: the game shows storms only with Effects set to High, on planets with an atmosphere.
 
 ### `space`
 
