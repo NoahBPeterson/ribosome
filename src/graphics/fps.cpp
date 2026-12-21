@@ -1,5 +1,5 @@
 // The frame rate in the top-left corner, for development: [graphics] fps=1 in ribosome.ini shows it from the start,
-// and Ctrl+Shift+F (with [graphics] hotkeys=1) shows or hides it. It draws on its own render layer after the UI's
+// and Ctrl+Shift+R (with [graphics] hotkeys=1) shows or hides it. It draws on its own render layer after the UI's
 // (30), with the device's Clear over small rectangles: a 3x5 pixel font, no shaders, textures or render states
 // beyond the viewport and scissor test, which it puts back.
 //
@@ -264,7 +264,7 @@ bool StartFpsCounter()
     if (api->add_render_layer(api->plugin, kFpsLayer, Layer, nullptr) != 0)
         return false;
     if (api->setting(api->plugin, "hotkeys", 0) == 1)
-        api->add_hotkey(api->plugin, "Ctrl+Shift+F", "shows or hides the frame rate", ToggleKey, nullptr);
+        api->add_hotkey(api->plugin, "Ctrl+Shift+R", "shows or hides the frame rate", ToggleKey, nullptr);
     if (api->on_frame(api->plugin, Limit, nullptr) != 0)
         return false;
     static const char* items[kLimitCount];

@@ -635,6 +635,10 @@ extern "C" __declspec(dllexport) int ribosome_plugin_init(const RibosomeApi* a)
     StartBakeSize();
     if (!StartFpsCounter())
         Log("frame rate counter not available: its render layer could not be added");
+    if (!StartCameraFixes())
+        Log("frame rate: the camera fixes could not be applied");
+    if (!StartSimFixes())
+        Log("frame rate: the sprint and menu spring fixes could not be applied");
     graphics_start_borderless(a);
     Log("anti-aliasing %s, sharpening %d of %d (ribosome.ini); layer %u", kMethodNames[g_method], g_sharpen,
         kSharpenLevels - 1, kLayerNumber);

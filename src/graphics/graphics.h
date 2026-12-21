@@ -36,6 +36,13 @@ bool StartWireframe();
 // when its layer could not be added.
 bool StartFpsCounter();
 
+// Frame-rate fixes: game code that moves or counts a fixed amount per frame, scaled to the game's own 33 ms frame
+// so it behaves the same at any frame rate. fpsfix_camera.cpp: the tribe and civ camera's keyboard rotate and
+// zoom, the editor's zoom and rotate buttons, the creature camera's automatic swing. fpsfix_sim.cpp: sprint
+// recharge and the menus' spring effects. During ribosome_plugin_init; false when none could be applied.
+bool StartCameraFixes();
+bool StartSimFixes();
+
 }  // namespace graphics
 
 // A word graphics.dll shows the player, in the game's language: `key` from lang\<locale>\graphics.txt (through

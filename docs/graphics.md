@@ -19,7 +19,14 @@ Ctrl+Shift+S saves a screenshot of the 3D scene at the render scale, in `Picture
 
 With `[graphics] hotkeys=1`, debug keys for modders: Ctrl+Shift+W shows the creatures as wireframe (to see how
 fine their skin is), Ctrl+Shift+X the game's own picture, Ctrl+Shift+A cycles anti-aliasing and Ctrl+Shift+D
-measures what it changes. Ctrl+Shift+F shows or hides the frame rate counter.
+measures what it changes. Ctrl+Shift+R shows or hides the frame rate counter.
+
+Above 30 frames a second, some of the game's code would move or count a fixed amount per frame, so it would
+run faster (or slower) than the game meant. graphics.dll scales these to the game's own 33 ms frame: the tribe
+and civilization camera's keyboard rotation and zoom keys, the editors' zoom and rotate buttons, the creature
+camera's automatic swing, sprint recharge, and the menus' spring effects (these two only while a Frame rate limit
+is chosen). Left as the game has them: the editor's spine drag, cell eyes, the galaxy menu's star links, model
+fade-in and a few other small effects.
 
 `[graphics] fps=1` shows the frame rate counter from the start: frames per second in the top-left corner, over
 the menus, and under it the slowest frame of the last half second in milliseconds.
