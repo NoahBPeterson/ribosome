@@ -9,8 +9,11 @@
 // only limiter is in cSporeApp::Update (Spore 0x00f47930, Galactic Adventures 0x00f477d0): it sleeps to app
 // property 44 (kFrameLimitMS) when that is above 0, and while background jobs run it holds frames to 45 ms
 // (22 fps) unless the property is negative, -(k+1) then giving them k ms. With a limit chosen here the property is
-// set to -(kJobsMs+1), and this plugin waits out the rest of each frame after Present: Sleep(1) to within 2 ms of
-// the deadline, then a spin. The property is read through the app's property list ([[0x015fd918]+0x3c]+0xb0, the
+// set to -(kJobsMs+1), and this plugin waits out the rest of each frame after Present as the game's limiter did:
+// running the main thread's background jobs (the ends of asynchronous loads, creations' meshes, mipmaps: they
+// run only on the main thread) with cAppSystem::RunJobs while the job manager has any ready, else Sleep(1), to
+// within 2 ms of the deadline, then a spin. Without the jobs they would get only the 2 ms cAppSystem::Update gives
+// them each frame, a quarter to a sixth of what the game's 33 ms frames gave them. The property is read through the app's property list ([[0x015fd918]+0x3c]+0xb0, the
 // same in both games) and put back when the game's own limit is chosen again.
 #include <windows.h>
 #include <d3d9.h>
@@ -133,11 +136,36 @@ void ToggleKey(void*)
 
 constexpr uintptr_t kAppProperties = 0x015fd918;  // the app's property list (both games)
 constexpr uintptr_t kPropertyValues = 0x3c, kFrameLimitSlot = 0xb0;  // its values, property 44's int
-constexpr int kJobsMs = 7;  // a frame's time for background jobs while they run, with a limit chosen here
+constexpr int kJobsMs = 7;  // property 44 then -8: the game's own loading limit steps aside (its jobs run in Limit)
 constexpr double kUnlimitedFps = 500;
 constexpr double kSpinMs = 2;  // the last part of a wait is spun, not slept: Sleep(1) can take 2 ms
 const int kLimits[] = {0, 30, 60, 120, 144, 240, -1};  // 0: the game's own; -1: unlimited
 constexpr int kLimitCount = sizeof kLimits / sizeof kLimits[0];
+
+// The main thread's background jobs: SP::AppSystem() (cIAppSystem*), its RunJobs(int ms) (thiscall, vtable +0x84,
+// as cSporeApp::Update calls it), and the job manager's CanIdle(-1) (vtable +0x34: true while any job is ready or
+// running, cJobManager 0x0068fed0).
+constexpr int kRunJobsSlot = 0x84 / 4, kCanIdleSlot = 0x34 / 4;
+using GetterFn = void*(__cdecl*)();
+using RunJobsFn = void(__thiscall*)(void*, int);
+using CanIdleFn = bool(__thiscall*)(void*, int);
+GetterFn g_appSystem = nullptr, g_jobManager = nullptr;
+
+template <typename F>
+F Slot(void* object, int slot) { return reinterpret_cast<F>((*reinterpret_cast<void***>(object))[slot]); }
+
+// Runs background jobs for up to `ms`; false when there were none to run.
+bool RunJobs(int ms)
+{
+    if (!g_appSystem || !g_jobManager || ms < 1)
+        return false;
+    void* jobs = g_jobManager();
+    void* app = g_appSystem();
+    if (!jobs || !app || !Slot<CanIdleFn>(jobs, kCanIdleSlot)(jobs, -1))
+        return false;
+    Slot<RunJobsFn>(app, kRunJobsSlot)(app, ms);
+    return true;
+}
 
 int g_limit = 0;              // frames a second, 0 the game's own, -1 unlimited
 int32_t* g_frameLimitMs = nullptr;
@@ -198,7 +226,9 @@ void Limit(void*, void*)
     }
     const LONGLONG spin = LONGLONG(kSpinMs * double(g_freq.QuadPart) / 1000.0);
     while (now.QuadPart < g_deadline.QuadPart - spin) {
-        Sleep(1);
+        int ms = int((g_deadline.QuadPart - spin - now.QuadPart) * 1000 / g_freq.QuadPart);
+        if (!RunJobs(ms))
+            Sleep(1);
         QueryPerformanceCounter(&now);
     }
     while (now.QuadPart < g_deadline.QuadPart)
@@ -226,6 +256,10 @@ void LimitChosen(void*, int index)
 bool StartFpsCounter()
 {
     QueryPerformanceFrequency(&g_freq);
+    g_appSystem = reinterpret_cast<GetterFn>(api->find_function("SP::AppSystem", nullptr));
+    g_jobManager = reinterpret_cast<GetterFn>(api->find_function("SP::GetJobManager", nullptr));
+    if (!g_appSystem || !g_jobManager)
+        Log("frame rate limit: the game's job functions were not found; background jobs get only 2 ms a frame");
     g_shown = api->setting(api->plugin, "fps", 0) == 1;
     if (api->add_render_layer(api->plugin, kFpsLayer, Layer, nullptr) != 0)
         return false;
